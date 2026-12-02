@@ -1,13 +1,13 @@
-# DegenHub v0.2.3-beta.1
+# DegenHub v0.2.4-beta.1
 
-- Sync the family UI with 39 palettes, System/Light/Dark modes, RGB/hex accents and 16 body/heading font choices.
-- Refresh icons/header and add text sizing, compact spacing, rounded corners, navigation width and responsive cards.
-- Add opt-in installed-app update checks with saved channels and bounded intervals, plus recoverable malformed-data handling.
+- Skip or clear an exact update version from app details while keeping newer versions eligible.
+- Keep update recommendations, Updates-page filtering and tray counts consistent with saved skips.
+- Save release preferences without committing unsaved appearance/channel previews, with serialized settings writes and failure recovery.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.3-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.3-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.4-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.4-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Appearance and checks

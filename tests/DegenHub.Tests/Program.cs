@@ -28,6 +28,7 @@ internal static class Program
             ScheduledCheckTests.RunAsync(Check).GetAwaiter().GetResult();
             MalformedDataTests.RunAsync(Check).GetAwaiter().GetResult();
             AppearanceChecks.RunAsync(Check).GetAwaiter().GetResult();
+            SkippedReleaseChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -169,6 +170,19 @@ internal static class Program
         var actions = window.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "ManagePrimary").ToArray();
         Check(actions.Length == 3 && actions.All(b => b.IsEnabled), "All three app cards expose interactive management actions");
         Check(window.GetVisualDescendants().OfType<Button>().Count(b => b.Content as string == "Repair") == 3, "Repair controls render on each application card");
+        vm.Applications[0].Release = new("v1.0.0", V("1.0.0"), false, DateTimeOffset.UnixEpoch, 1, "Fixture notes"); Settle();
+        var appDetails = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Details-rmpcs");
+        appDetails.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var detailsWindow = window.OwnedWindows.Single();
+        var skipVersion = detailsWindow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Skip this update version");
+        var clearVersion = detailsWindow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Clear skipped version");
+        Check(skipVersion.IsEnabled && !clearVersion.IsEnabled, "Details offer skip only for a newer unskipped release");
+        skipVersion.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        Check(vm.Applications[0].IsCurrentReleaseSkipped && !skipVersion.IsEnabled && clearVersion.IsEnabled && vm.Theme == "Light" && vm.IsDirty,
+            "Rendered skip action saves its version while preserving the unsaved appearance preview");
+        clearVersion.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        Check(vm.Applications[0].HasUpdate && !clearVersion.IsEnabled, "Rendered clear action restores the update recommendation");
+        detailsWindow.Close(); Settle();
         vm.Page = "Downloads"; Settle();
         var review = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review unfinished operation");
         review.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();

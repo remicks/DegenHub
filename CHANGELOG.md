@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4-beta.1
+
+- Add per-app skip/clear controls for an exact update version, with visible skipped-version status and consistent Updates/tray counts.
+- Keep newer releases eligible and continue metadata checks so skipping one version does not hide future updates.
+- Persist release preferences separately from unsaved appearance/channel/scheduling previews and serialize settings/skip writes within the hub.
+- Add validation, persistence, failure, concurrency and rendered skip/clear regression checks.
+
 ## 0.2.3-beta.1
 
 - Sync appearance controls with the current apps: 39 family palettes, System/Light/Dark, custom RGB/hex accents, 16 approved body/heading fonts, text sizing, density, rounded corners, navigation sizing and always-on-top.

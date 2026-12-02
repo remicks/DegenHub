@@ -234,6 +234,7 @@ public sealed partial class MainWindow : Window, IManagementConsent
         body.Children.Add(BoundText(nameof(app.StatusText), app, "gold"));
         body.Children.Add(BoundText(nameof(app.ReleaseStatus), app, "muted"));
         body.Children.Add(BoundText(nameof(app.SizeText), app, "muted"));
+        var skipped = BoundText(nameof(app.SkippedText), app, "muted"); skipped.Bind(IsVisibleProperty, new Binding(nameof(app.HasSkippedRelease)) { Source = app }); body.Children.Add(skipped);
         Grid.SetColumn(body, 1); card.Children.Add(body);
         var actions = new StackPanel { Width = 230, Spacing = 6 };
         var channel = new ComboBox { ItemsSource = Enum.GetValues<ReleaseChannel>(), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -251,7 +252,7 @@ public sealed partial class MainWindow : Window, IManagementConsent
             button.Click += async (_, _) => await model.ManageAsync(app, kind); maintenance.Children.Add(button);
         }
         actions.Children.Add(maintenance);
-        var details = new Button { Content = "Details & release notes", Classes = { "small" }, MinHeight = 30, Padding = new(8, 4) };
+        var details = new Button { Name = "Details-" + app.Definition.Id, Content = "Details & release notes", Classes = { "small" }, MinHeight = 30, Padding = new(8, 4) };
         details.Click += async (_, _) => await ShowDetailsAsync(app); actions.Children.Add(details);
         Grid.SetColumn(actions, 2); card.Children.Add(actions);
         bool cardNarrow = false;
@@ -271,6 +272,11 @@ public sealed partial class MainWindow : Window, IManagementConsent
             Text(app.Release?.Notes is { Length: > 0 } notes ? notes : "Check releases to load notes.", "muted"),
             Text("Manual operations require individual confirmation. Unattended package execution remains disabled.", "muted"));
         var repository = new Button { Content = "GitHub repository" }; repository.Click += (_, _) => OpenRepository(app); details.Children.Add(repository);
+        details.Children.Add(BoundText(nameof(app.SkippedText), app, "muted"));
+        var skip = new Button { Content = "Skip this update version" }; skip.Bind(IsEnabledProperty, new Binding(nameof(app.CanSkipRelease)) { Source = app });
+        skip.Click += async (_, _) => await model.SetSkippedReleaseAsync(app, false); details.Children.Add(skip);
+        var clearSkip = new Button { Content = "Clear skipped version" }; clearSkip.Bind(IsEnabledProperty, new Binding(nameof(app.HasSkippedRelease)) { Source = app });
+        clearSkip.Click += async (_, _) => await model.SetSkippedReleaseAsync(app, true); details.Children.Add(clearSkip);
         var dialog = new Window { Title = app.Name + " · DegenHub", Width = 680, Height = 600,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = details, Margin = new(24) } };
         await dialog.ShowDialog(this);

@@ -1,6 +1,6 @@
 # Implementation status and incremental roadmap
 
-Updated December 1, 2026 (America/Chicago).
+Updated December 2, 2026 (America/Chicago).
 
 The original foundation proposal remains a design snapshot. The owner subsequently selected a public remicks/DegenHub repository, unsigned testing betas without signing keys, and release announcements to an existing Discord webhook. These decisions authorize manual beta testing, not silent installation or authenticated publisher claims. Existing application repositories remain independent.
 
@@ -10,7 +10,7 @@ The original foundation proposal remains a design snapshot. The owner subsequent
 | UI and inventory | Nine pages, 39 palettes, 16 approved fonts, RGB/hex accents, text/layout choices, icons, saved preferences, registry/MSI detection | Real desktop/DPI/accessibility matrix |
 | App management | Individually confirmed native install/update/launch/repair/uninstall; size/SHA-256 validation; downgrade/running-app guards | Portable adoption/staging, reviewed batch operations, native VM matrix |
 | Interruption handling | Bounded atomic history, cross-instance operation lease, durable execution boundary, explicit review without replay | Native crash/reboot/installer-child VM tests; no automatic rollback claimed |
-| Updates and tray | Per-app channels, manual checks, opt-in DegenHub/installed-app metadata polling, optional tray/close-to-tray, validated tray launches | Skipped versions, notifications, Update All |
+| Updates and tray | Per-app channels/skipped versions, manual checks, opt-in DegenHub/installed-app metadata polling, optional tray/close-to-tray, validated tray launches | Notifications, Update All |
 | Packaging and automation | Self-contained Windows x64 ZIP and per-user setup; CI/auditing; checksums; concise Discord announcements | Signed publishing, full trust lifecycle, reproducibility measurements |
 | Hardening | Isolated policy/HTTP/process/storage/UI checks | Real installer/upgrade/repair/uninstall tests, performance measurements and independent review |
 
@@ -22,15 +22,19 @@ Save up to 64 operation records locally, preserve unfinished records during rete
 
 Optional saved tray and close-to-tray settings, installed-app launch shortcuts through the existing confirmation flow, update/activity status, Check for Updates directly above Exit, explicit Quit and safe fallback when the tray is unavailable. No startup registration or new automatic checks are enabled. See [tray behavior and validation limits](Tray-Behavior.md).
 
-## Current increment: 0.2.3-beta.1
+## Completed increment: 0.2.3-beta.1
 
 Saved opt-in installed-app metadata checks at launch and at 1/6/12/24-hour intervals; fresh inventory, saved-channel guards, serialized manual/scheduled requests and cancellation/late-result handling. Invalid-data errors at UI boundaries now produce recoverable messages with unsafe actions blocked. See [scheduled check behavior](Scheduled-App-Checks.md).
 
 The owner also requested appearance parity in this same next beta. It includes 39 family palettes, System/Light/Dark modes, RGB/hex accents, 16 approved fonts with separate body/heading choices, text sizing, spacing, rounded corners, navigation width, always-on-top, branded header/icons and responsive layout. Font assets and full notices are verified. See [appearance sync and validation](Appearance-Sync.md). The earlier scheduled-check commit was not published separately.
 
+## Current increment: 0.2.4-beta.1
+
+Exact per-app update-version skipping and clearing, consistent update counts/filtering, preservation of unsaved appearance/channel previews and serialized settings/skip writes. Newer versions remain eligible. See [skipped release behavior](Skipped-Releases.md).
+
 ## Following increments
 
-1. Skipped releases and deduplicated update-notification state, built on saved channels and metadata-only checks.
+1. Deduplicated update-notification state, built on saved channels, skipped releases and metadata-only checks.
 2. Reviewed multi-app plans with serialized native setup, fresh per-app confirmation and individual outcomes. No cross-installer transaction claim.
 3. Download speed/ETA and bounded transient retries, with safe resume only after validators and Content-Range are implemented and tested.
 4. Explicit Windows VM validation and measured startup/idle/download performance. Use findings to select subsequent hardening work.

@@ -195,8 +195,10 @@ public partial class MainViewModel : ObservableObject
     }
     private async Task SaveAsync(CancellationToken token)
     {
+        bool entered = false;
         try
         {
+            await preferenceWriteGate.WaitAsync(token); entered = true;
             if (UseCustomAccent && (!AppearanceCatalog.ValidHex(Accent) || AccentRed is < 0 or > 255 || AccentGreen is < 0 or > 255 || AccentBlue is < 0 or > 255 || AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue) != Accent.ToUpperInvariant()))
                 throw new InvalidDataException("The RGB and hexadecimal accent must agree before saving.");
             var next = new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
@@ -204,6 +206,7 @@ public partial class MainViewModel : ObservableObject
                 Density = Density, RoundedCorners = RoundedCorners, AlwaysOnTop = AlwaysOnTop, NavigationWidth = NavigationWidth,
                 CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
                 AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
+                SkippedReleases = new(saved.SkippedReleases, StringComparer.Ordinal),
                 SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
             await store.SaveAsync(next, token); saved = next; Accent = next.Accent;
             SaveStatus = "Preferences saved."; ChangedAppearance(); PreferencesSaved?.Invoke();
@@ -211,6 +214,7 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         { SaveStatus = "Could not save preferences. Use a six-digit hexadecimal accent and a writable local settings folder."; }
         catch (OperationCanceledException) { SaveStatus = "Save cancelled."; }
+        finally { if (entered) preferenceWriteGate.Release(); }
     }
     private void Apply(Preferences value)
     {
@@ -222,7 +226,7 @@ public partial class MainViewModel : ObservableObject
             TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray;
             AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
             AutomaticAppUpdateChecks = value.AutomaticAppUpdateChecks; AppCheckIntervalHours = value.AppCheckIntervalHours;
-            foreach (var app in Applications) app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id);
+            foreach (var app in Applications) { app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id); app.SkippedVersion = value.SkippedReleases.GetValueOrDefault(app.Definition.Id); }
         }
         finally { loading = false; }
         SaveStatus = "Saved preferences restored."; ChangedAppearance(); CardsChanged();

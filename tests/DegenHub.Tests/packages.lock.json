@@ -217,9 +217,9 @@
           "Avalonia.Fonts.Inter": "[12.1.5, )",
           "Avalonia.Themes.Fluent": "[12.1.5, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "DegenHub.Core": "[0.2.3-beta.1, )",
-          "DegenHub.Infrastructure": "[0.2.3-beta.1, )",
-          "DegenHub.Windows": "[0.2.3-beta.1, )"
+          "DegenHub.Core": "[0.2.4-beta.1, )",
+          "DegenHub.Infrastructure": "[0.2.4-beta.1, )",
+          "DegenHub.Windows": "[0.2.4-beta.1, )"
         }
       },
       "degenhub.core": {
@@ -228,14 +228,14 @@
       "degenhub.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "DegenHub.Core": "[0.2.3-beta.1, )"
+          "DegenHub.Core": "[0.2.4-beta.1, )"
         }
       },
       "degenhub.windows": {
         "type": "Project",
         "dependencies": {
-          "DegenHub.Core": "[0.2.3-beta.1, )",
-          "DegenHub.Infrastructure": "[0.2.3-beta.1, )"
+          "DegenHub.Core": "[0.2.4-beta.1, )",
+          "DegenHub.Infrastructure": "[0.2.4-beta.1, )"
         }
       }
     }

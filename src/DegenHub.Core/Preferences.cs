@@ -25,6 +25,7 @@ public sealed record Preferences
     public bool CloseToTray { get; init; }
     public ReleaseChannel SelfUpdateChannel { get; init; } = ReleaseChannel.Stable;
     public Dictionary<string, ReleaseChannel> Channels { get; init; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> SkippedReleases { get; init; } = new(StringComparer.Ordinal);
     public static readonly string[] Themes = AppearanceCatalog.Themes.Select(t => t.Name).ToArray();
     public Preferences Validate()
     {
@@ -32,9 +33,10 @@ public sealed record Preferences
             !AppearanceCatalog.Modes.Contains(ThemeMode) || !AppearanceCatalog.Fonts.Contains(BodyFont) || !AppearanceCatalog.Fonts.Contains(HeadingFont) ||
             !AppearanceCatalog.Densities.Contains(Density) || TextSize is < 12 or > 20 || NavigationWidth is < 180 or > 320 ||
             Accent is null || Accent.Length != 7 || Accent[0] != '#' || !Accent.AsSpan(1).ToArray().All(char.IsAsciiHexDigit) ||
-            Channels is null || Channels.Count > 100 || Channels.Any(p => !BuiltInCatalog.Applications.Any(a => a.Id == p.Key) || !Enum.IsDefined(p.Value)))
+            Channels is null || Channels.Count > 100 || Channels.Any(p => !BuiltInCatalog.Applications.Any(a => a.Id == p.Key) || !Enum.IsDefined(p.Value)) ||
+            SkippedReleases is null || SkippedReleases.Count > 100 || SkippedReleases.Any(p => !BuiltInCatalog.Applications.Any(a => a.Id == p.Key) || !AppVersion.TryParse(p.Value, out var version) || version!.ToString() != p.Value))
             throw new InvalidDataException("Unsupported preferences.");
-        return this with { Accent = Accent.ToUpperInvariant(), Channels = new(Channels, StringComparer.Ordinal),
+        return this with { Accent = Accent.ToUpperInvariant(), Channels = new(Channels, StringComparer.Ordinal), SkippedReleases = new(SkippedReleases, StringComparer.Ordinal),
             ThemeMode = Theme == "Light" ? "Light" : Theme is "Dark" or "AMOLED Black" ? "Dark" : ThemeMode,
             UseCustomAccent = UseCustomAccent ?? !Accent.Equals("#EAC75F", StringComparison.OrdinalIgnoreCase) };
     }
