@@ -21,7 +21,7 @@ Implemented:
 
 Package installation, launch, uninstall and repair are deliberately disabled. An experimental exact-byte manifest verifier and staging downloader are implemented for DegenHub itself; the embedded publisher-key list is empty. This is not a complete TUF trust lifecycle or an executable updater. The runtime catalog is a curated built-in list; the JSON catalog files are design proposals, not trusted executable configuration. See [self-update authentication](docs/Self-Update-Authentication.md).
 
-Portable-copy discovery, authenticated remote catalogs, signed package operations, tray integration, self-updating, background checks, custom fonts and installer packaging remain planned. The DH lettermark is temporary; no replacement official crown has been invented.
+Portable-copy discovery, authenticated remote catalogs, executable package operations, tray integration, the self-update installation helper, custom fonts and installer packaging remain planned. Self-update checks and authenticated staging are implemented as described above. The DH lettermark is temporary; no replacement official crown has been invented.
 
 ## Run locally
 
@@ -35,7 +35,7 @@ dotnet run --project src/DegenHub.App --no-build
 
 The SDK selection is in global.json. If this environment cannot run parallel MSBuild workers, append `-m:1 -p:BuildInParallel=false -p:UseSharedCompilation=false -nodeReuse:false` when building.
 
-Preferences are stored in `%LOCALAPPDATA%\DegenHub\settings.json`. Appearance previews immediately and persists only when saved. Channel choices are also saved through the settings footer. Network access occurs only when the user chooses Check for updates; opening an official repository launches the default browser.
+Preferences are stored in `%LOCALAPPDATA%\DegenHub\settings.json`. Appearance previews immediately and persists only when saved. Channel choices are also saved through the settings footer. Update network requests are manual unless the user explicitly saves the automatic DegenHub checking preference. Opening an official repository launches the default browser.
 
 ## Validate
 

@@ -58,7 +58,7 @@ public partial class MainViewModel : ObservableObject
     {
         var (preferences, warning) = await store.LoadAsync(token);
         saved = preferences; Apply(preferences);
-        SaveStatus = warning ?? "Preferences loaded. Update checks run only when requested.";
+        SaveStatus = warning ?? (saved.AutomaticSelfUpdateChecks ? "Preferences loaded. Automatic DegenHub checks are enabled." : "Preferences loaded. Automatic DegenHub checks are off.");
         await ScanCommand.ExecuteAsync(null);
         PreferencesSaved?.Invoke();
         if (saved.AutomaticSelfUpdateChecks) await SelfUpdateCheckCommand.ExecuteAsync(null);

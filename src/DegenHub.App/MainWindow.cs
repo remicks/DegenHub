@@ -256,7 +256,7 @@ public sealed class MainWindow : Window
         stack.Children.Add(Panel(Stack(Text("Update preferences", "heading"),
             Text("Checks run manually using the official GitHub API. DegenHub stores no GitHub credentials. Choose Stable or Beta separately on each application card.", "muted"),
             LabeledValue("Last check this session: ", nameof(model.LastChecked), model),
-            Text("Automatic checking, unattended installation, tray operation and startup registration will be added in later stages.", "muted"))));
+            Text("Automatic checking for managed apps, unattended installation, tray operation and startup registration will be added in later stages.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
             Text("Inventory reads known registrations without changing Windows. Detected executables are not publisher-verified; launch, repair and uninstall remain unavailable.", "muted"))));
         return stack;
