@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6-beta.1
+
+- Add reviewed Update All plans from checked available updates, refreshing official metadata/inventory before aggregate review.
+- Execute sequentially through existing per-app confirmation, integrity, history and native inventory checks; stop remaining work on cancellation, failure, unconfirmed outcome or required restart.
+- Respect skipped releases and saved channels; block concurrent actions and report individual outcomes in Downloads without claiming cross-installer rollback.
+- Include the project license and signing policy in beta packages, show the license notice in About, and preserve the owner's separate licensing commit.
+
 ## 0.2.5-beta.1
 
 - Add an in-app update notice with Review and Dismiss controls for newer installed-app releases.

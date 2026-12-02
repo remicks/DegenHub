@@ -105,7 +105,7 @@ public partial class MainViewModel : ObservableObject
         if (loading) return;
         foreach (var property in new[] { nameof(InstalledCount), nameof(UpdateCount), nameof(SelectedText), nameof(IsDirty), nameof(DirtyText) })
             OnPropertyChanged(property);
-        RefreshUpdateNotices(); RefreshVisible();
+        OnPropertyChanged(nameof(CanReviewUpdateBatch)); RefreshUpdateNotices(); RefreshVisible();
     }
     public void RefreshVisible()
     {
@@ -210,7 +210,7 @@ public partial class MainViewModel : ObservableObject
                 AcknowledgedUpdates = new(saved.AcknowledgedUpdates, StringComparer.Ordinal),
                 SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
             await store.SaveAsync(next, token); saved = next; Accent = next.Accent;
-            SaveStatus = "Preferences saved."; ChangedAppearance(); PreferencesSaved?.Invoke();
+            SaveStatus = "Preferences saved."; ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         { SaveStatus = "Could not save preferences. Use a six-digit hexadecimal accent and a writable local settings folder."; }

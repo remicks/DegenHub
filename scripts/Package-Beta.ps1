@@ -12,7 +12,7 @@ try {
     if ($LASTEXITCODE) { throw 'Runtime restore or vulnerability audit failed.' }
     dotnet publish src/DegenHub.App/DegenHub.App.csproj -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeFrameworkVersion=10.0.15 -p:NuGetLockFilePath=packages.win-x64.lock.json -o $destination
     if ($LASTEXITCODE) { throw 'Self-contained publish failed.' }
-    foreach ($name in @('README.md','SECURITY.md','THIRD-PARTY-NOTICES.md','RELEASE-NOTES.md')) { Copy-Item -LiteralPath $name -Destination $destination }
+    foreach ($name in @('README.md','SECURITY.md','THIRD-PARTY-NOTICES.md','RELEASE-NOTES.md','LICENSE','CODE-SIGNING-POLICY.md')) { Copy-Item -LiteralPath $name -Destination $destination }
     $licenseDirectory = Join-Path $destination 'licenses'
     New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
     Copy-Item src/DegenHub.App/Assets/Fonts/*-OFL.txt -Destination $licenseDirectory

@@ -30,6 +30,7 @@ internal static class Program
             AppearanceChecks.RunAsync(Check).GetAwaiter().GetResult();
             SkippedReleaseChecks.RunAsync(Check).GetAwaiter().GetResult();
             UpdateNoticeChecks.RunAsync(Check).GetAwaiter().GetResult();
+            UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -196,6 +197,18 @@ internal static class Program
         Check(vm.Page == "Updates" && vm.VisibleApplications.Count == 1, "Rendered review action opens the unfiltered Updates page");
         window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DismissUpdateNotice").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
         Check(!notice.IsVisible && vm.Applications[0].HasUpdate, "Rendered dismissal hides only the notice");
+        var planReview = window.ConfirmUpdateBatchAsync([new(UpdateBatchChecks.Plan(BuiltInCatalog.Applications[0]), ReleaseChannel.Stable)]); Settle();
+        var planWindow = window.OwnedWindows.Single();
+        Check(planWindow.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsDefault) &&
+            planWindow.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Continue one app at a time" && !b.IsEnabled), "Plan review defaults to cancel with explicit unchecked approval");
+        Check(planWindow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Continue one app at a time").GetVisualAncestors().All(c => c is not ScrollViewer), "Plan review consent remains outside scrolling content");
+        if (screenshots)
+        {
+            using var frame = planWindow.CaptureRenderedFrame();
+            frame!.Save("artifacts/previews/Update-Plan.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        planWindow.Close(false); Settle();
+        Check(planReview.IsCompletedSuccessfully && !planReview.Result, "Closing update plan review grants no consent");
         vm.Page = "Downloads"; Settle();
         var review = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review unfinished operation");
         review.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();

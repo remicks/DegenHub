@@ -16,7 +16,7 @@ public partial class MainViewModel
     [ObservableProperty] private double downloadPercent;
     [ObservableProperty] private bool downloadIndeterminate;
     public string ActiveOperations => OperationBusy ? "1" : "0";
-    partial void OnOperationBusyChanged(bool value) => OnPropertyChanged(nameof(ActiveOperations));
+    partial void OnOperationBusyChanged(bool value) { OnPropertyChanged(nameof(ActiveOperations)); OnPropertyChanged(nameof(CanReviewUpdateBatch)); }
     public async Task ManageAsync(AppCardViewModel app, AppAction action)
     {
         if (OperationBusy) { Status = "Finish the current operation first."; return; }

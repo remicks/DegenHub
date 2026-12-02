@@ -15,7 +15,7 @@ using DegenHub.Core;
 
 namespace DegenHub.App;
 
-public sealed partial class MainWindow : Window, IManagementConsent
+public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatchConsent
 {
     private static string DisplayVersion => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion.Split('+')[0] ?? "Development";
     private readonly MainViewModel model;
@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window, IManagementConsent
     {
         this.model = model; DataContext = model;
         model.ManagementConsent = this;
+        model.UpdateBatchConsent = this;
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         Title = "DegenHub"; Width = 1240; Height = 860; MinWidth = 800; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -216,6 +217,9 @@ public sealed partial class MainWindow : Window, IManagementConsent
         };
         var counts = new Grid { ColumnDefinitions = new("*,Auto") };
         counts.Children.Add(BoundText(nameof(model.ResultsText), model, "muted"));
+        var updateAll = new Button { Content = "Review update all", Name = "ReviewUpdateAll" };
+        updateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
+        updateAll.Click += async (_, _) => await model.ReviewUpdateBatchAsync(); Grid.SetColumn(updateAll, 1); counts.Children.Add(updateAll);
         stack.Children.Add(counts);
         var apps = new ItemsControl { ItemsSource = model.VisibleApplications,
             ItemTemplate = new FuncDataTemplate<AppCardViewModel>((app, _) => app is null ? new Border() : AppCard(app)) };
@@ -320,7 +324,8 @@ public sealed partial class MainWindow : Window, IManagementConsent
             }
             var panel = Panel(body); panel.Margin = new(0, 0, 0, 10); return panel;
         }) };
-        return Stack(current, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh, records);
+        var batch = new ItemsControl { ItemsSource = model.UpdateBatchOutcomes, ItemTemplate = new FuncDataTemplate<UpdateBatchOutcome>((outcome, _) => Text(outcome?.Details ?? "", "muted")) };
+        return Stack(current, Text("Latest update plan", "heading"), batch, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh, records);
     }
     private async Task ReviewOperationAsync(OperationEntry entry)
     {
@@ -411,6 +416,7 @@ public sealed partial class MainWindow : Window, IManagementConsent
             Text("Check Downloads for activity. A checksum failure, incomplete inventory, changed registration or unavailable exact repair version blocks execution.", "muted"))));
     private static Control AboutPage() => Panel(Stack(BrandImage("degenerates-inc.png", 200), Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
         Text("A Degenerates Inc. Project.", "heading"), Text("Version " + DisplayVersion + " · Development preview", "muted"),
+        Text("Copyright (C) 2026 remicks (Degenerates Inc.). Code is licensed under GPL-3.0, with no warranty. You may use, modify and share it under that license; read the included LICENSE file. Bundled third-party components and artwork retain their own terms.", "muted"),
         Text("An optional home for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications. Every application retains its own repository, release cycle and independent operation.", "muted"),
         Text("No telemetry. No embedded credentials. Interactive app management; unattended self-update execution stays disabled.", "muted")));
     private Control LabelChoice(string label, string[] values, string property) => Stack(Text(label, "muted"), Choice(values, property, model));

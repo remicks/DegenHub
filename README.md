@@ -5,7 +5,7 @@ A Degenerates Inc. Project.
 
 DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
 
-## Unsigned testing beta - 0.2.5-beta.1
+## Unsigned testing beta - 0.2.6-beta.1
 
 Download the installer or portable ZIP from [GitHub prereleases](https://github.com/remicks/DegenHub/releases). Both beta packages include the .NET 10.0.15 runtime for Windows 11 x64. No signing key or separate .NET installation is required for manual testing. Windows may report an unknown publisher. Automatic package execution remains disabled.
 
@@ -65,7 +65,7 @@ The [current implementation status and incremental roadmap](docs/Implementation-
 
 DegenHub has its own public source repository at https://github.com/remicks/DegenHub. No existing application repositories were changed. Applications remain independently installed and independently released. Unsigned beta packages are published for manual testing. The source is licensed under GPL-3.0; see License below.
 
-GitHub Actions builds and tests each main push and pull request with dependency auditing enabled. The manually dispatched Publish unsigned beta workflow packages and publishes prereleases and announces them through DISCORD_WEBHOOK_URL after upload verification. A separate draft-only signing workflow remains available. See [updates and releases](docs/Updates-and-Releases.md). Automatic package installation and DegenHub self-updating remain under development.
+GitHub Actions builds and tests each main push and pull request with dependency auditing enabled. The Publish unsigned beta workflow runs for version changes on main or manual dispatch. It packages and publishes prereleases and announces them through DISCORD_WEBHOOK_URL after upload verification. A separate draft-only signing workflow remains available. See [updates and releases](docs/Updates-and-Releases.md). Automatic package installation and DegenHub self-updating remain under development.
 
 ## License
 

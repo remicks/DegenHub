@@ -6,11 +6,11 @@ The original foundation proposal remains a design snapshot. The owner subsequent
 
 | Proposal area | Implemented | Remaining |
 | --- | --- | --- |
-| Foundation | Public repository, curated app identities, independent adapters, provenance | Owner license decision; full authenticated catalog trust |
+| Foundation | Public GPL-3.0 repository, curated app identities, independent adapters, provenance | Full authenticated catalog trust |
 | UI and inventory | Nine pages, 39 palettes, 16 approved fonts, RGB/hex accents, text/layout choices, icons, saved preferences, registry/MSI detection | Real desktop/DPI/accessibility matrix |
-| App management | Individually confirmed native install/update/launch/repair/uninstall; size/SHA-256 validation; downgrade/running-app guards | Portable adoption/staging, reviewed batch operations, native VM matrix |
+| App management | Individually confirmed native install/update/launch/repair/uninstall; reviewed sequential Update All; size/SHA-256 validation; downgrade/running-app guards | Portable adoption/staging, native VM matrix |
 | Interruption handling | Bounded atomic history, cross-instance operation lease, durable execution boundary, explicit review without replay | Native crash/reboot/installer-child VM tests; no automatic rollback claimed |
-| Updates and tray | Per-app channels/skipped versions, deduplicated in-app notices, manual checks, opt-in DegenHub/installed-app metadata polling, optional tray/close-to-tray, validated tray launches | Reviewed Update All; optional desktop notifications |
+| Updates and tray | Per-app channels/skipped versions, deduplicated in-app notices, reviewed Update All, manual checks, opt-in DegenHub/installed-app metadata polling, optional tray/close-to-tray, validated tray launches | Optional desktop notifications |
 | Packaging and automation | Self-contained Windows x64 ZIP and per-user setup; CI/auditing; checksums; concise Discord announcements | Signed publishing, full trust lifecycle, reproducibility measurements |
 | Hardening | Isolated policy/HTTP/process/storage/UI checks | Real installer/upgrade/repair/uninstall tests, performance measurements and independent review |
 
@@ -32,14 +32,17 @@ The owner also requested appearance parity in this same next beta. It includes 3
 
 Exact per-app update-version skipping and clearing, consistent update counts/filtering, preservation of unsaved appearance/channel previews and serialized settings/skip writes. Newer versions remain eligible. See [skipped release behavior](Skipped-Releases.md).
 
-## Current increment: 0.2.5-beta.1
+## Completed increment: 0.2.5-beta.1
 
 Deduplicated in-app update notices with direct review, durable dismissal, new-version detection and serialized preferences. Dismissal keeps update recommendations available and never commits an unrelated preview. See [update notice behavior](Update-Notices.md).
 
+## Current increment: 0.2.6-beta.1
+
+Reviewed Update All with preparation before aggregate review, individual confirmation, serialized native setup, explicit stop policy and per-app outcomes. See [reviewed update plans](Reviewed-Update-Plans.md). Beta packages also include the separately added project license/signing policy.
+
 ## Following increments
 
-1. Reviewed multi-app plans with serialized native setup, fresh per-app confirmation and individual outcomes. No cross-installer transaction claim.
-2. Download speed/ETA and bounded transient retries, with safe resume only after validators and Content-Range are implemented and tested.
-3. Explicit Windows VM validation and measured startup/idle/download performance. Use findings to select subsequent hardening work.
+1. Download speed/ETA and bounded transient retries, with safe resume only after validators and Content-Range are implemented and tested.
+2. Explicit Windows VM validation and measured startup/idle/download performance. Use findings to select subsequent hardening work.
 
 Publish each completed increment as a versioned unsigned beta after local checks, CI dependency audit/build/tests and packaging validation. Verify uploaded assets and Discord delivery. Keep unresolved native validation clearly documented; do not label these betas production-authenticated software distribution.
