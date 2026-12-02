@@ -1,6 +1,6 @@
 # Native Windows validation: pending
 
-Target hub build: [v0.2.8-beta.1](https://github.com/remicks/DegenHub/releases/tag/v0.2.8-beta.1). Automated fixture/UI checks and package smoke checks do not establish real native-installer behavior. None of the cases below is marked passed yet. Desktop-control connection was unavailable on December 2, 2026.
+Target hub build: [v0.2.9-beta.1](https://github.com/remicks/DegenHub/releases/tag/v0.2.9-beta.1). Automated fixture/UI checks and package smoke checks do not establish real native-installer behavior. None of the cases below is marked passed yet. Desktop-control connection was unavailable on December 2, 2026.
 
 Use an explicitly selected disposable Windows 11 x64 VM with a clean snapshot. Record the Windows build, hub package hash, exact app versions/channels and snapshot name. Keep the host's real installations and personal data outside the test. Obtain installers only through the curated official repositories and check the published package hashes. Signing remains unavailable for these testing betas.
 

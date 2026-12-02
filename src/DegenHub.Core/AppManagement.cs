@@ -15,10 +15,10 @@ public sealed record ManagementProgress(string AppName, string Stage, long Recei
 }
 public static class DownloadMetrics
 {
-    public static ManagementProgress Measure(ManagementProgress progress, TimeSpan elapsed)
+    public static ManagementProgress Measure(ManagementProgress progress, TimeSpan elapsed, long initialBytes = 0)
     {
-        if (elapsed.TotalSeconds < 0.25 || progress.Received <= 0 || progress.Total is not > 0 || progress.Received > progress.Total) return progress;
-        double rate = progress.Received / elapsed.TotalSeconds;
+        if (elapsed.TotalSeconds < 0.25 || initialBytes < 0 || progress.Received <= initialBytes || progress.Total is not > 0 || progress.Received > progress.Total) return progress;
+        double rate = (progress.Received - initialBytes) / elapsed.TotalSeconds;
         double seconds = (progress.Total.Value - progress.Received) / rate;
         if (!double.IsFinite(rate) || rate <= 0 || !double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds) return progress;
         return progress with { BytesPerSecond = rate, EstimatedRemaining = TimeSpan.FromSeconds(seconds) };

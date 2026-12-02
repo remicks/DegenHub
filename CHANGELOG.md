@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.9-beta.1
+
+- Resume transiently interrupted installer downloads within the active operation using strong ETag/If-Range and exact Content-Range validation.
+- Hold partial bytes exclusively, rehash the full assembled file and preserve expected size/SHA-256 checks before individual native setup consent.
+- Fall back to a fresh transfer on full responses or range rejection; reject changed/weak validators, invalid ranges, encoded/multipart bodies and unsolicited partial responses.
+- Preserve the three-attempt/20-minute limits, cancellable backoff and redirect allowlist; no cross-session resume, native retry or automatic execution is introduced.
+
 ## 0.2.8-beta.1
 
 - Reuse decoded bundled app/brand images within each window instead of decoding them on every navigation or appearance rebuild.

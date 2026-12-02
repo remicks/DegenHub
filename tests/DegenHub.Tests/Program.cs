@@ -32,6 +32,7 @@ internal static class Program
             UpdateNoticeChecks.RunAsync(Check).GetAwaiter().GetResult();
             UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
             TransferChecks.RunAsync(Check).GetAwaiter().GetResult();
+            ResumeTransferChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;

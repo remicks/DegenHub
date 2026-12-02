@@ -1,8 +1,8 @@
 #ifndef AppVersion
-  #define AppVersion "0.2.8-beta.1"
+  #define AppVersion "0.2.9-beta.1"
 #endif
 #ifndef NumericVersion
-  #define NumericVersion "0.2.8"
+  #define NumericVersion "0.2.9"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\artifacts\beta\app"

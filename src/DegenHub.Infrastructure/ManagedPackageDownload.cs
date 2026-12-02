@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using DegenHub.Core;
 namespace DegenHub.Infrastructure;
@@ -9,6 +10,7 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
 {
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private const int MaximumAttempts = 3;
+    private sealed class PartialState { public string? StrongTag; }
     private sealed class TransientResponse(HttpStatusCode status, TimeSpan? retryAfter)
         : HttpRequestException("Temporary installer download response: " + (int)status + ".", null, status)
     { public TimeSpan? RetryAfter { get; } = retryAfter; }
@@ -25,21 +27,26 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(20));
         try
         {
+            UpdateCheckpointStore.SafePath(directory);
+            await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, true);
+            var partial = new PartialState();
             for (int attempt = 1; attempt <= MaximumAttempts; attempt++)
             {
                 deadline.Token.ThrowIfCancellationRequested();
                 try
                 {
-                    await DownloadAttemptAsync(app, asset, path, attempt, progress, deadline.Token).ConfigureAwait(false);
+                    await DownloadAttemptAsync(app, asset, output, partial, attempt, progress, deadline.Token).ConfigureAwait(false);
+                    await output.DisposeAsync().ConfigureAwait(false);
                     complete = true; return path;
                 }
                 catch (HttpRequestException error) when (attempt < MaximumAttempts && Transient(error))
                 {
-                    // Restart from byte zero. No partial file, hash, redirect or range state is reused.
-                    File.Delete(path);
+                    // Partial bytes stay exclusively held for this operation. No state survives it.
+                    if (partial.StrongTag is null || output.Length is <= 0 || output.Length >= asset.Size)
+                    { output.SetLength(0); partial.StrongTag = null; }
                     var delay = TimeSpan.FromSeconds(attempt);
                     if (error is TransientResponse { RetryAfter: { } requested } && requested > delay) delay = requested;
-                    progress.Report(new(app.Name, $"Retrying installer download (attempt {attempt + 1}/{MaximumAttempts})", 0, asset.Size));
+                    progress.Report(new(app.Name, $"Retrying installer download (attempt {attempt + 1}/{MaximumAttempts})", output.Length, asset.Size));
                     if (retryDelay is not null) await retryDelay(delay, deadline.Token).ConfigureAwait(false);
                     else await Task.Delay(delay, time, deadline.Token).ConfigureAwait(false);
                 }
@@ -48,16 +55,23 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
         }
         finally { if (!complete) { try { File.Delete(path); Directory.Delete(directory); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
     }
-    private async Task DownloadAttemptAsync(AppDefinition app, ReleaseAsset asset, string path, int attempt,
+    private async Task DownloadAttemptAsync(AppDefinition app, ReleaseAsset asset, FileStream output, PartialState partial, int attempt,
         IProgress<ManagementProgress> progress, CancellationToken token)
     {
         var uri = new Uri(asset.Url);
+        long offset = partial.StrongTag is not null ? output.Length : 0;
         HttpResponseMessage? response = null;
         for (int redirect = 0; redirect <= 5; redirect++)
         {
             if (!Allowed(uri, app.Repository)) throw new InvalidDataException("Installer redirect is not approved.");
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd("DegenHub");
+            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
+            if (offset > 0)
+            {
+                request.Headers.Range = new RangeHeaderValue(offset, null);
+                request.Headers.IfRange = new RangeConditionHeaderValue(new EntityTagHeaderValue(partial.StrongTag!));
+            }
             try { response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false); }
             catch (OperationCanceledException error) when (!token.IsCancellationRequested)
             { throw new HttpRequestException(HttpRequestError.ConnectionError, "Installer request timed out.", error); }
@@ -70,6 +84,11 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
             break;
         }
         using var reply = response ?? throw new InvalidDataException("Too many installer redirects.");
+        if (reply.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && offset > 0)
+        {
+            output.SetLength(0); partial.StrongTag = null;
+            throw new TransientResponse(reply.StatusCode, null);
+        }
         if (reply.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError or
             HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
         {
@@ -81,13 +100,43 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
             if (requested is null || requested <= TimeSpan.FromSeconds(30)) throw new TransientResponse(reply.StatusCode, requested);
         }
         reply.EnsureSuccessStatusCode();
-        if (reply.Content.Headers.ContentLength is long length && length != asset.Size) throw new InvalidDataException("Installer size differs from GitHub metadata.");
+        // Reject encoded/multipart representations rather than combining ambiguous byte offsets.
+        if (reply.Content.Headers.ContentEncoding.Any(e => !e.Equals("identity", StringComparison.OrdinalIgnoreCase)) ||
+            reply.Content.Headers.ContentType?.MediaType?.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) == true)
+            throw new InvalidDataException("Installer transfer representation is unsupported.");
+        EntityTagHeaderValue? tag;
+        ContentRangeHeaderValue? range;
+        try { tag = reply.Headers.ETag; range = reply.Content.Headers.ContentRange; }
+        catch (FormatException error) { throw new InvalidDataException("Invalid installer range metadata.", error); }
+        if (reply.StatusCode == HttpStatusCode.PartialContent)
+        {
+            if (offset <= 0 || tag is null || tag.IsWeak || tag.Tag != partial.StrongTag ||
+                range is null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) ||
+                range.From != offset || range.To != asset.Size - 1 || range.Length != asset.Size)
+                throw new InvalidDataException("Installer resume validator or byte range changed.");
+        }
+        else if (reply.StatusCode == HttpStatusCode.OK)
+        {
+            // The server may ignore Range/If-Range and return the complete new representation.
+            if (range is not null) throw new InvalidDataException("Unexpected installer range metadata.");
+            offset = 0; output.SetLength(0);
+            partial.StrongTag = tag is { IsWeak: false } && tag.Tag.Length <= 256 && tag.Tag != "*" &&
+                !reply.Headers.AcceptRanges.Any(v => v.Equals("none", StringComparison.OrdinalIgnoreCase)) ? tag.Tag : null;
+        }
+        else throw new InvalidDataException("Unexpected successful installer response.");
+        if (reply.Content.Headers.ContentLength is long length && length != asset.Size - offset) throw new InvalidDataException("Installer size differs from GitHub metadata.");
         await using var input = await reply.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        long total = 0; long started = time.GetTimestamp();
-        progress.Report(new(app.Name, $"Downloading installer (attempt {attempt}/{MaximumAttempts})", 0, asset.Size));
-        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
-        var buffer = new byte[65536]; long last = 0;
+        var buffer = new byte[65536]; output.Position = 0;
+        // Rehash held prefix bytes; the final digest always covers the entire installer.
+        while (output.Position < offset)
+        {
+            int prefix = await output.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, offset - output.Position)), token).ConfigureAwait(false);
+            if (prefix == 0) throw new InvalidDataException("Installer partial file changed.");
+            hash.AppendData(buffer, 0, prefix);
+        }
+        long total = offset; long started = time.GetTimestamp(); long last = offset;
+        progress.Report(new(app.Name, offset > 0 ? $"Resuming installer (attempt {attempt}/{MaximumAttempts})" : $"Downloading installer (attempt {attempt}/{MaximumAttempts})", total, asset.Size));
         while (true)
         {
             int count;
@@ -98,7 +147,7 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
             hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
             if (total - last >= 262144 || total == asset.Size)
             {
-                progress.Report(DownloadMetrics.Measure(new(app.Name, "Downloading installer", total, asset.Size), time.GetElapsedTime(started)));
+                progress.Report(DownloadMetrics.Measure(new(app.Name, "Downloading installer", total, asset.Size), time.GetElapsedTime(started), offset));
                 last = total;
             }
         }

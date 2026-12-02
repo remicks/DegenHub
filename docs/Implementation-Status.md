@@ -44,13 +44,17 @@ Reviewed Update All with preparation before aggregate review, individual confirm
 
 Measured average download speed/ETA and bounded transient retries that restart from zero, preserve integrity checks and stop for cancellation/permanent failures. See [download transfer behavior](Download-Transfers.md).
 
-## Current increment: 0.2.8-beta.1
+## Completed increment: 0.2.8-beta.1
 
 Measure synthetic navigation and diagnostic host startup, reuse decoded app/brand bitmaps per window and dispose on close. See [measurements and limits](Performance-Measurements.md). Full native desktop/idle measurements remain outstanding.
+
+## Current increment: 0.2.9-beta.1
+
+In-operation partial installer resume with strong validators, strict Content-Range/representation checks, exclusive file ownership and full rehash. See [resume behavior and validation](Partial-Download-Resume.md). Native desktop tools remained unavailable; the VM matrix is still pending.
 
 ## Following increments
 
 1. Explicit Windows VM validation of install/update/repair/uninstall, crash/reboot handling and native installer-child behavior; full desktop/idle measurements.
-2. Safe partial-file resume only after validator and Content-Range checks are implemented and tested.
+2. Live network validation of server resume/fallback behavior; use findings to choose further transfer or lifecycle hardening.
 
 Publish each completed increment as a versioned unsigned beta after local checks, CI dependency audit/build/tests and packaging validation. Verify uploaded assets and Discord delivery. Keep unresolved native validation clearly documented; do not label these betas production-authenticated software distribution.
