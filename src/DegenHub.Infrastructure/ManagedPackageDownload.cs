@@ -23,12 +23,13 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
         UpdateCheckpointStore.SafePath(cacheDirectory); Directory.CreateDirectory(cacheDirectory); UpdateCheckpointStore.SafePath(cacheDirectory);
         var directory = Path.Combine(cacheDirectory, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, asset.Name);
-        bool complete = false;
+        bool complete = false, created = false;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(20));
         try
         {
             UpdateCheckpointStore.SafePath(directory);
             await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, true);
+            created = true;
             var partial = new PartialState();
             for (int attempt = 1; attempt <= MaximumAttempts; attempt++)
             {
@@ -41,7 +42,7 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
                 }
                 catch (HttpRequestException error) when (attempt < MaximumAttempts && Transient(error))
                 {
-                    // Partial bytes stay exclusively held for this operation. No state survives it.
+                    // Partial bytes stay exclusively held; no saved resume state is ever loaded.
                     if (partial.StrongTag is null || output.Length is <= 0 || output.Length >= asset.Size)
                     { output.SetLength(0); partial.StrongTag = null; }
                     var delay = TimeSpan.FromSeconds(attempt);
@@ -53,7 +54,8 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
             }
             throw new InvalidOperationException("Download attempt limit exceeded.");
         }
-        finally { if (!complete) { try { File.Delete(path); Directory.Delete(directory); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
+        // Failed CreateNew grants no ownership of an existing file or directory contents.
+        finally { if (!complete && created) { try { File.Delete(path); Directory.Delete(directory); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
     }
     private async Task DownloadAttemptAsync(AppDefinition app, ReleaseAsset asset, FileStream output, PartialState partial, int attempt,
         IProgress<ManagementProgress> progress, CancellationToken token)

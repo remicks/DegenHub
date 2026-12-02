@@ -16,6 +16,8 @@ Before appending, the held prefix is read into a new SHA-256 hash; the final dig
 
 Only the current operation holds resume metadata in memory. A new operation never adopts an old partial file. Normal cancellation/failure removes its staging file where permissions permit. A process crash can leave an orphan file, as before, but startup never resumes or executes it. Existing unfinished-operation history still requires review.
 
+Version 0.2.10 further limits cleanup to files successfully created by the current operation. If exclusive file creation fails, existing files and directory contents are preserved. An empty staging directory can remain after a pre-ownership failure; safety takes priority over deleting a path whose contents the operation did not create.
+
 Deterministic tests cover matching validators, held-file exclusion, multiple interruptions, approved redirects, missing/weak/changed validators, bad ranges and representations, 200/416 fallbacks, retry exhaustion, cancellation, new-operation isolation and full-file hash failure. No actual installer or user setting is changed. Live network and native VM testing remain outstanding.
 
 Protocol reference: [RFC 9110 sections 13.1.5, 14.4 and 15.3.7](https://www.rfc-editor.org/rfc/rfc9110.html). This implementation deliberately accepts a narrow single-range case and requires the response validator again before combining bytes.

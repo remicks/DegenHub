@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10-beta.1
+
+- Limit failed/cancelled download cleanup to staging files successfully created by the current operation.
+- Preserve unknown files and directory contents if exclusive CreateNew fails; retain cleanup and integrity behavior for owned files.
+
 ## 0.2.9-beta.1
 
 - Resume transiently interrupted installer downloads within the active operation using strong ETag/If-Range and exact Content-Range validation.

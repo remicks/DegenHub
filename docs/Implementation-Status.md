@@ -48,9 +48,13 @@ Measured average download speed/ETA and bounded transient retries that restart f
 
 Measure synthetic navigation and diagnostic host startup, reuse decoded app/brand bitmaps per window and dispose on close. See [measurements and limits](Performance-Measurements.md). Full native desktop/idle measurements remain outstanding.
 
-## Current increment: 0.2.9-beta.1
+## Completed increment: 0.2.9-beta.1
 
 In-operation partial installer resume with strong validators, strict Content-Range/representation checks, exclusive file ownership and full rehash. See [resume behavior and validation](Partial-Download-Resume.md). Native desktop tools remained unavailable; the VM matrix is still pending.
+
+## Current increment: 0.2.10-beta.1
+
+Restrict failure cleanup to staging files successfully created by this operation. A failed exclusive CreateNew does not authorize deleting unknown file/directory contents. Owned partial cleanup and final integrity checks remain in place. Native UI tools and direct DNS/network access remain unavailable for live validation.
 
 ## Following increments
 

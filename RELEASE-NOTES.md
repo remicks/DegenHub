@@ -1,13 +1,13 @@
-# DegenHub v0.2.9-beta.1
+# DegenHub v0.2.10-beta.1
 
-- Resume interrupted installer transfers within the active operation when strong validators and exact byte ranges permit it.
-- Keep partial bytes exclusively locked, rehash the complete installer and restart safely when a server returns a full response or rejects the range.
-- Reject mismatched, weak, encoded or ambiguous partial responses; keep cancellation, retry limits and individual setup confirmation.
+- Preserve files and directory contents when staging-file creation fails before the hub acquires ownership.
+- Keep cleanup for owned cancelled/failed transfers, including resumable downloads.
+- Retain strong-validator resume, complete-file integrity checks and individual native setup confirmation.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.9-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.9-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.10-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.10-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Appearance and checks
