@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8-beta.1
+
+- Reuse decoded bundled app/brand images within each window instead of decoding them on every navigation or appearance rebuild.
+- Release cached bitmaps when the window closes; close-to-tray retains the live window's assets.
+- Add an opt-in synthetic navigation benchmark and a rendered image-reuse regression check; document measured limits without claiming real-desktop startup/idle coverage.
+
 ## 0.2.7-beta.1
 
 - Show measured average download throughput and estimated remaining time in app-management progress.

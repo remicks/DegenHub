@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private readonly TextBlock subheading = Text("", "muted");
     private readonly Border saveFooter = new() { Classes = { "panel" }, Margin = new(0, 12, 0, 0) };
     private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<string, Bitmap> imageAssets = new(StringComparer.Ordinal);
     private bool exitRequested;
     public bool IsTrayAvailable { get; set; }
     public void Reveal()
@@ -99,6 +100,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
+            foreach (var bitmap in imageAssets.Values) bitmap.Dispose(); imageAssets.Clear();
             lifetime.Dispose(); };
         Opened += async (_, _) =>
         {
@@ -234,8 +236,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var card = new Grid { ColumnDefinitions = new("64,*,Auto"), ColumnSpacing = 18, Margin = new(0) };
         try
         {
-            using var source = AssetLoader.Open(new Uri(app.IconUri));
-            var icon = new Image { Source = new Bitmap(source), Width = 52, Height = 52, VerticalAlignment = VerticalAlignment.Top };
+            var icon = new Image { Source = ImageAsset(app.Definition.IconFile), Width = 52, Height = 52, VerticalAlignment = VerticalAlignment.Top };
             card.Children.Add(icon);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { card.Children.Add(Text("DH", "gold")); }
@@ -342,11 +343,13 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             Text("Last detected version: " + app.InstalledText + ". Refresh inventory for the latest state.", "muted"), acknowledge, row) };
         if (await dialog.ShowDialog<bool>(this)) await model.ReviewOperationAsync(entry);
     }
-    private static Image BrandImage(string file, double size)
+    private Bitmap ImageAsset(string file)
     {
+        if (imageAssets.TryGetValue(file, out var existing)) return existing;
         using var stream = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/" + file));
-        return new Image { Source = new Bitmap(stream), Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Left };
+        var bitmap = new Bitmap(stream); imageAssets.Add(file, bitmap); return bitmap;
     }
+    private Image BrandImage(string file, double size) => new() { Source = ImageAsset(file), Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Left };
     public async Task<bool> ConfirmAsync(ManagementPlan plan, string details) =>
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ConfirmOnUiAsync(plan, details));
     private Task<bool> ConfirmOnUiAsync(ManagementPlan plan, string details)
@@ -414,7 +417,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Panel(Stack(Text("Getting started", "heading"), Text("1. Refresh inventory to read supported standalone installation registrations.\n2. Browse apps and choose a release channel.\n3. Check for updates to retrieve official release information.\n4. Save your preferences from Settings or Themes.", "muted"))),
         Panel(Stack(Text("Manage applications", "heading"), Text("Use Install, Update, Launch, Repair or Uninstall on an app card. Repairs use the installed version; downgrades are blocked. Close the target app first. Native setup owns progress, cancellation and data-removal choices. RMPCS may request Windows administrator approval. Portable copies are not adopted automatically.", "muted"),
             Text("Check Downloads for activity. A checksum failure, incomplete inventory, changed registration or unavailable exact repair version blocks execution.", "muted"))));
-    private static Control AboutPage() => Panel(Stack(BrandImage("degenerates-inc.png", 200), Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
+    private Control AboutPage() => Panel(Stack(BrandImage("degenerates-inc.png", 200), Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
         Text("A Degenerates Inc. Project.", "heading"), Text("Version " + DisplayVersion + " · Development preview", "muted"),
         Text("Copyright (C) 2026 remicks (Degenerates Inc.). Code is licensed under GPL-3.0, with no warranty. You may use, modify and share it under that license; read the included LICENSE file. Bundled third-party components and artwork retain their own terms.", "muted"),
         Text("An optional home for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications. Every application retains its own repository, release cycle and independent operation.", "muted"),

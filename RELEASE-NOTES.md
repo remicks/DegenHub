@@ -1,13 +1,13 @@
-# DegenHub v0.2.7-beta.1
+# DegenHub v0.2.8-beta.1
 
-- Show measured average download speed and estimated remaining time for app installers.
-- Retry temporary download failures up to three attempts with bounded backoff, short Retry-After support and cancellable waits.
-- Restart each attempt from zero with full size/hash/redirect checks; integrity, TLS and permanent HTTP failures stop immediately.
+- Reuse bundled app icons and branding images during navigation and appearance rebuilds, then release them when the window closes.
+- Add a repeatable synthetic navigation measurement and image-reuse regression check.
+- Keep the existing themes, fonts, tray behavior and individually confirmed app operations.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.7-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.7-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.8-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.8-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Appearance and checks

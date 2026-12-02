@@ -32,7 +32,7 @@ internal static class Program
             UpdateNoticeChecks.RunAsync(Check).GetAwaiter().GetResult();
             UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
             TransferChecks.RunAsync(Check).GetAwaiter().GetResult();
-            RunUi(args.Contains("--screenshots"));
+            RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
         }
@@ -141,7 +141,7 @@ internal static class Program
         Check(vm.TrayEnabled && vm.CloseToTray, "Discard restores saved tray preferences");
     }
     private static MainViewModel MakeModel() => new(new FixtureInventory(), new FixtureRelease(), new MemoryStore());
-    private static void RunUi(bool screenshots)
+    private static void RunUi(bool screenshots, bool performance)
     {
         AppBuilder.Configure<DegenHub.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .WithInterFont().SetupWithoutStarting();
@@ -230,6 +230,22 @@ internal static class Program
         window.Close(); Settle();
         RunTrayUi();
         AppearanceChecks.RunUi(Check, screenshots);
+        var cacheModel = MakeModel(); var cacheWindow = new MainWindow(cacheModel); cacheWindow.Show(); Settle();
+        var images = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        for (int cycle = 0; cycle < 2; cycle++)
+            foreach (var page in MainViewModel.Pages)
+            {
+                cacheModel.Page = page; Settle();
+                foreach (var image in cacheWindow.GetVisualDescendants().OfType<Image>())
+                    if (image.Source is { } source) images.Add(source);
+            }
+        Check(images.Count == BuiltInCatalog.Applications.Count + 2, "Repeated navigation reuses one decoded image per bundled app or brand asset");
+        cacheWindow.RequestExit(); Settle();
+        if (performance)
+        {
+            var benchmarkModel = MakeModel(); var benchmarkWindow = new MainWindow(benchmarkModel); benchmarkWindow.Show(); Settle();
+            NavigationBenchmark.Run(benchmarkWindow, benchmarkModel); benchmarkWindow.RequestExit(); Settle();
+        }
     }
     private static void RunTrayUi()
     {
