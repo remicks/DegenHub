@@ -58,7 +58,7 @@ internal static class UpdateNoticeChecks
             var roundtrip = await disk.LoadAsync(default);
             check(roundtrip.Warning is null && roundtrip.Value.AcknowledgedUpdates["rmpcs"] == "3.0.0", "Strict atomic preferences round-trip dismissed versions");
         }
-        finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
+        finally { if (Directory.Exists(temp)) { foreach (var file in Directory.EnumerateFiles(temp)) File.Delete(file); Directory.Delete(temp); } }
     }
     private sealed class Inventory : IInstallationInventory
     {

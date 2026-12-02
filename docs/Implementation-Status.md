@@ -36,13 +36,18 @@ Exact per-app update-version skipping and clearing, consistent update counts/fil
 
 Deduplicated in-app update notices with direct review, durable dismissal, new-version detection and serialized preferences. Dismissal keeps update recommendations available and never commits an unrelated preview. See [update notice behavior](Update-Notices.md).
 
-## Current increment: 0.2.6-beta.1
+## Completed increment: 0.2.6-beta.1
 
 Reviewed Update All with preparation before aggregate review, individual confirmation, serialized native setup, explicit stop policy and per-app outcomes. See [reviewed update plans](Reviewed-Update-Plans.md). Beta packages also include the separately added project license/signing policy.
 
+## Current increment: 0.2.7-beta.1
+
+Measured average download speed/ETA and bounded transient retries that restart from zero, preserve integrity checks and stop for cancellation/permanent failures. See [download transfer behavior](Download-Transfers.md).
+
 ## Following increments
 
-1. Download speed/ETA and bounded transient retries, with safe resume only after validators and Content-Range are implemented and tested.
-2. Explicit Windows VM validation and measured startup/idle/download performance. Use findings to select subsequent hardening work.
+1. Measure startup/idle/navigation performance and address findings without enabling unattended execution.
+2. Explicit Windows VM validation of install/update/repair/uninstall, crash/reboot handling and native installer-child behavior.
+3. Safe partial-file resume only after validator and Content-Range checks are implemented and tested.
 
 Publish each completed increment as a versioned unsigned beta after local checks, CI dependency audit/build/tests and packaging validation. Verify uploaded assets and Discord delivery. Keep unresolved native validation clearly documented; do not label these betas production-authenticated software distribution.

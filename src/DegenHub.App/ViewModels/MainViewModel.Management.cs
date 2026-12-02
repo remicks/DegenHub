@@ -24,7 +24,7 @@ public partial class MainViewModel
         OperationBusy = true; OperationName = action + " " + app.Name; DownloadPercent = 0;
         using var cancellation = new CancellationTokenSource(); operationCancellation = cancellation;
         var progress = new Progress<ManagementProgress>(value => {
-            OperationStatus = value.Stage + (value.Total > 0 ? $" — {value.Received / 1048576d:N1} / {value.Total / 1048576d:N1} MB" : "");
+            OperationStatus = value.Stage + value.TransferText;
             DownloadPercent = value.Percent; DownloadIndeterminate = value.Total is null; Status = app.Name + ": " + OperationStatus;
         });
         try

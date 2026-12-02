@@ -1,13 +1,13 @@
-# DegenHub v0.2.6-beta.1
+# DegenHub v0.2.7-beta.1
 
-- Review available app updates together, then run each native installer one at a time with its own confirmation.
-- Stop remaining updates on cancellation, failure, an unconfirmed outcome or a required restart; review individual results in Downloads.
-- Refresh each plan before review, honor skipped releases and saved channels, and include the project license and signing policy in packages.
+- Show measured average download speed and estimated remaining time for app installers.
+- Retry temporary download failures up to three attempts with bounded backoff, short Retry-After support and cancellable waits.
+- Restart each attempt from zero with full size/hash/redirect checks; integrity, TLS and permanent HTTP failures stop immediately.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.6-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.6-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.7-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.7-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Appearance and checks

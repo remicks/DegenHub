@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.7-beta.1
+
+- Show measured average download throughput and estimated remaining time in app-management progress.
+- Retry transient HTTP, connection, request-timeout and interrupted-body failures up to three attempts within the existing overall deadline, with bounded backoff and cancellable waits.
+- Honor short Retry-After windows; stop on long rate limits, permanent HTTP errors, TLS errors, size/hash mismatches and unsafe redirects.
+- Restart from the original curated URL and byte zero with a new file/hash each time; no partial-file resume or unchecked cached payload is introduced.
+
 ## 0.2.6-beta.1
 
 - Add reviewed Update All plans from checked available updates, refreshing official metadata/inventory before aggregate review.

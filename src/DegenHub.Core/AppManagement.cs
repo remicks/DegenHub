@@ -7,6 +7,22 @@ public sealed record ManagementPlan(AppDefinition App, AppAction Action, Detecte
 public sealed record ManagementProgress(string AppName, string Stage, long Received = 0, long? Total = null)
 {
     public double Percent => Total > 0 ? Math.Min(100, 100d * Received / Total.Value) : 0;
+    public double? BytesPerSecond { get; init; }
+    public TimeSpan? EstimatedRemaining { get; init; }
+    public string TransferText => Total > 0 ? $" - {Received / 1048576d:N1} / {Total / 1048576d:N1} MB" +
+        (BytesPerSecond is > 0 ? BytesPerSecond >= 1048576 ? $" - avg {BytesPerSecond / 1048576:N1} MB/s" : $" - avg {BytesPerSecond / 1024:N0} KB/s" : "") +
+        (EstimatedRemaining is { } remaining ? remaining.TotalSeconds >= 3600 ? $" - {remaining.TotalHours:N1} h remaining" : remaining.TotalSeconds >= 60 ? $" - {Math.Ceiling(remaining.TotalMinutes):N0} min remaining" : $" - {Math.Ceiling(remaining.TotalSeconds):N0} s remaining" : "") : "";
+}
+public static class DownloadMetrics
+{
+    public static ManagementProgress Measure(ManagementProgress progress, TimeSpan elapsed)
+    {
+        if (elapsed.TotalSeconds < 0.25 || progress.Received <= 0 || progress.Total is not > 0 || progress.Received > progress.Total) return progress;
+        double rate = progress.Received / elapsed.TotalSeconds;
+        double seconds = (progress.Total.Value - progress.Received) / rate;
+        if (!double.IsFinite(rate) || rate <= 0 || !double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds) return progress;
+        return progress with { BytesPerSecond = rate, EstimatedRemaining = TimeSpan.FromSeconds(seconds) };
+    }
 }
 public sealed record ManagementResult(bool Completed, bool RestartRequired, string Message);
 public interface IAppManagement
