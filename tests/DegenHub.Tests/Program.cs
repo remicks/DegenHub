@@ -29,6 +29,7 @@ internal static class Program
             MalformedDataTests.RunAsync(Check).GetAwaiter().GetResult();
             AppearanceChecks.RunAsync(Check).GetAwaiter().GetResult();
             SkippedReleaseChecks.RunAsync(Check).GetAwaiter().GetResult();
+            UpdateNoticeChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -183,6 +184,18 @@ internal static class Program
         clearVersion.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
         Check(vm.Applications[0].HasUpdate && !clearVersion.IsEnabled, "Rendered clear action restores the update recommendation");
         detailsWindow.Close(); Settle();
+        var notice = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "UpdateNotice");
+        Check(notice.IsVisible, "A checked update renders the in-app notice");
+        if (screenshots)
+        {
+            using var frame = window.CaptureRenderedFrame();
+            frame!.Save("artifacts/previews/Update-Notice.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        vm.Search = "no match";
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReviewUpdates").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        Check(vm.Page == "Updates" && vm.VisibleApplications.Count == 1, "Rendered review action opens the unfiltered Updates page");
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DismissUpdateNotice").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        Check(!notice.IsVisible && vm.Applications[0].HasUpdate, "Rendered dismissal hides only the notice");
         vm.Page = "Downloads"; Settle();
         var review = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review unfinished operation");
         review.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();

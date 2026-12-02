@@ -1,13 +1,13 @@
-# DegenHub v0.2.4-beta.1
+# DegenHub v0.2.5-beta.1
 
-- Skip or clear an exact update version from app details while keeping newer versions eligible.
-- Keep update recommendations, Updates-page filtering and tray counts consistent with saved skips.
-- Save release preferences without committing unsaved appearance/channel previews, with serialized settings writes and failure recovery.
+- Show an in-app notice for new installed-app updates with direct Review and Dismiss controls.
+- Remember dismissed versions across checks and restarts while keeping the updates available; newer releases still get noticed.
+- Respect skipped versions, preserve unsaved settings, and retain notices if their dismissal cannot be saved.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.4-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.4-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.5-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.5-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Appearance and checks

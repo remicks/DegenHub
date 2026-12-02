@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5-beta.1
+
+- Add an in-app update notice with Review and Dismiss controls for newer installed-app releases.
+- Persist dismissed versions so repeated checks and restarts do not reannounce them; keep updates available and newer versions eligible.
+- Honor skipped releases, preserve unsaved settings and serialize preference writes; failed dismissal remains unread.
+- Add persistence, filtering, concurrent-write, late-arrival and rendered notice checks.
+
 ## 0.2.4-beta.1
 
 - Add per-app skip/clear controls for an exact update version, with visible skipped-version status and consistent Updates/tray counts.
