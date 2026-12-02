@@ -1,6 +1,6 @@
 # Security policy — foundation preview
 
-This is an unreleased development build. Do not use it as an authenticated software installer.
+Unsigned beta packages are available for manual testing. Do not use this development build as an authenticated software installer. Manual distribution does not require signing keys; it does not weaken the disabled in-app execution policy.
 
 - The process runs asInvoker. There is no elevated worker or background service.
 - Read-only inventory uses known MSI/registry identities, never Win32_Product or registry-supplied uninstall command execution.

@@ -23,8 +23,8 @@ public partial class App : Application
             using var trustStream = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/update-trust.json"));
             using var trustBuffer = new MemoryStream(); trustStream.CopyTo(trustBuffer);
             var keys = StrictJson.Read<UpdateKeySet>(trustBuffer.ToArray(), 32768);
-            var current = typeof(App).Assembly.GetName().Version!;
-            DegenHub.Core.AppVersion.TryParse($"{current.Major}.{current.Minor}.{current.Build}", out var version);
+            var current = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)!.InformationalVersion.Split('+')[0];
+            if (!DegenHub.Core.AppVersion.TryParse(current, out var version)) throw new InvalidDataException("Application version is invalid.");
             var selfUpdates = new SelfUpdateService(new GitHubUpdateTransport(http), new UpdateManifestVerifier(keys.Keys),
                 new UpdateCheckpointStore(directory), version!, Path.Combine(directory, "Updates"));
             var model = new MainViewModel(new WindowsInventory(), new GitHubReleaseDiscovery(http), store, selfUpdates);

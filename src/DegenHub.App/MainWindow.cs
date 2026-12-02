@@ -17,7 +17,7 @@ namespace DegenHub.App;
 
 public sealed class MainWindow : Window
 {
-    private static string DisplayVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "Development";
+    private static string DisplayVersion => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion.Split('+')[0] ?? "Development";
     private readonly MainViewModel model;
     private readonly Grid layout = new();
     private readonly Border rail = new() { Classes = { "rail" } };
@@ -241,12 +241,19 @@ public sealed class MainWindow : Window
         var selfChannel = new ComboBox { ItemsSource = Enum.GetValues<ReleaseChannel>(), HorizontalAlignment = HorizontalAlignment.Stretch };
         selfChannel.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(model.SelfUpdateChannel)) { Source = model, Mode = BindingMode.TwoWay });
         Avalonia.Automation.AutomationProperties.SetName(selfChannel, "DegenHub update channel");
+        var manualDownloads = new Button { Content = "Open manual beta downloads" };
+        manualDownloads.Click += (_, _) =>
+        {
+            try { Process.Start(new ProcessStartInfo("https://github.com/remicks/DegenHub/releases") { UseShellExecute = true }); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { model.Status = "Could not open the beta downloads page."; }
+        };
         stack.Children.Add(Panel(Stack(Text("DegenHub updates", "heading"),
             LabeledValue("Latest: ", nameof(model.SelfUpdateLatest), model),
             Text("Release channel", "muted"), selfChannel,
             BoundCheck("Check for DegenHub updates at launch and every six hours while open", nameof(model.AutomaticSelfUpdateChecks)),
             CommandButton("Check DegenHub updates", model.SelfUpdateCheckCommand, true),
             CommandButton("Download verified update", model.SelfUpdateDownloadCommand),
+            manualDownloads,
             BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
             Text("Automatic checks are off by default. Saving enables checks only. Downloaded packages are staged; installation remains disabled.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Window & navigation", "heading"),

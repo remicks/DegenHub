@@ -10,3 +10,4 @@ artifacts/
 *.pfx
 *.p12
 *.key
+**/packages.win-x64.lock.json

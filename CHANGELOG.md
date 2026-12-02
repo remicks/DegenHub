@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2-beta.1 — unsigned manual-testing prerelease
+
+- Added per-user installer and self-contained Windows x64 ZIP with .NET 10.0.15.
+- Added a manual beta-download link and prerelease-aware running-version detection.
+- Added verified-upload Discord announcements matching the other applications, with three highlights and all mentions disabled.
+- Kept automatic installation and unauthenticated in-app downloads disabled.
+
 ## 0.1.1 — unreleased development
 
 - Added DegenHub self-update discovery and opt-in checks at launch and every six hours while open.

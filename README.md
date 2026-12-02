@@ -5,7 +5,9 @@ A Degenerates Inc. Project.
 
 DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
 
-## Development preview — 0.1.1
+## Unsigned testing beta — 0.1.2-beta.1
+
+Download the installer or portable ZIP from [GitHub prereleases](https://github.com/remicks/DegenHub/releases). Both beta packages include the .NET 10.0.15 runtime for Windows 11 x64. No signing key or separate .NET installation is required for manual testing. Windows may report an unknown publisher. Automatic package execution remains disabled.
 
 Implemented:
 
@@ -52,6 +54,6 @@ See [foundation design](docs/DegenHub-Foundation-Proposal.md), [implementation n
 
 ## Development boundaries
 
-DegenHub has its own public source repository at https://github.com/remicks/DegenHub. No existing application repositories were changed. Applications remain independently installed and independently released. No public binary release has been created. Project licensing remains an owner decision; publication of source does not itself grant an open-source license.
+DegenHub has its own public source repository at https://github.com/remicks/DegenHub. No existing application repositories were changed. Applications remain independently installed and independently released. Unsigned beta packages are published for manual testing. Project licensing remains an owner decision; publication of source does not itself grant an open-source license.
 
-GitHub Actions builds and tests each main push and pull request with dependency auditing enabled. A separate manually dispatched workflow prepares draft prereleases only. See [updates and releases](docs/Updates-and-Releases.md). Automatic package installation and DegenHub self-updating remain under development.
+GitHub Actions builds and tests each main push and pull request with dependency auditing enabled. The manually dispatched Publish unsigned beta workflow packages and publishes prereleases and announces them through DISCORD_WEBHOOK_URL after upload verification. A separate draft-only signing workflow remains available. See [updates and releases](docs/Updates-and-Releases.md). Automatic package installation and DegenHub self-updating remain under development.

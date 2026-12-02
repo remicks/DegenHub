@@ -30,6 +30,9 @@ jobs:
         run: dotnet build DegenHub.slnx -c Release --no-restore
       - name: Run isolated checks and render previews
         run: dotnet tests/DegenHub.Tests/bin/Release/net10.0-windows/DegenHub.Tests.dll --screenshots
+      - name: Test release announcement safeguards without delivery
+        shell: pwsh
+        run: ./scripts/Test-ReleaseAnnouncement.ps1
       - name: Keep synthetic UI previews
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
