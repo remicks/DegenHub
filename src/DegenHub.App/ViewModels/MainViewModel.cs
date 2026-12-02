@@ -25,6 +25,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string accent = "#EAC75F";
     [ObservableProperty] private string sidebarSide = "Left";
     [ObservableProperty] private bool compactNavigation;
+    [ObservableProperty] private bool trayEnabled;
+    [ObservableProperty] private bool closeToTray;
+    [ObservableProperty] private string trayStatus = "Tray is off. Save preferences to enable it.";
+    public bool SavedTrayEnabled => saved.TrayEnabled;
+    public bool SavedCloseToTray => saved.TrayEnabled && saved.CloseToTray;
     [ObservableProperty] private string status = "Ready. Choose an app to install or manage.";
     [ObservableProperty] private string saveStatus = "Preferences are saved on this PC only.";
     [ObservableProperty] private string lastChecked = "Not checked";
@@ -39,7 +44,7 @@ public partial class MainViewModel : ObservableObject
     public string ResultsText => $"{VisibleApplications.Count} applications";
     public bool EmptyResults => VisibleApplications.Count == 0;
     public bool IsDirty => Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
-        CompactNavigation != saved.CompactNavigation || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
+        CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
         SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
     public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null, IAppManagement? management = null)
@@ -73,6 +78,8 @@ public partial class MainViewModel : ObservableObject
     partial void OnAccentChanged(string value) => ChangedAppearance();
     partial void OnSidebarSideChanged(string value) => ChangedAppearance();
     partial void OnCompactNavigationChanged(bool value) => ChangedAppearance();
+    partial void OnTrayEnabledChanged(bool value) { if (!value) CloseToTray = false; ChangedAppearance(); }
+    partial void OnCloseToTrayChanged(bool value) { if (value) TrayEnabled = true; ChangedAppearance(); }
     private void ChangedAppearance()
     {
         if (loading) return;
@@ -154,7 +161,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var next = new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
-                CompactNavigation = CompactNavigation, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
+                CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
                 SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
             await store.SaveAsync(next, token); saved = next; Accent = next.Accent;
             SaveStatus = "Preferences saved."; ChangedAppearance(); PreferencesSaved?.Invoke();
@@ -169,6 +176,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             Theme = value.Theme; Accent = value.Accent; SidebarSide = value.SidebarSide; CompactNavigation = value.CompactNavigation;
+            TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray;
             AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
             foreach (var app in Applications) app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id);
         }

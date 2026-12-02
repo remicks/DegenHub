@@ -1,13 +1,13 @@
-# DegenHub v0.2.1-beta.1
+# DegenHub v0.2.2-beta.1
 
-- Keep recent operation history in Downloads, including native setup outcomes and restart status.
-- Detect unfinished operations after interruption and require explicit review without automatically replaying setup.
-- Prevent concurrent operations across hub windows and block execution when history cannot be read or saved.
+- Add an optional system tray with Open, installed-app launch shortcuts, update status, Check for Updates and Exit.
+- Save close-to-tray preferences explicitly, with the tray disabled by default and normal exit when unavailable.
+- Preserve confirmed app launching, active-setup exit guards and recovery of a hidden window when tray support is disabled.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.1-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.1-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.2-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.2-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Testing app management

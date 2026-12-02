@@ -17,6 +17,7 @@ DegenHub supports individually confirmed app management for the owner's unsigned
 - Preferences reject unknown/duplicate fields, unsupported versions and invalid channels/colors; writes are atomic and reads size/depth bounded.
 - Path links are rejected for settings, cache and detection. These checks do not defend against a compromised same-user account or administrator.
 - No telemetry, embedded credentials or stored GitHub tokens are included.
+- Tray and close-to-tray behavior default off and apply only after saving. Tray launches use the same validated operation/consent path. Explicit Exit is blocked during active setup; no startup entry or unattended installation is enabled by tray settings.
 
 See docs/App-Management.md for the operation model and limitations. Real clean-Windows install/upgrade/repair/cancellation/uninstall tests remain required before stable distribution. Native installer behavior, prerequisites and data prompts must be reviewed separately; fixture checks do not certify them.
 

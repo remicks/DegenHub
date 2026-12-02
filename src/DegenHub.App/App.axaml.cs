@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
@@ -34,8 +35,11 @@ public partial class App : Application
             var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
             timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };
             model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };
-            desktop.MainWindow = new MainWindow(model);
-            desktop.Exit += (_, _) => { timer.Stop(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel(); http.Dispose(); };
+            var window = new MainWindow(model);
+            desktop.MainWindow = window;
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            var tray = new TrayController(model, window, () => new AvaloniaTrayHost(this));
+            desktop.Exit += (_, _) => { tray.Dispose(); timer.Stop(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel(); http.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

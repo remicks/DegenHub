@@ -123,6 +123,15 @@ internal static class Program
         Check(vm.SavedAutomaticSelfUpdateChecks, "Saving explicitly enables the automatic-check preference");
         vm.SelfUpdateChannel = ReleaseChannel.Beta;
         Check(!vm.SavedSelfUpdateChannelIsSelected, "Unsaved channel change cannot redirect scheduled checks to beta");
+        Check(!vm.TrayEnabled && !vm.CloseToTray && !vm.SavedTrayEnabled, "Tray and close-to-tray default off");
+        vm.CloseToTray = true;
+        Check(vm.TrayEnabled && vm.CloseToTray && !vm.SavedCloseToTray && vm.IsDirty, "Close-to-tray preview requires tray but does not enable saved background behavior");
+        await vm.SaveCommand.ExecuteAsync(null);
+        Check(vm.SavedTrayEnabled && vm.SavedCloseToTray, "Saving explicitly enables tray behavior");
+        vm.TrayEnabled = false;
+        Check(!vm.CloseToTray && vm.SavedCloseToTray, "Turning tray off in preview clears dependent option without changing saved behavior");
+        vm.DiscardCommand.Execute(null);
+        Check(vm.TrayEnabled && vm.CloseToTray, "Discard restores saved tray preferences");
     }
     private static MainViewModel MakeModel() => new(new FixtureInventory(), new FixtureRelease(), new MemoryStore());
     private static void RunUi(bool screenshots)
@@ -175,6 +184,54 @@ internal static class Program
         Check(window.IsVisible, "Window cannot close while native operation is active");
         vm.OperationBusy = false;
         window.Close(); Settle();
+        RunTrayUi();
+    }
+    private static void RunTrayUi()
+    {
+        void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        var vm = MakeModel(); var window = new MainWindow(vm); window.Show(); Settle();
+        var host = new FixtureTray(); int created = 0;
+        using var controller = new TrayController(vm, window, () => { created++; return host; });
+        Check(created == 0 && !window.IsTrayAvailable, "Default startup creates no tray host");
+        vm.CloseToTray = true; Settle();
+        Check(created == 0 && !window.IsTrayAvailable, "Unsaved tray preview cannot create a hidden background window");
+        vm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        Check(created == 1 && window.IsTrayAvailable, "Saved opt-in creates an available injected tray host");
+        var headers = host.Menu.Items.OfType<NativeMenuItem>().Select(i => i.Header?.ToString()).ToArray();
+        Check(headers[^2] == "Check for Updates" && headers[^1] == "Exit", "Tray Check for Updates sits immediately above Exit");
+        Check(headers.Contains("Launch Rusty's PC Toolkit"), "Tray offers detected installed-app shortcut");
+        window.Close(); Settle();
+        Check(!window.IsVisible && !host.Disposed, "Saved close-to-tray hides the window while retaining its tray host");
+        host.Open(); Settle();
+        Check(window.IsVisible, "Tray click restores the hidden window");
+        vm.OperationBusy = true; controller.RefreshMenu(); window.RequestExit(); Settle();
+        Check(window.IsVisible && !host.Disposed && host.Menu.Items.OfType<NativeMenuItem>().Where(i => i.Header?.ToString() is "Exit" or "Check for Updates").All(i => !i.IsEnabled),
+            "Active operation blocks tray exit and execution-related menu actions");
+        vm.OperationBusy = false; window.Close(); Settle();
+        vm.TrayEnabled = false; vm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        Check(window.IsVisible && !window.IsTrayAvailable && host.Disposed, "Disabling the saved tray restores a hidden window before removing its icon");
+        window.RequestExit(); Settle();
+        Check(!window.IsVisible, "Explicit Quit closes the hub instead of hiding it");
+        var quitVm = MakeModel(); var quitWindow = new MainWindow(quitVm); quitWindow.Show(); Settle();
+        var quitHost = new FixtureTray(); using var quitController = new TrayController(quitVm, quitWindow, () => quitHost);
+        quitVm.CloseToTray = true; quitVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        quitWindow.RequestExit(); Settle();
+        Check(quitHost.Disposed && !quitWindow.IsVisible, "Explicit Quit bypasses saved close-to-tray and disposes its host");
+        var unavailableVm = MakeModel(); var unavailable = new MainWindow(unavailableVm); unavailable.Show(); Settle();
+        using var unavailableController = new TrayController(unavailableVm, unavailable, () => new FixtureTray { IsAvailable = false });
+        unavailableVm.CloseToTray = true; unavailableVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        unavailable.Close(); Settle();
+        Check(!unavailable.IsVisible && !unavailable.IsTrayAvailable, "Unavailable tray cannot strand a background-only window");
+    }
+    private sealed class FixtureTray : ITrayHost
+    {
+        public bool IsAvailable { get; init; } = true;
+        public bool Disposed;
+        public NativeMenu Menu { get; } = new();
+        public string? ToolTip { private get; set; }
+        public event EventHandler? Clicked;
+        public void Open() => Clicked?.Invoke(this, EventArgs.Empty);
+        public void Dispose() => Disposed = true;
     }
     private sealed class FixtureHandler(byte[] bytes, HttpStatusCode code = HttpStatusCode.OK) : HttpMessageHandler
     {

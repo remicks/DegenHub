@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2-beta.1
+
+- Add optional system tray with Open, installed-app launch shortcuts, update count, Check for Updates immediately above Exit, and the hub icon.
+- Apply tray and close-to-tray preferences only after Save; default off, recover a hidden window before disabling the tray, and exit normally if tray support is unavailable.
+- Preserve explicit Quit/Exit and active-operation guards. Tray launch uses the same validated, confirmed management service.
+- Add isolated saved-preference, menu-order, fallback, restore, exit and disposal checks. No startup registration is added.
+
 ## 0.2.1-beta.1
 
 - Save bounded, atomic operation history in Downloads, including native exit/restart outcomes.

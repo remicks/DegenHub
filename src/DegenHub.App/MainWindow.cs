@@ -26,6 +26,19 @@ public sealed class MainWindow : Window, IManagementConsent
     private readonly TextBlock subheading = Text("", "muted");
     private readonly Border saveFooter = new() { Classes = { "panel" }, Margin = new(0, 12, 0, 0) };
     private readonly CancellationTokenSource lifetime = new();
+    private bool exitRequested;
+    public bool IsTrayAvailable { get; set; }
+    public void Reveal()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+    public void RequestExit()
+    {
+        if (model.OperationBusy) { Reveal(); model.Status = "Finish or cancel the current operation before exiting DegenHub."; return; }
+        exitRequested = true; Close();
+    }
     public MainWindow(MainViewModel model)
     {
         this.model = model; DataContext = model;
@@ -59,7 +72,11 @@ public sealed class MainWindow : Window, IManagementConsent
         status.FontSize = 12; Grid.SetRow(status, 3); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
-        Closing += (_, e) => { if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; } };
+        Closing += (_, e) => {
+            if (e.CloseReason == WindowCloseReason.OSShutdown) return;
+            if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; return; }
+            if (!exitRequested && e.CloseReason != WindowCloseReason.ApplicationShutdown && model.SavedCloseToTray && IsTrayAvailable) { e.Cancel = true; Hide(); }
+        };
         Closed += (_, _) => { lifetime.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance; lifetime.Dispose(); };
         Opened += async (_, _) =>
@@ -100,7 +117,7 @@ public sealed class MainWindow : Window, IManagementConsent
         ToolTip.SetTip(collapse, "Toggle compact navigation"); collapse.Click += (_, _) => model.CompactNavigation = !model.CompactNavigation;
         bottom.Children.Add(collapse);
         var quit = new Button { Content = model.CompactNavigation ? "×" : "Quit DegenHub", HorizontalAlignment = HorizontalAlignment.Stretch };
-        ToolTip.SetTip(quit, "Quit DegenHub"); quit.Click += (_, _) => Close(); bottom.Children.Add(quit);
+        ToolTip.SetTip(quit, "Quit DegenHub"); quit.Click += (_, _) => RequestExit(); bottom.Children.Add(quit);
         if (!model.CompactNavigation) bottom.Children.Add(Text(DisplayVersion + " · Development", "muted"));
         DockPanel.SetDock(bottom, Dock.Bottom); dock.Children.Add(bottom);
         var navigation = new StackPanel { Spacing = 2 };
@@ -323,10 +340,15 @@ public sealed class MainWindow : Window, IManagementConsent
             LabelChoice("Sidebar placement", ["Left", "Right"], nameof(model.SidebarSide)),
             BoundCheck("Compact navigation", nameof(model.CompactNavigation)),
             Text("Appearance previews immediately. Save settings keeps your choices.", "muted"))));
+        stack.Children.Add(Panel(Stack(Text("System tray", "heading"),
+            BoundCheck("Show DegenHub in the system tray", nameof(model.TrayEnabled)),
+            BoundCheck("Keep DegenHub running in the tray when I close its window", nameof(model.CloseToTray)),
+            BoundText(nameof(model.TrayStatus), model, "muted"),
+            Text("Save to apply tray changes. Close-to-tray requires an available tray icon. Quit and the tray Exit action fully close the hub after active work finishes. Startup registration is off and is not changed by these settings.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Update preferences", "heading"),
             Text("Checks run manually using the official GitHub API. DegenHub stores no GitHub credentials. Choose Stable or Beta separately on each application card.", "muted"),
             LabeledValue("Last check this session: ", nameof(model.LastChecked), model),
-            Text("Automatic checking for managed apps, unattended installation, tray operation and startup registration will be added in later stages.", "muted"))));
+            Text("Automatic checking for managed apps, unattended installation and startup registration will be added in later stages.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
             Text("Manual app operations check official release metadata, size and SHA-256, then ask you before execution. Checksums do not independently authenticate an unsigned publisher. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         return stack;
