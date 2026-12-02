@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "catalogSequence": 1,
+  "applications": [
+    {
+      "id": "rmpcs",
+      "displayName": "Rusty's PC Toolkit",
+      "description": "Windows maintenance and monitoring toolkit.",
+      "repository": {
+        "owner": "remicks",
+        "name": "RMPCS-Windows"
+      },
+      "iconTarget": "icons/rmpcs.png",
+      "channels": [
+        "stable",
+        "beta"
+      ],
+      "defaultChannel": "stable",
+      "minimumWindowsVersion": "10.0.22000",
+      "releaseManifestTarget": "releases/rmpcs.json",
+      "distributions": [
+        {
+          "id": "installed-x64",
+          "architectures": [
+            "x64"
+          ],
+          "options": {
+            "destination": false,
+            "desktopShortcut": false,
+            "startMenuShortcut": false,
+            "launchAfter": false,
+            "startWithWindows": false
+          },
+          "dependencies": [],
+          "repair": "unsupported",
+          "upgradePolicy": "same-identity-no-downgrade",
+          "execution": "blocked-pending-authentication",
+          "kind": "reviewed-exe",
+          "scope": "machine",
+          "adapterProfile": "rmpcs-interactive-v1",
+          "detection": {
+            "kind": "msi",
+            "upgradeCode": "{C19B49F3-55BC-4427-AE35-3E1E27B732A5}"
+          },
+          "launchRelativePath": "RMPCS.exe"
+        }
+      ]
+    },
+    {
+      "id": "lootdrop",
+      "displayName": "LootDrop",
+      "description": "Discover free games and manage your collection.",
+      "repository": {
+        "owner": "remicks",
+        "name": "LootDrop-Windows"
+      },
+      "iconTarget": "icons/lootdrop.png",
+      "channels": [
+        "stable",
+        "beta"
+      ],
+      "defaultChannel": "stable",
+      "minimumWindowsVersion": "10.0.22000",
+      "releaseManifestTarget": "releases/lootdrop.json",
+      "distributions": [
+        {
+          "id": "installed-x64",
+          "architectures": [
+            "x64"
+          ],
+          "options": {
+            "destination": false,
+            "desktopShortcut": false,
+            "startMenuShortcut": false,
+            "launchAfter": false,
+            "startWithWindows": false
+          },
+          "dependencies": [],
+          "repair": "unsupported",
+          "upgradePolicy": "same-identity-no-downgrade",
+          "execution": "blocked-pending-authentication",
+          "kind": "inno-exe",
+          "scope": "user",
+          "adapterProfile": "inno-v1",
+          "detection": {
+            "kind": "inno",
+            "appId": "{ED3AB605-01BD-4EE3-8BDD-5BEE14226B1F}"
+          },
+          "launchRelativePath": "LootDrop.exe"
+        }
+      ]
+    },
+    {
+      "id": "rustyllama",
+      "displayName": "RustyLlama",
+      "description": "Manage local and cloud AI models and conversations.",
+      "repository": {
+        "owner": "remicks",
+        "name": "RustyLlama"
+      },
+      "iconTarget": "icons/rustyllama.png",
+      "channels": [
+        "stable",
+        "beta"
+      ],
+      "defaultChannel": "stable",
+      "minimumWindowsVersion": "10.0.22000",
+      "releaseManifestTarget": "releases/rustyllama.json",
+      "distributions": [
+        {
+          "id": "installed-x64",
+          "architectures": [
+            "x64"
+          ],
+          "options": {
+            "destination": false,
+            "desktopShortcut": false,
+            "startMenuShortcut": false,
+            "launchAfter": false,
+            "startWithWindows": false
+          },
+          "dependencies": [],
+          "repair": "unsupported",
+          "upgradePolicy": "same-identity-no-downgrade",
+          "execution": "blocked-pending-authentication",
+          "kind": "reviewed-exe",
+          "scope": "user",
+          "adapterProfile": "rustyllama-v1",
+          "detection": {
+            "kind": "custom",
+            "profile": "rustyllama-v1"
+          },
+          "launchRelativePath": "RustyLlama.exe"
+        }
+      ]
+    }
+  ]
+}

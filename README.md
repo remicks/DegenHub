@@ -5,7 +5,7 @@ A Degenerates Inc. Project.
 
 DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
 
-## Foundation preview - 0.1.0
+## Foundation preview — 0.1.0
 
 Implemented:
 

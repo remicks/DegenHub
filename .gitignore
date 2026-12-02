@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+artifacts/
+.work/
+.vs/
+*.user
+/docs/Foundation-Build.txt
+/docs/Foundation-Checks.txt

@@ -1,0 +1,471 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DegenHub catalog v1 — design proposal",
+  "description": "Authenticate this catalog as a TUF target before structural and semantic validation. No execution authority follows from JSON Schema validity.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "catalogSequence",
+    "applications"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "catalogSequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "applications": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName",
+          "description",
+          "repository",
+          "iconTarget",
+          "channels",
+          "defaultChannel",
+          "minimumWindowsVersion",
+          "releaseManifestTarget",
+          "distributions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "repository": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "owner",
+              "name"
+            ],
+            "properties": {
+              "owner": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 39,
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            }
+          },
+          "iconTarget": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^(?!.*\\.\\.)(?!.*[\\\\:])[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"
+          },
+          "channels": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "items": {
+              "enum": [
+                "stable",
+                "beta"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "defaultChannel": {
+            "const": "stable"
+          },
+          "minimumWindowsVersion": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 30,
+            "pattern": "^10\\.0\\.[0-9]{4,6}$"
+          },
+          "releaseManifestTarget": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^(?!.*\\.\\.)(?!.*[\\\\:])[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"
+          },
+          "distributions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "scope",
+                "architectures",
+                "adapterProfile",
+                "detection",
+                "launchRelativePath",
+                "options",
+                "repair",
+                "dependencies",
+                "upgradePolicy",
+                "execution"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "kind": {
+                  "enum": [
+                    "msi",
+                    "inno-exe",
+                    "reviewed-exe",
+                    "portable-zip"
+                  ]
+                },
+                "scope": {
+                  "enum": [
+                    "user",
+                    "machine",
+                    "portable"
+                  ]
+                },
+                "architectures": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "items": {
+                    "enum": [
+                      "x64",
+                      "arm64"
+                    ]
+                  },
+                  "uniqueItems": true
+                },
+                "adapterProfile": {
+                  "enum": [
+                    "msi-v1",
+                    "inno-v1",
+                    "rmpcs-interactive-v1",
+                    "rustyllama-v1",
+                    "portable-v1"
+                  ]
+                },
+                "detection": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "upgradeCode"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "msi"
+                        },
+                        "upgradeCode": {
+                          "type": "string",
+                          "minLength": 38,
+                          "maxLength": 38,
+                          "pattern": "^\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}$"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "appId"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "inno"
+                        },
+                        "appId": {
+                          "type": "string",
+                          "minLength": 38,
+                          "maxLength": 38,
+                          "pattern": "^\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}$"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "profile"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "custom"
+                        },
+                        "profile": {
+                          "enum": [
+                            "rustyllama-v1"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "markerTarget"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "portable"
+                        },
+                        "markerTarget": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 180,
+                          "pattern": "^(?!.*\\.\\.)(?!.*[\\\\:])[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "launchRelativePath": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_.-]+\\.exe$"
+                },
+                "options": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "destination",
+                    "desktopShortcut",
+                    "startMenuShortcut",
+                    "launchAfter",
+                    "startWithWindows"
+                  ],
+                  "properties": {
+                    "destination": {
+                      "type": "boolean"
+                    },
+                    "desktopShortcut": {
+                      "type": "boolean"
+                    },
+                    "startMenuShortcut": {
+                      "type": "boolean"
+                    },
+                    "launchAfter": {
+                      "type": "boolean"
+                    },
+                    "startWithWindows": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "repair": {
+                  "enum": [
+                    "unsupported",
+                    "installer-owned",
+                    "verified-program-files"
+                  ]
+                },
+                "dependencies": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "uniqueItems": true
+                },
+                "upgradePolicy": {
+                  "const": "same-identity-no-downgrade"
+                },
+                "execution": {
+                  "enum": [
+                    "blocked-pending-authentication",
+                    "authenticated-manifest-required"
+                  ]
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "msi"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "adapterProfile": {
+                        "const": "msi-v1"
+                      },
+                      "scope": {
+                        "enum": [
+                          "user",
+                          "machine"
+                        ]
+                      },
+                      "detection": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "kind",
+                          "upgradeCode"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "const": "msi"
+                          },
+                          "upgradeCode": {
+                            "type": "string",
+                            "minLength": 38,
+                            "maxLength": 38,
+                            "pattern": "^\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "inno-exe"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "adapterProfile": {
+                        "const": "inno-v1"
+                      },
+                      "scope": {
+                        "enum": [
+                          "user",
+                          "machine"
+                        ]
+                      },
+                      "detection": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "kind",
+                          "appId"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "const": "inno"
+                          },
+                          "appId": {
+                            "type": "string",
+                            "minLength": 38,
+                            "maxLength": 38,
+                            "pattern": "^\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "portable-zip"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "adapterProfile": {
+                        "const": "portable-v1"
+                      },
+                      "scope": {
+                        "const": "portable"
+                      },
+                      "detection": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "kind",
+                          "markerTarget"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "const": "portable"
+                          },
+                          "markerTarget": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 180,
+                            "pattern": "^(?!.*\\.\\.)(?!.*[\\\\:])[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "reviewed-exe"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "adapterProfile": {
+                        "enum": [
+                          "rmpcs-interactive-v1",
+                          "rustyllama-v1"
+                        ]
+                      },
+                      "scope": {
+                        "enum": [
+                          "user",
+                          "machine"
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

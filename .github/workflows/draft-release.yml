@@ -1,0 +1,90 @@
+name: Prepare draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag matching Directory.Build.props, for example v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Validate requested version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          [xml]$props = Get-Content Directory.Build.props -Raw
+          $version = [string]$props.Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_TAG -cne "v$version") {
+            throw 'Tag must match the project version exactly.'
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Restore and audit
+        run: dotnet restore DegenHub.slnx --locked-mode -p:NuGetAudit=true
+      - name: Build and test exact source
+        shell: pwsh
+        run: |
+          dotnet build DegenHub.slnx -c Release --no-restore
+          if ($LASTEXITCODE) { throw 'Build failed.' }
+          dotnet tests/DegenHub.Tests/bin/Release/net10.0-windows/DegenHub.Tests.dll
+          if ($LASTEXITCODE) { throw 'Checks failed.' }
+      - name: Package Windows development preview
+        shell: pwsh
+        run: |
+          $destination = "artifacts/DegenHub-$env:VERSION-win-x64"
+          dotnet publish src/DegenHub.App/DegenHub.App.csproj -c Release --no-restore --self-contained false -o $destination
+          if ($LASTEXITCODE) { throw 'Publish failed.' }
+          Copy-Item README.md,SECURITY.md,THIRD-PARTY-NOTICES.md -Destination $destination
+          $zip = "artifacts/DegenHub-$env:VERSION-win-x64.zip"
+          Compress-Archive -Path "$destination/*" -DestinationPath $zip
+          $file = Get-Item $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($file.Name)" | Set-Content artifacts/SHA256SUMS.txt -Encoding ascii
+          [ordered]@{
+            schemaVersion = 1
+            appId = 'degenhub'
+            version = $env:VERSION
+            sourceCommit = $env:GITHUB_SHA
+            artifact = $file.Name
+            sizeBytes = $file.Length
+            sha256 = $hash
+            authentication = 'unsigned-integrity-metadata-only'
+          } | ConvertTo-Json | Set-Content artifacts/build-manifest.json -Encoding utf8
+      - name: Create draft prerelease only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $notes = @"
+          DegenHub $env:VERSION foundation preview.
+          
+          Requires Windows x64 and the .NET 10 runtime. This package is framework-dependent.
+          Installation, local app launch and automatic update execution remain disabled.
+          SHA256SUMS and build-manifest provide integrity data, not publisher authentication.
+          Signed metadata and VM/release hardening remain required before enabling automatic installation.
+          "@
+          $notes | Set-Content artifacts/release-notes.md -Encoding utf8
+          gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title "DegenHub $env:RELEASE_TAG - foundation preview" --notes-file artifacts/release-notes.md "artifacts/DegenHub-$env:VERSION-win-x64.zip" artifacts/SHA256SUMS.txt artifacts/build-manifest.json
+          if ($LASTEXITCODE) { throw 'Draft release creation failed. Inspect GitHub before retrying.' }

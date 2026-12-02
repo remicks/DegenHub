@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DegenHub.Core/DegenHub.Core.csproj"/>
+    <ProjectReference Include="../DegenHub.Infrastructure/DegenHub.Infrastructure.csproj"/>
+    <ProjectReference Include="../DegenHub.Windows/DegenHub.Windows.csproj"/>
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.5"/>
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.5"/>
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.5"/>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
+    <AvaloniaResource Include="Assets/**"/>
+  </ItemGroup>
+</Project>

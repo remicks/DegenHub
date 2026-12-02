@@ -1,0 +1,7 @@
+PASS: example catalog validates
+PASS: rejects arbitrary command
+PASS: rejects unsafe icon path
+PASS: rejects unknown adapter
+PASS: rejects beta default
+PASS: rejects invalid installer ID
+PASS: rejects incompatible portable scope

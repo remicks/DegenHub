@@ -1,0 +1,25 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="DegenHub.App.App" RequestedThemeVariant="Dark">
+ <Application.Resources>
+  <SolidColorBrush x:Key="Canvas">#050607</SolidColorBrush><SolidColorBrush x:Key="Rail">#0C0E11</SolidColorBrush>
+  <SolidColorBrush x:Key="Panel">#14171B</SolidColorBrush><SolidColorBrush x:Key="Edge">#34383E</SolidColorBrush>
+  <SolidColorBrush x:Key="Ink">#F4F4F5</SolidColorBrush><SolidColorBrush x:Key="Muted">#B6BCC5</SolidColorBrush>
+  <SolidColorBrush x:Key="Gold">#EAC75F</SolidColorBrush><SolidColorBrush x:Key="AccentText">#EAC75F</SolidColorBrush><SolidColorBrush x:Key="OnGold">#050607</SolidColorBrush>
+ </Application.Resources>
+ <Application.Styles>
+  <FluentTheme/>
+  <Style Selector="Window"><Setter Property="Background" Value="{DynamicResource Canvas}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/></Style>
+  <Style Selector="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+  <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="TextBlock.gold"><Setter Property="Foreground" Value="{DynamicResource AccentText}"/></Style>
+  <Style Selector="Border.panel"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="22"/></Style>
+  <Style Selector="Border.rail"><Setter Property="Background" Value="{DynamicResource Rail}"/><Setter Property="Padding" Value="14"/></Style>
+  <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,10"/><Setter Property="MinHeight" Value="40"/></Style>
+  <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource Gold}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="Button.nav"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Background" Value="Transparent"/><Setter Property="Margin" Value="0,2"/></Style>
+  <Style Selector="Button.nav.selected"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="Foreground" Value="{DynamicResource AccentText}"/></Style>
+  <Style Selector="TextBox"><Setter Property="MinHeight" Value="40"/><Setter Property="CornerRadius" Value="8"/></Style>
+  <Style Selector="ComboBox"><Setter Property="MinHeight" Value="40"/><Setter Property="CornerRadius" Value="8"/></Style>
+ </Application.Styles>
+</Application>
