@@ -43,7 +43,7 @@ public partial class MainViewModel : ObservableObject
     public string SelectedText => $"{Applications.Count(a => a.Selected)} selected";
     public string ResultsText => $"{VisibleApplications.Count} applications";
     public bool EmptyResults => VisibleApplications.Count == 0;
-    public bool IsDirty => Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
+    public bool IsDirty => AppearanceIsDirty || Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
         CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
         AutomaticAppUpdateChecks != saved.AutomaticAppUpdateChecks || AppCheckIntervalHours != saved.AppCheckIntervalHours ||
         SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
@@ -77,8 +77,20 @@ public partial class MainViewModel : ObservableObject
     partial void OnSearchChanged(string value) => RefreshVisible();
     partial void OnFilterChanged(string value) => RefreshVisible();
     partial void OnSortChanged(string value) => RefreshVisible();
-    partial void OnThemeChanged(string value) => ChangedAppearance();
-    partial void OnAccentChanged(string value) => ChangedAppearance();
+    partial void OnThemeChanged(string value)
+    {
+        if (!loading)
+        {
+            if (value == "Light") ThemeMode = "Light"; else if (value is "Dark" or "AMOLED Black") ThemeMode = "Dark";
+            UseCustomAccent = false; SetPresetAccent();
+        }
+        ChangedAppearance();
+    }
+    partial void OnAccentChanged(string value)
+    {
+        if (!loading && !syncingAccent) UseCustomAccent = true;
+        SyncRgb(); ChangedAppearance();
+    }
     partial void OnSidebarSideChanged(string value) => ChangedAppearance();
     partial void OnCompactNavigationChanged(bool value) => ChangedAppearance();
     partial void OnTrayEnabledChanged(bool value) { if (!value) CloseToTray = false; ChangedAppearance(); }
@@ -185,7 +197,11 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
+            if (UseCustomAccent && (!AppearanceCatalog.ValidHex(Accent) || AccentRed is < 0 or > 255 || AccentGreen is < 0 or > 255 || AccentBlue is < 0 or > 255 || AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue) != Accent.ToUpperInvariant()))
+                throw new InvalidDataException("The RGB and hexadecimal accent must agree before saving.");
             var next = new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
+                ThemeMode = ThemeMode, UseCustomAccent = UseCustomAccent, BodyFont = BodyFont, HeadingFont = HeadingFont, TextSize = TextSize,
+                Density = Density, RoundedCorners = RoundedCorners, AlwaysOnTop = AlwaysOnTop, NavigationWidth = NavigationWidth,
                 CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
                 AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
                 SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
@@ -202,6 +218,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             Theme = value.Theme; Accent = value.Accent; SidebarSide = value.SidebarSide; CompactNavigation = value.CompactNavigation;
+            ApplyAppearancePreferences(value);
             TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray;
             AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
             AutomaticAppUpdateChecks = value.AutomaticAppUpdateChecks; AppCheckIntervalHours = value.AppCheckIntervalHours;

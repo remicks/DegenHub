@@ -7,7 +7,7 @@ The original foundation proposal remains a design snapshot. The owner subsequent
 | Proposal area | Implemented | Remaining |
 | --- | --- | --- |
 | Foundation | Public repository, curated app identities, independent adapters, provenance | Owner license decision; full authenticated catalog trust |
-| UI and inventory | Nine pages, themes, fonts, icons, saved preferences, registry/MSI detection | Real desktop/DPI/accessibility matrix; richer theme choices |
+| UI and inventory | Nine pages, 39 palettes, 16 approved fonts, RGB/hex accents, text/layout choices, icons, saved preferences, registry/MSI detection | Real desktop/DPI/accessibility matrix |
 | App management | Individually confirmed native install/update/launch/repair/uninstall; size/SHA-256 validation; downgrade/running-app guards | Portable adoption/staging, reviewed batch operations, native VM matrix |
 | Interruption handling | Bounded atomic history, cross-instance operation lease, durable execution boundary, explicit review without replay | Native crash/reboot/installer-child VM tests; no automatic rollback claimed |
 | Updates and tray | Per-app channels, manual checks, opt-in DegenHub/installed-app metadata polling, optional tray/close-to-tray, validated tray launches | Skipped versions, notifications, Update All |
@@ -25,6 +25,8 @@ Optional saved tray and close-to-tray settings, installed-app launch shortcuts t
 ## Current increment: 0.2.3-beta.1
 
 Saved opt-in installed-app metadata checks at launch and at 1/6/12/24-hour intervals; fresh inventory, saved-channel guards, serialized manual/scheduled requests and cancellation/late-result handling. Invalid-data errors at UI boundaries now produce recoverable messages with unsafe actions blocked. See [scheduled check behavior](Scheduled-App-Checks.md).
+
+The owner also requested appearance parity in this same next beta. It includes 39 family palettes, System/Light/Dark modes, RGB/hex accents, 16 approved fonts with separate body/heading choices, text sizing, spacing, rounded corners, navigation width, always-on-top, branded header/icons and responsive layout. Font assets and full notices are verified. See [appearance sync and validation](Appearance-Sync.md). The earlier scheduled-check commit was not published separately.
 
 ## Following increments
 

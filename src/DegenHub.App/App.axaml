@@ -7,19 +7,41 @@
  </Application.Resources>
  <Application.Styles>
   <FluentTheme/>
-  <Style Selector="Window"><Setter Property="Background" Value="{DynamicResource Canvas}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/><Setter Property="FontFamily" Value="avares://DegenHub.App/Assets/Fonts#Source Sans 3"/></Style>
+  <Style Selector="Window"><Setter Property="Background" Value="{DynamicResource Canvas}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="{DynamicResource UiFontSize}"/><Setter Property="FontFamily" Value="{DynamicResource BodyFont}"/></Style>
   <Style Selector="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
   <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
-  <Style Selector="TextBlock.title"><Setter Property="FontFamily" Value="avares://DegenHub.App/Assets/Fonts#Outfit"/><Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-  <Style Selector="TextBlock.heading"><Setter Property="FontFamily" Value="avares://DegenHub.App/Assets/Fonts#Outfit"/><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="TextBlock.title"><Setter Property="FontFamily" Value="{DynamicResource HeadingFont}"/><Setter Property="FontSize" Value="{DynamicResource TitleSize}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="TextBlock.heading"><Setter Property="FontFamily" Value="{DynamicResource HeadingFont}"/><Setter Property="FontSize" Value="{DynamicResource HeadingSize}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   <Style Selector="TextBlock.gold"><Setter Property="Foreground" Value="{DynamicResource AccentText}"/></Style>
-  <Style Selector="Border.panel"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="18"/></Style>
+  <Style Selector="Border.panel"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="{DynamicResource CardRadius}"/><Setter Property="Padding" Value="{DynamicResource PanelPadding}"/></Style>
   <Style Selector="Border.rail"><Setter Property="Background" Value="{DynamicResource Rail}"/><Setter Property="Padding" Value="14"/></Style>
-  <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,10"/><Setter Property="MinHeight" Value="40"/></Style>
+  <Style Selector="Button"><Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}"/><Setter Property="Padding" Value="{DynamicResource ControlPadding}"/><Setter Property="MinHeight" Value="{DynamicResource ControlHeight}"/></Style>
   <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource Gold}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   <Style Selector="Button.nav"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Background" Value="Transparent"/><Setter Property="Margin" Value="0,2"/></Style>
   <Style Selector="Button.nav.selected"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="Foreground" Value="{DynamicResource AccentText}"/></Style>
-  <Style Selector="TextBox"><Setter Property="MinHeight" Value="40"/><Setter Property="CornerRadius" Value="8"/></Style>
-  <Style Selector="ComboBox"><Setter Property="MinHeight" Value="40"/><Setter Property="CornerRadius" Value="8"/></Style>
+  <Style Selector="TextBox"><Setter Property="MinHeight" Value="{DynamicResource ControlHeight}"/><Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}"/></Style>
+  <Style Selector="ComboBox"><Setter Property="MinHeight" Value="{DynamicResource ControlHeight}"/><Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}"/></Style>
+  <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="{DynamicResource SmallFontSize}"/></Style>
+  <Style Selector="Button.small"><Setter Property="FontSize" Value="{DynamicResource SmallFontSize}"/></Style>
+  <Style Selector="TextBlock.navglyph"><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="{DynamicResource IconSize}"/></Style>
+  <Style Selector="Button"><Setter Property="Background" Value="{DynamicResource Input}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/></Style>
+  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Input}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Hover}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+  <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+  <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Gold}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/></Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentHover}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/></Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Gold}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/></Style>
+  <Style Selector="Button.nav /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+  <Style Selector="Button.nav"><Setter Property="BorderThickness" Value="0"/></Style>
+  <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+  <Style Selector="Button.nav.selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="Foreground" Value="{DynamicResource AccentText}"/></Style>
+  <Style Selector="TextBox"><Setter Property="Background" Value="{DynamicResource Input}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="SelectionBrush" Value="{DynamicResource Gold}"/><Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnGold}"/></Style>
+  <Style Selector="ComboBox"><Setter Property="Background" Value="{DynamicResource Input}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/></Style>
+  <Style Selector="NumericUpDown"><Setter Property="Background" Value="{DynamicResource Input}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/></Style>
+  <Style Selector="ComboBoxItem"><Setter Property="Background" Value="{DynamicResource Input}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+  <Style Selector="ComboBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+  <Style Selector="ComboBoxItem:selected"><Setter Property="Background" Value="{DynamicResource Gold}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/></Style>
+  <Style Selector="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
  </Application.Styles>
 </Application>

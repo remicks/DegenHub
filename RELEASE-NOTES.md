@@ -1,14 +1,18 @@
 # DegenHub v0.2.3-beta.1
 
-- Add opt-in installed-app update checks at launch and at saved 1/6/12/24-hour intervals.
-- Keep scheduled requests on saved release channels, refresh inventory first and pause during active work or unsaved channel changes.
-- Prevent overlapping checks, stop scheduling on saved disable and ignore late results without downloading or running packages.
+- Sync the family UI with 39 palettes, System/Light/Dark modes, RGB/hex accents and 16 body/heading font choices.
+- Refresh icons/header and add text sizing, compact spacing, rounded corners, navigation width and responsive cards.
+- Add opt-in installed-app update checks with saved channels and bounded intervals, plus recoverable malformed-data handling.
 
 ## Downloads
 
 - **Installer:** DegenHub-Setup-0.2.3-beta.1-x64.exe - per-user setup, optional desktop shortcut.
 - **Portable:** DegenHub-0.2.3-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
+
+## Appearance and checks
+
+Themes provides live preview, Save/Discard, reset, font licenses and layout controls. Existing app icons retain their branding, and chosen fonts preserve navigation glyphs. Scheduled installed-app checks default off and read metadata only; they never download or run a package. Complete font notices are in the licenses folder.
 
 ## Testing app management
 

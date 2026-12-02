@@ -1,52 +1,247 @@
 [
   {
     "name": "degenerates-inc.png",
-    "bytes": 1209259,
-    "sha256": "c744c5bbb4fa8a73e998c04a9a65efdfe1542740bcb9df9578bd59e5409543c4"
+    "sha256": "c744c5bbb4fa8a73e998c04a9a65efdfe1542740bcb9df9578bd59e5409543c4",
+    "bytes": 1209259
   },
   {
     "name": "degenhub.ico",
-    "bytes": 99331,
-    "sha256": "9244e613f997010737f7447fdf4c91e0a8bd5f9e3bc4de9bc8c6168e4f6e952e"
+    "sha256": "9244e613f997010737f7447fdf4c91e0a8bd5f9e3bc4de9bc8c6168e4f6e952e",
+    "bytes": 99331
   },
   {
     "name": "degenhub.png",
-    "bytes": 63815,
-    "sha256": "d5d083221985b65bab8e6973dd3fb572861504d38509853d817458a8439d0ac0"
+    "sha256": "d5d083221985b65bab8e6973dd3fb572861504d38509853d817458a8439d0ac0",
+    "bytes": 63815
   },
   {
     "name": "lootdrop.png",
-    "bytes": 81087,
-    "sha256": "356a1d044ec11761aef0202d4733140d9d05040961e08306f0449c3f48e3ae32"
+    "sha256": "356a1d044ec11761aef0202d4733140d9d05040961e08306f0449c3f48e3ae32",
+    "bytes": 81087
   },
   {
     "name": "rmpcs.png",
-    "bytes": 1219279,
-    "sha256": "5640710de2a9c477a46b3221aea3a8b280751a614866c5d5247f36acadde015c"
+    "sha256": "5640710de2a9c477a46b3221aea3a8b280751a614866c5d5247f36acadde015c",
+    "bytes": 1219279
   },
   {
     "name": "rustyllama.png",
-    "bytes": 761390,
-    "sha256": "78e1ef5ab45a33337f76dfd25bd3a38d9278098662add89df045a45981e26017"
+    "sha256": "78e1ef5ab45a33337f76dfd25bd3a38d9278098662add89df045a45981e26017",
+    "bytes": 761390
+  },
+  {
+    "name": "Fonts/AtkinsonHyperlegible-Bold.ttf",
+    "sha256": "5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f",
+    "bytes": 55256
+  },
+  {
+    "name": "Fonts/AtkinsonHyperlegible-OFL.txt",
+    "sha256": "f32d22b3908fcad2c86a74000614ec22e6a7f66ea7e867e616026a27aebdc143",
+    "bytes": 4352
+  },
+  {
+    "name": "Fonts/AtkinsonHyperlegible-Regular.ttf",
+    "sha256": "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
+    "bytes": 54348
+  },
+  {
+    "name": "Fonts/Barlow-OFL.txt",
+    "sha256": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f",
+    "bytes": 4377
+  },
+  {
+    "name": "Fonts/Barlow-Regular.ttf",
+    "sha256": "95aa02c7c43096e0dd44d787ba6216864a67157e402adab59b35572e0c1577ea",
+    "bytes": 104068
+  },
+  {
+    "name": "Fonts/Barlow-SemiBold.ttf",
+    "sha256": "86577cb32f8abe3673db53ca0f4221e6856751a4f6730c867e00f720f8bb1fc5",
+    "bytes": 108348
+  },
+  {
+    "name": "Fonts/Hind-OFL.txt",
+    "sha256": "f62ef357d3a1c3d27edd35a6e1ba350e8a8d13499797964eeadefbf0b3b15d1f",
+    "bytes": 4373
+  },
+  {
+    "name": "Fonts/Hind-Regular.ttf",
+    "sha256": "01de158022f53077b52303e46de3b0ab5fb245222a7ffe25a2a57fdd9e969162",
+    "bytes": 299532
+  },
+  {
+    "name": "Fonts/Hind-SemiBold.ttf",
+    "sha256": "1742a1b0aba97b49da1d3ee3af568fa997c59a3cfe73829f7bec293f416d25dd",
+    "bytes": 281940
+  },
+  {
+    "name": "Fonts/IBMPlexSans-OFL.txt",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+    "bytes": 4456
+  },
+  {
+    "name": "Fonts/IBMPlexSans-Regular.ttf",
+    "sha256": "b47ebd72b5ce53b60f909033ff84d6fc12358cc147e2981f8c321ad3f36246b6",
+    "bytes": 207768
+  },
+  {
+    "name": "Fonts/IBMPlexSans-SemiBold.ttf",
+    "sha256": "c51119b25f4a296da2b66edf3201b9aa1735091ed7efc1fca0313346f3851a4d",
+    "bytes": 209768
+  },
+  {
+    "name": "Fonts/Inter-OFL.txt",
+    "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+    "bytes": 4380
+  },
+  {
+    "name": "Fonts/Lato-OFL.txt",
+    "sha256": "74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e",
+    "bytes": 4407
+  },
+  {
+    "name": "Fonts/Lato-Regular.ttf",
+    "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251",
+    "bytes": 656568
+  },
+  {
+    "name": "Fonts/Lato-SemiBold.ttf",
+    "sha256": "71b8b7decbe75a881ed267be539d402bd1e9420b799658aada4e0d1bd5af803c",
+    "bytes": 668548
+  },
+  {
+    "name": "Fonts/Montserrat-OFL.txt",
+    "sha256": "41cbef8d8a37b9e58a3c613a8958014bfc58801569c40211dfb251f600c6d718",
+    "bytes": 4492
+  },
+  {
+    "name": "Fonts/Montserrat-Regular.ttf",
+    "sha256": "3e8abe50c44c82e2242e97d1ec8c0d385c4890cdc50447bcdb8605c81a38cfb2",
+    "bytes": 445928
+  },
+  {
+    "name": "Fonts/Montserrat-SemiBold.ttf",
+    "sha256": "b4e1563393d73fdff491a869441245aef31add2ec03d9c97a6dae4de07c52fd0",
+    "bytes": 454716
+  },
+  {
+    "name": "Fonts/Outfit-OFL.txt",
+    "sha256": "c676351bf8576b9aba743cd5eaa8c0e7ee0d51f805d720447b4df4ddb6a2e416",
+    "bytes": 4389
   },
   {
     "name": "Fonts/Outfit-Regular.ttf",
-    "bytes": 75132,
-    "sha256": "3b64ac4f6ab6a8eebddd4b0bc03c811c43602e11e176382ab0ee6be615ab861b"
+    "sha256": "3b64ac4f6ab6a8eebddd4b0bc03c811c43602e11e176382ab0ee6be615ab861b",
+    "bytes": 75132
   },
   {
     "name": "Fonts/Outfit-SemiBold.ttf",
-    "bytes": 76116,
-    "sha256": "bf2e1d2a6ec2a67952e8b36edd2b2bb9f340c0cdd10b0ad5145b4dbbc1339608"
+    "sha256": "bf2e1d2a6ec2a67952e8b36edd2b2bb9f340c0cdd10b0ad5145b4dbbc1339608",
+    "bytes": 76116
+  },
+  {
+    "name": "Fonts/Oxygen-Bold.ttf",
+    "sha256": "d86d9a11ad1aa242dbf50d2a2a3295baab2a11349dcf6db5bd28e36036b7f6c0",
+    "bytes": 48708
+  },
+  {
+    "name": "Fonts/Oxygen-OFL.txt",
+    "sha256": "1e20933206ca06421c7c378184da5476d195314cf4bcda2bf122cd45d69a956e",
+    "bytes": 4398
+  },
+  {
+    "name": "Fonts/Oxygen-Regular.ttf",
+    "sha256": "a328b8fa366bdd94f507ad02e2721ac49cb4257a9ef1e49560b230079386010e",
+    "bytes": 47988
+  },
+  {
+    "name": "Fonts/Poppins-OFL.txt",
+    "sha256": "6be04893d770899a015649c7aa3b582f871b272f8747a92b78b17c3e5c8b2573",
+    "bytes": 4385
+  },
+  {
+    "name": "Fonts/Poppins-Regular.ttf",
+    "sha256": "7e65201e9b79159e2300267cc885e16c8dcef2424cdfa09a29bfb0980a94a7ba",
+    "bytes": 160316
+  },
+  {
+    "name": "Fonts/Poppins-SemiBold.ttf",
+    "sha256": "d3bf1bdaf0550e83da9ac0b1d1d9fe6db086835a83aa28578e609a394b9a0286",
+    "bytes": 157312
+  },
+  {
+    "name": "Fonts/PT_Sans-Web-Bold.ttf",
+    "sha256": "3128bd5ecf01816e59a23d54c57a7a6b14615b07db53ff277c77376010265b05",
+    "bytes": 470240
+  },
+  {
+    "name": "Fonts/PT_Sans-Web-Regular.ttf",
+    "sha256": "9cc831490532009bae2b3ce0d39c62adfc889060beb421593bfd9d2396d0f10a",
+    "bytes": 442960
+  },
+  {
+    "name": "Fonts/PTSans-OFL.txt",
+    "sha256": "2758cf7a872827f39661cf8cc24188113c030447aefb5ca7145993650076ca8c",
+    "bytes": 4425
+  },
+  {
+    "name": "Fonts/Rajdhani-OFL.txt",
+    "sha256": "f62ef357d3a1c3d27edd35a6e1ba350e8a8d13499797964eeadefbf0b3b15d1f",
+    "bytes": 4373
+  },
+  {
+    "name": "Fonts/Rajdhani-Regular.ttf",
+    "sha256": "6e1fc228a8318251a6e569502ec57bac1e4656c582f92f59ccecc4688e039b98",
+    "bytes": 377860
+  },
+  {
+    "name": "Fonts/Rajdhani-SemiBold.ttf",
+    "sha256": "94bbd25a18ca665999feb05a537de9fd2b860dcfb78bbe9ca00270825bf235da",
+    "bytes": 390340
+  },
+  {
+    "name": "Fonts/Sora-OFL.txt",
+    "sha256": "fdd8dfd9b77fc1b71917ba0b8c6f86152f8daa96f4b51a5f41391b4ebf5dc322",
+    "bytes": 4478
+  },
+  {
+    "name": "Fonts/Sora-Regular.ttf",
+    "sha256": "517e945dedbeeb8d700ccae77d189a6ef2a01f6dcc95ba5d032ef9a30f7f0de9",
+    "bytes": 84640
+  },
+  {
+    "name": "Fonts/Sora-SemiBold.ttf",
+    "sha256": "b02621d4009da9a18eb8a5cbe277f084eb9c3f065ba08a6e77769e81863becf2",
+    "bytes": 91276
+  },
+  {
+    "name": "Fonts/SourceSans3-OFL.txt",
+    "sha256": "56af9b9c6715597e458284a474dc118a50a4150e9d547c70f7b4a33c3e6a9328",
+    "bytes": 4486
   },
   {
     "name": "Fonts/SourceSans3-Regular.ttf",
-    "bytes": 431196,
-    "sha256": "4644c81b86ec9caaa76b634889968ed3c4f4f52f054855933acc7c2b21e53b0f"
+    "sha256": "4644c81b86ec9caaa76b634889968ed3c4f4f52f054855933acc7c2b21e53b0f",
+    "bytes": 431196
   },
   {
     "name": "Fonts/SourceSans3-Semibold.ttf",
-    "bytes": 425904,
-    "sha256": "a3f4f8dcf343a8f24dc61951de93f3ba1558b15cd250ba24af8a40e957081b7d"
+    "sha256": "a3f4f8dcf343a8f24dc61951de93f3ba1558b15cd250ba24af8a40e957081b7d",
+    "bytes": 425904
+  },
+  {
+    "name": "Fonts/SpaceGrotesk-Bold.ttf",
+    "sha256": "7209bbb75fc0f5c546a5f5773b0db74ffc6abf04c2148c1105cace5765a96bdb",
+    "bytes": 116056
+  },
+  {
+    "name": "Fonts/SpaceGrotesk-OFL.txt",
+    "sha256": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72",
+    "bytes": 4495
+  },
+  {
+    "name": "Fonts/SpaceGrotesk-Regular.ttf",
+    "sha256": "5ede28c4425f3fe4830c8f4754b39e9a87a93d0c3baa5e0a9924532aaa8a98bd",
+    "bytes": 114428
   }
 ]

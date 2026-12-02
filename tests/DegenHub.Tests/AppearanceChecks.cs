@@ -1,0 +1,115 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using DegenHub.App;
+using DegenHub.App.ViewModels;
+using DegenHub.Core;
+namespace DegenHub.Tests;
+
+internal static class AppearanceChecks
+{
+    public static async Task RunAsync(Action<bool, string> check)
+    {
+        check(AppearanceCatalog.Themes.Count == 39 && AppearanceCatalog.Themes.Select(t => t.Name).Distinct().Count() == 39, "Appearance includes 39 distinct family palettes");
+        foreach (bool light in new[] { false, true })
+        {
+            bool readable = true;
+            foreach (var theme in AppearanceCatalog.Themes)
+            foreach (var accent in new[] { theme.Accent, "#000000", "#FFFFFF", "#808080" })
+            {
+                var colors = AppearanceCatalog.Brushes(theme.Name, light, accent);
+                foreach (string surface in new[] { "Canvas", "Rail", "Panel", "Input", "Hover" })
+                    foreach (string ink in new[] { "Ink", "Muted", "AccentText" }) readable &= AppearanceCatalog.Contrast(colors[ink], colors[surface]) >= 4.5;
+                readable &= AppearanceCatalog.Contrast(colors["OnGold"], colors["Gold"]) >= 4.5 && AppearanceCatalog.Contrast(colors["OnGold"], colors["AccentHover"]) >= 4.5;
+            }
+            check(readable, $"All {(light ? "light" : "dark")} palettes preserve text/action contrast, including extreme custom accents");
+        }
+        check(AppearanceCatalog.Rgb(12, 34, 56) == "#0C2238" && AppearanceCatalog.Components("#0C2238") == (12, 34, 56), "RGB and hexadecimal colors round-trip exactly");
+        foreach (var invalid in new[] { new Preferences { BodyFont = "file:///C:/untrusted.ttf" }, new Preferences { HeadingFont = "https://untrusted/font" },
+            new Preferences { TextSize = 0 }, new Preferences { TextSize = 99 }, new Preferences { NavigationWidth = 1 }, new Preferences { Density = "unknown" }, new Preferences { ThemeMode = "unknown" } })
+        {
+            try { invalid.Validate(); check(false, "Invalid appearance option"); }
+            catch (InvalidDataException) { check(true, "Appearance validation rejects unapproved font/layout/mode values"); }
+        }
+        var legacy = (new Preferences { Theme = "Light", Accent = "#ABCDEF" }).Validate();
+        check(legacy.ThemeMode == "Light" && legacy.UseCustomAccent == true && legacy.BodyFont == "Source Sans 3", "Legacy light/custom-accent settings retain their appearance with safe font defaults");
+        var store = new Store(); var model = MakeModel(store); await model.InitializeAsync(default);
+        model.Theme = "Ocean Slate"; model.ThemeMode = "Light"; model.BodyFont = "Atkinson Hyperlegible"; model.HeadingFont = "Poppins";
+        model.TextSize = 18; model.NavigationWidth = 280; model.Density = "Compact"; model.RoundedCorners = false; model.AlwaysOnTop = true;
+        check(model.IsDirty && store.Writes == 0 && !model.UseCustomAccent && model.Accent == AppearanceCatalog.Theme("Ocean Slate").Accent, "Appearance previews change without saving and preset selection applies its accent");
+        model.Accent = "#0C2238";
+        check(model.UseCustomAccent && model.AccentRed == 12 && model.AccentGreen == 34 && model.AccentBlue == 56, "Hexadecimal editing updates RGB and selects custom accent");
+        model.AccentRed = 50;
+        check(model.Accent == "#322238", "RGB editing updates the custom hexadecimal accent");
+        await model.SaveCommand.ExecuteAsync(null);
+        check(!model.IsDirty && store.Value.BodyFont == "Atkinson Hyperlegible" && store.Value.HeadingFont == "Poppins" && store.Value.Density == "Compact", "Save persists theme/font/layout controls together");
+        var loaded = MakeModel(store); await loaded.InitializeAsync(default);
+        check(loaded.TextSize == 18 && loaded.NavigationWidth == 280 && loaded.AlwaysOnTop && !loaded.RoundedCorners && loaded.Accent == "#322238", "Appearance settings survive model reload");
+        loaded.ResetAppearance();
+        check(loaded.IsDirty && loaded.Theme == "Degenerates Gold" && loaded.TextSize == 14 && loaded.BodyFont == "Source Sans 3", "Reset changes only the appearance preview");
+        loaded.DiscardCommand.Execute(null);
+        check(loaded.BodyFont == "Atkinson Hyperlegible" && loaded.ThemeMode == "Light" && loaded.TextSize == 18, "Discard restores saved font, mode and text size");
+        int writes = store.Writes; loaded.AccentRed = 999; await loaded.SaveCommand.ExecuteAsync(null);
+        check(store.Writes == writes, "Inconsistent or out-of-range RGB cannot be saved");
+    }
+    public static void RunUi(Action<bool, string> check, bool screenshots)
+    {
+        foreach (string name in AppearanceCatalog.Fonts.Where(n => n != "Windows system"))
+        {
+            var font = new Typeface(MainWindow.ResolveFont(name)).GlyphTypeface;
+            check(font.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase), "Font resolves from approved resources: " + name);
+            using var license = Avalonia.Platform.AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/Fonts/" + MainWindow.FontLicenseFile(name)));
+            using var reader = new StreamReader(license);
+            check(reader.ReadToEnd().Contains("SIL OPEN FONT LICENSE", StringComparison.OrdinalIgnoreCase), "Complete font license is embedded: " + name);
+        }
+        void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        var model = MakeModel(new Store()); var window = new MainWindow(model); window.Show(); Settle();
+        model.Page = "Themes"; model.Theme = "Forest Mist"; model.ThemeMode = "Light"; model.BodyFont = "Poppins"; model.HeadingFont = "Barlow"; model.Density = "Compact"; model.TextSize = 18; Settle();
+        check(window.FontFamily.ToString().Contains("Poppins") && window.FontSize == 18 && Application.Current!.ActualThemeVariant == ThemeVariant.Light,
+            "Rendered controls apply selected body font, size and light mode");
+        check(window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Classes.Contains("heading") && t.FontFamily.ToString().Contains("Barlow")), "Rendered headings use the independent heading font");
+        check(window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("navglyph")).All(t => t.FontFamily.ToString().Contains("Segoe")), "Changing fonts preserves navigation icon glyphs");
+        check(window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Save settings" && !b.GetVisualAncestors().OfType<ScrollViewer>().Any()), "Appearance Save remains outside scrolling content");
+        model.AlwaysOnTop = true; Settle(); check(window.Topmost, "Always-on-top preview applies to the hub window");
+        var red = window.GetVisualDescendants().OfType<NumericUpDown>().Single(n => Avalonia.Automation.AutomationProperties.GetName(n) == "Red");
+        red.Value = 12; Settle();
+        check(model.AccentRed == 12 && model.UseCustomAccent && model.Accent.StartsWith("#0C", StringComparison.Ordinal), "Rendered RGB editor updates the model and custom accent in both directions");
+        var licenseButton = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Bundled font licenses");
+        licenseButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var licenseWindow = window.OwnedWindows.Single();
+        check(licenseWindow.GetVisualDescendants().OfType<TextBox>().Any(t => t.Text?.Contains("SIL OPEN FONT LICENSE", StringComparison.OrdinalIgnoreCase) == true), "Font license dialog displays the selected embedded notice");
+        licenseWindow.Close(); Settle();
+        if (screenshots)
+        {
+            using var frame = window.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Themes-Light.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "PageScroll");
+            scroll.Offset = new Vector(0, 500); Settle();
+            using var fonts = window.CaptureRenderedFrame(); fonts!.Save("artifacts/previews/Fonts-Preview.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            scroll.Offset = default; Settle();
+        }
+        model.ThemeMode = "System"; Settle();
+        check(Application.Current!.RequestedThemeVariant == ThemeVariant.Default, "System mode delegates to the platform theme");
+        model.ThemeMode = "Dark"; model.Theme = "Midnight Purple"; model.Page = "All Applications"; model.TextSize = 20; model.NavigationWidth = 300; model.SidebarSide = "Right"; window.Width = 800; Settle(); Settle();
+        check(window.GetVisualDescendants().OfType<Button>().Count(b => b.Name == "ManagePrimary") == 3 && window.Bounds.Width == 800, "Large-text narrow layout retains all app actions");
+        if (screenshots)
+        {
+            using var frame = window.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Narrow-Large-Text.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        window.RequestExit(); Settle();
+    }
+    private static MainViewModel MakeModel(Store store) => new(new Inventory(), new Releases(), store);
+    private sealed class Store : IPreferencesStore
+    {
+        public Preferences Value = new(); public int Writes;
+        public Task<(Preferences Value, string? Warning)> LoadAsync(CancellationToken token) => Task.FromResult((Value, (string?)null));
+        public Task SaveAsync(Preferences value, CancellationToken token) { Writes++; Value = value.Validate(); return Task.CompletedTask; }
+    }
+    private sealed class Inventory : IInstallationInventory
+    { public Task<InventoryResult> ScanAsync(CancellationToken token) => Task.FromResult(new InventoryResult([], [])); }
+    private sealed class Releases : IReleaseDiscovery
+    { public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken token) => Task.FromResult(new ReleaseResult(null, "Fixture only")); }
+}

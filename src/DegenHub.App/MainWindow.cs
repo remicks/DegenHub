@@ -15,7 +15,7 @@ using DegenHub.Core;
 
 namespace DegenHub.App;
 
-public sealed class MainWindow : Window, IManagementConsent
+public sealed partial class MainWindow : Window, IManagementConsent
 {
     private static string DisplayVersion => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion.Split('+')[0] ?? "Development";
     private readonly MainViewModel model;
@@ -52,13 +52,21 @@ public sealed class MainWindow : Window, IManagementConsent
         var header = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(0, 0, 0, 20) };
         var titles = new StackPanel { Spacing = 6 }; titles.Children.Add(heading); titles.Children.Add(subheading);
         header.Children.Add(titles);
-        var headerActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
+        var headerActions = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         headerActions.Children.Add(CommandButton("Refresh inventory", model.ScanCommand));
         headerActions.Children.Add(CommandButton("Check for updates", model.CheckCommand, primary: true));
         headerActions.Children.Add(CommandButton("Cancel", model.CancelCommand));
+        foreach (var action in headerActions.Children) action.Margin = new(0, 0, 8, 8);
         Grid.SetColumn(headerActions, 1); header.Children.Add(headerActions);
+        bool headerNarrow = false;
+        header.SizeChanged += (_, e) => {
+            bool narrow = e.NewSize.Width < 720;
+            if (narrow == headerNarrow) return; headerNarrow = narrow;
+            header.ColumnDefinitions = new(narrow ? "*" : "*,Auto"); header.RowDefinitions = new(narrow ? "Auto,Auto" : "Auto");
+            Grid.SetColumn(headerActions, narrow ? 0 : 1); Grid.SetRow(headerActions, narrow ? 1 : 0); headerActions.Margin = new(0, narrow ? 12 : 0, 0, 0);
+        };
         main.Children.Add(header);
-        var scroll = new ScrollViewer { Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var scroll = new ScrollViewer { Name = "PageScroll", Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1); main.Children.Add(scroll);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         footer.Children.Add(CommandButton("Save settings", model.SaveCommand, true));
@@ -69,16 +77,19 @@ public sealed class MainWindow : Window, IManagementConsent
         saveBox.Children.Add(BoundText(nameof(model.SaveStatus), model, "muted")); saveFooter.Child = saveBox;
         Grid.SetRow(saveFooter, 2); main.Children.Add(saveFooter);
         var status = BoundText(nameof(model.Status), model, "muted"); status.Margin = new(0, 12, 0, 0);
-        status.FontSize = 12; Grid.SetRow(status, 3); main.Children.Add(status);
+        status.Classes.Add("small"); Grid.SetRow(status, 3); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
+        if (Application.Current is { } application) application.PropertyChanged += ApplicationThemeChanged;
         Closing += (_, e) => {
             if (e.CloseReason == WindowCloseReason.OSShutdown) return;
             if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; return; }
             if (!exitRequested && e.CloseReason != WindowCloseReason.ApplicationShutdown && model.SavedCloseToTray && IsTrayAvailable) { e.Cancel = true; Hide(); }
         };
         Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
-            model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance; lifetime.Dispose(); };
+            model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
+            if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
+            lifetime.Dispose(); };
         Opened += async (_, _) =>
         {
             var screen = Screens.ScreenFromWindow(this);
@@ -103,13 +114,15 @@ public sealed class MainWindow : Window, IManagementConsent
     private void BuildRail()
     {
         var dock = new DockPanel { LastChildFill = true };
-        var brand = new StackPanel { Spacing = 8, Margin = new(6, 12, 0, 26) };
-        brand.Children.Add(BrandImage("degenhub.png", model.CompactNavigation ? 38 : 58));
-        if (!model.CompactNavigation) brand.Children.Add(Text("DegenHub", "title"));
+        var brand = new StackPanel { Spacing = 8, Margin = new(6, 12, 0, 22) };
+        var brandRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        brandRow.Children.Add(BrandImage("degenhub.png", model.CompactNavigation ? 38 : 42));
+        if (!model.CompactNavigation) { var name = Text("DegenHub", "heading"); name.VerticalAlignment = VerticalAlignment.Center; brandRow.Children.Add(name); }
+        brand.Children.Add(brandRow);
         if (!model.CompactNavigation)
         {
             brand.Children.Add(Text("Bad Decisions.\nGreat Software.", "gold"));
-            var attribution = Text("A Degenerates Inc. Project", "muted"); attribution.FontSize = 11; brand.Children.Add(attribution);
+            var attribution = Text("A Degenerates Inc. Project", "muted"); attribution.Classes.Add("small"); brand.Children.Add(attribution);
         }
         DockPanel.SetDock(brand, Dock.Top); dock.Children.Add(brand);
         var bottom = new StackPanel { Spacing = 8 };
@@ -125,7 +138,8 @@ public sealed class MainWindow : Window, IManagementConsent
         for (int i = 0; i < MainViewModel.Pages.Length; i++)
         {
             var page = MainViewModel.Pages[i];
-            var glyph = new TextBlock { Text = symbols[i], FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 18, Width = 24, VerticalAlignment = VerticalAlignment.Center };
+            var glyph = new TextBlock { Text = symbols[i], Classes = { "navglyph" }, Width = 24, VerticalAlignment = VerticalAlignment.Center };
+            if (page == model.Page) glyph.Classes.Add("gold");
             var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 }; label.Children.Add(glyph);
             if (!model.CompactNavigation) label.Children.Add(Text(page, page == model.Page ? "gold" : null));
             var button = new Button { Content = label, Classes = { "nav" } };
@@ -184,6 +198,13 @@ public sealed class MainWindow : Window, IManagementConsent
         Grid.SetColumn(filter, 1); toolbar.Children.Add(filter);
         var sort = Choice(["Name", "Detected first", "Updates first"], nameof(model.Sort), model);
         Grid.SetColumn(sort, 2); toolbar.Children.Add(sort); stack.Children.Add(toolbar);
+        bool toolbarNarrow = false;
+        toolbar.SizeChanged += (_, e) => {
+            bool narrow = e.NewSize.Width < 570;
+            if (narrow == toolbarNarrow) return; toolbarNarrow = narrow;
+            toolbar.ColumnDefinitions = new(narrow ? "*" : "*,160,160"); toolbar.RowDefinitions = new(narrow ? "Auto,Auto,Auto" : "Auto");
+            Grid.SetColumn(filter, narrow ? 0 : 1); Grid.SetRow(filter, narrow ? 1 : 0); Grid.SetColumn(sort, narrow ? 0 : 2); Grid.SetRow(sort, narrow ? 2 : 0); toolbar.RowSpacing = narrow ? 8 : 0;
+        };
         var counts = new Grid { ColumnDefinitions = new("*,Auto") };
         counts.Children.Add(BoundText(nameof(model.ResultsText), model, "muted"));
         stack.Children.Add(counts);
@@ -225,14 +246,22 @@ public sealed class MainWindow : Window, IManagementConsent
         var maintenance = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var kind in new[] { AppAction.Launch, AppAction.Repair, AppAction.Uninstall })
         {
-            var button = new Button { Content = kind.ToString(), Padding = new(8, 6), FontSize = 12, MinHeight = 32, Margin = new(0, 0, 4, 4) };
+            var button = new Button { Content = kind.ToString(), Classes = { "small" }, Padding = new(8, 6), MinHeight = 32, Margin = new(0, 0, 4, 4) };
             button.Bind(IsEnabledProperty, new Binding(nameof(app.IsDetected)) { Source = app });
             button.Click += async (_, _) => await model.ManageAsync(app, kind); maintenance.Children.Add(button);
         }
         actions.Children.Add(maintenance);
-        var details = new Button { Content = "Details & release notes", MinHeight = 30, Padding = new(8, 4), FontSize = 12 };
+        var details = new Button { Content = "Details & release notes", Classes = { "small" }, MinHeight = 30, Padding = new(8, 4) };
         details.Click += async (_, _) => await ShowDetailsAsync(app); actions.Children.Add(details);
         Grid.SetColumn(actions, 2); card.Children.Add(actions);
+        bool cardNarrow = false;
+        card.SizeChanged += (_, e) => {
+            bool narrow = e.NewSize.Width < 650;
+            if (narrow == cardNarrow) return; cardNarrow = narrow;
+            card.ColumnDefinitions = new(narrow ? "64,*" : "64,*,Auto"); card.RowDefinitions = new(narrow ? "Auto,Auto" : "Auto");
+            Grid.SetColumn(actions, narrow ? 0 : 2); Grid.SetRow(actions, narrow ? 1 : 0); Grid.SetColumnSpan(actions, narrow ? 2 : 1);
+            actions.Width = narrow ? double.NaN : 230; actions.Margin = new(0, narrow ? 12 : 0, 0, 0);
+        };
         var panel = Panel(card); panel.Margin = new(0, 0, 0, 14); return panel;
     }
     private async Task ShowDetailsAsync(AppCardViewModel app)
@@ -361,19 +390,6 @@ public sealed class MainWindow : Window, IManagementConsent
             Text("Manual app operations check official release metadata, size and SHA-256, then ask you before execution. Checksums do not independently authenticate an unsigned publisher. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         return stack;
     }
-    private Control ThemesPage() => Stack(
-        Panel(Stack(Text("Appearance", "heading"),
-            LabelChoice("Theme", Preferences.Themes, nameof(model.Theme)),
-            Text("Accent color · #RRGGBB", "muted"), AccentEditor(),
-            Text("Controls keep readable text on custom accents. Invalid values use the default preview and cannot be saved.", "muted"))),
-        Panel(Stack(Text("Family styling", "heading"),
-            Text("Near-black surfaces, metallic gold accents, official application icons and clear typography.", "muted"),
-            Text("A dedicated gold crown-and-package icon identifies DegenHub. Original Degenerates Inc. artwork appears in About and setup.", "muted"))));
-    private Control AccentEditor()
-    {
-        var box = new TextBox { MaxLength = 7, Width = 220, HorizontalAlignment = HorizontalAlignment.Left };
-        box.Bind(TextBox.TextProperty, new Binding(nameof(model.Accent)) { Source = model, Mode = BindingMode.TwoWay }); return box;
-    }
     private static Control HelpPage() => Stack(
         Panel(Stack(Text("Getting started", "heading"), Text("1. Refresh inventory to read supported standalone installation registrations.\n2. Browse apps and choose a release channel.\n3. Check for updates to retrieve official release information.\n4. Save your preferences from Settings or Themes.", "muted"))),
         Panel(Stack(Text("Manage applications", "heading"), Text("Use Install, Update, Launch, Repair or Uninstall on an app card. Repairs use the installed version; downgrades are blocked. Close the target app first. Native setup owns progress, cancellation and data-removal choices. RMPCS may request Windows administrator approval. Portable copies are not adopted automatically.", "muted"),
@@ -385,7 +401,8 @@ public sealed class MainWindow : Window, IManagementConsent
     private Control LabelChoice(string label, string[] values, string property) => Stack(Text(label, "muted"), Choice(values, property, model));
     private Control BoundCheck(string label, string property)
     {
-        var check = new CheckBox { Content = label };
+        var check = new CheckBox { Content = Text(label) };
+        Avalonia.Automation.AutomationProperties.SetName(check, label);
         check.Bind(ToggleButton.IsCheckedProperty, new Binding(property) { Source = model, Mode = BindingMode.TwoWay }); return check;
     }
     private static ComboBox Choice(string[] values, string property, object source)
@@ -424,40 +441,5 @@ public sealed class MainWindow : Window, IManagementConsent
     {
         var button = new Button { Content = label, IsEnabled = false };
         ToolTip.SetTip(button, reason); return button;
-    }
-    private void ApplyAppearance()
-    {
-        var app = Application.Current;
-        if (app is null) return;
-        bool light = model.Theme == "Light", amoled = model.Theme == "AMOLED Black";
-        app.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
-        var colors = new Dictionary<string, string> {
-            ["Canvas"] = light ? "#F4F5F7" : amoled ? "#000000" : model.Theme == "Dark" ? "#16191F" : "#111019",
-            ["Rail"] = light ? "#E8EBEF" : "#171522", ["Panel"] = light ? "#FFFFFF" : "#211E2D",
-            ["Edge"] = light ? "#B7BFCB" : "#393346", ["Ink"] = light ? "#18202A" : "#F4F4F5",
-            ["Muted"] = light ? "#4C5868" : "#AEA6BD" };
-        var accent = model.Accent is { Length: 7 } value && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit)
-            ? value : "#EAC75F";
-        colors["Gold"] = accent;
-        colors["OnGold"] = Contrast(accent, "#000000") >= Contrast(accent, "#FFFFFF") ? "#000000" : "#FFFFFF";
-        colors["AccentText"] = new[] { colors["Panel"], colors["Rail"], colors["Canvas"] }.All(c => Contrast(accent, c) >= 4.5)
-            ? accent : light ? "#785A0A" : "#F4DB8C";
-        foreach (var (key, hex) in colors) app.Resources[key] = SolidColorBrush.Parse(hex);
-        bool right = model.SidebarSide == "Right";
-        var width = model.CompactNavigation ? "78" : "230";
-        layout.ColumnDefinitions = new(right ? "*," + width : width + ",*");
-        Grid.SetColumn(rail, right ? 1 : 0);
-        if (layout.Children.Count > 1) Grid.SetColumn(layout.Children[1], right ? 0 : 1);
-        BuildRail();
-    }
-    private static double Contrast(string first, string second)
-    {
-        static double L(string value)
-        {
-            var color = Color.Parse(value);
-            static double C(byte v) { double n = v / 255d; return n <= .04045 ? n / 12.92 : Math.Pow((n + .055) / 1.055, 2.4); }
-            return .2126 * C(color.R) + .7152 * C(color.G) + .0722 * C(color.B);
-        }
-        var a = L(first); var b = L(second); return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
     }
 }

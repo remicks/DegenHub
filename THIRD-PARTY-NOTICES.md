@@ -14,4 +14,4 @@ Catalog icons originate from the developer's RMPCS, LootDrop and RustyLlama proj
 
 No existing application's installer or substantial source implementation is included in this foundation.
 
-Outfit and Source Sans 3 fonts are bundled under the SIL Open Font License 1.1. Their complete license notices are included in src/DegenHub.App/Assets/Fonts and copied into release distributions. DegenHub's Segoe Fluent Icons glyphs use the Windows-installed system font; Microsoft font binaries are not redistributed.
+Outfit, Source Sans 3, Barlow, Rajdhani, Atkinson Hyperlegible, Lato, Poppins, Hind, PT Sans, Oxygen, Sora, IBM Plex Sans, Montserrat, Space Grotesk and Inter are provided under the SIL Open Font License 1.1. Complete original font notices are embedded in src/DegenHub.App/Assets/Fonts, readable from Themes > Bundled font licenses and copied into release distributions. Inter font bytes come from the locked Avalonia.Fonts.Inter package. DegenHub's Windows system font option and Segoe Fluent Icons glyphs use installed Windows fonts; Microsoft font binaries are not redistributed. See docs/Appearance-Sync.md and docs/Asset-Provenance.md.

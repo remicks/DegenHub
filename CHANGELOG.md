@@ -2,6 +2,9 @@
 
 ## 0.2.3-beta.1
 
+- Sync appearance controls with the current apps: 39 family palettes, System/Light/Dark, custom RGB/hex accents, 16 approved body/heading fonts, text sizing, density, rounded corners, navigation sizing and always-on-top.
+- Refresh the branded header and accent-aware navigation icons, reflow cards/header at narrow widths, preserve Save/Discard previews and include full font notices with a built-in viewer.
+
 - Add saved opt-in release checks for installed apps at launch and at reviewed 1/6/12/24-hour intervals.
 - Refresh inventory first, use saved channels, pause during active app operations or unsaved channel changes, and serialize manual/scheduled requests.
 - Stop/cancel scheduled checks on saved disable or exit and reject late results after preferences change. No package download, execution, startup entry or notification permission is added.

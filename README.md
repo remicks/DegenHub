@@ -24,7 +24,8 @@ Implemented:
 - Saved operation history, explicit interruption review without replay, and a cross-instance operation lock.
 - Optional saved tray/close-to-tray behavior, installed-app launch shortcuts and tray update checks.
 - Opt-in installed-app metadata checks at launch and at saved 1/6/12/24-hour intervals; no package download or execution.
-- Family fonts, navigation icons, a dedicated gold hub icon, company artwork and styled setup.
+- 39 family palettes, System/Light/Dark modes, RGB/hex accents, 16 approved body/heading font choices, text sizing, spacing, rounded corners and navigation width.
+- Family navigation icons, a dedicated gold hub icon, company artwork, responsive cards/header and styled setup.
 
 Manual management uses each application's native installer/uninstaller. Official release assets must match their exact tag, name, size and GitHub SHA-256. Each operation requires explicit trust acknowledgment; GitHub checksums do not independently authenticate an unsigned publisher. See [interactive app management](docs/App-Management.md). DegenHub's unattended self-updater remains disabled with an empty pinned-key list; see [self-update authentication](docs/Self-Update-Authentication.md).
 
