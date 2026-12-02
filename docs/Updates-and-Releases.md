@@ -10,6 +10,8 @@ Dependabot proposes weekly NuGet and Actions updates. Pull requests still requir
 
 Prepare draft release is a manually dispatched workflow on main. The requested tag must exactly match Directory.Build.props. It repeats the audit, build and checks, packages a framework-dependent Windows preview, records SHA-256/size/source commit, and creates a draft prerelease. It does not publish that draft, overwrite assets or send announcements.
 
+Publish unsigned beta runs on version changes on main or manual dispatch, using audited checks and self-contained installer/portable packages. All assets upload to a draft before public prerelease publication. The reusable Discord workflow follows successful publication and requires delivery acknowledgement. See [incremental beta publication](Beta-Publishing.md).
+
 ## Auto-update foundation
 
 A public repository supplies a stable release endpoint:
@@ -21,4 +23,4 @@ Before enabling executable self-updates, establish signed catalog/manifest trust
 
 No signing secret, GitHub user credential or Discord webhook belongs in source. No additional secret is needed for the current CI or draft workflow. A release tool can sign manifest bytes offline with an operator-controlled key; no production key has been created or pinned. Do not place private signing keys in issues or chat.
 
-Public binary releases still require an explicit release decision. A repository publication alone is not that decision.
+The owner explicitly authorized incremental public unsigned testing betas and the configured Discord announcements. That authorization does not enable unattended app installation, pin signing keys or bypass the self-update trust requirements above.
