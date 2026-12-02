@@ -33,6 +33,7 @@ internal static class Program
             UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
             TransferChecks.RunAsync(Check).GetAwaiter().GetResult();
             ResumeTransferChecks.RunAsync(Check).GetAwaiter().GetResult();
+            SetupAppChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -199,6 +200,19 @@ internal static class Program
         Check(vm.Page == "Updates" && vm.VisibleApplications.Count == 1, "Rendered review action opens the unfiltered Updates page");
         window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DismissUpdateNotice").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
         Check(!notice.IsVisible && vm.Applications[0].HasUpdate, "Rendered dismissal hides only the notice");
+        var selectedSetup = window.ShowSetupAppsAsync(["rmpcs", "lootdrop"]); Settle();
+        var selectionWindow = window.OwnedWindows.Single();
+        Check(selectionWindow.GetVisualDescendants().OfType<CheckBox>().Count(b => b.IsChecked == true) == 2 &&
+            selectionWindow.GetVisualDescendants().OfType<ComboBox>().Count() == 2 && selectionWindow.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsDefault), "Installer handoff renders selected apps/channels with default Cancel");
+        foreach (var box in selectionWindow.GetVisualDescendants().OfType<CheckBox>()) box.IsChecked = false; Settle();
+        Check(!selectionWindow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review selected apps").IsEnabled, "Clearing every installer app choice disables setup review");
+        foreach (var box in selectionWindow.GetVisualDescendants().OfType<CheckBox>()) box.IsChecked = true; Settle();
+        var setupChannel = selectionWindow.GetVisualDescendants().OfType<ComboBox>().First(); setupChannel.SelectedItem = null; Settle();
+        Check(!selectionWindow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review selected apps").IsEnabled, "A missing setup channel cannot reach plan execution");
+        setupChannel.SelectedItem = ReleaseChannel.Beta; Settle();
+        if (screenshots) { using var frame = selectionWindow.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Installer-App-Choices.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
+        selectionWindow.Close(false); Settle();
+        Check(selectedSetup.IsCompletedSuccessfully && !vm.OperationBusy, "Closing app selection does not prepare or run a setup plan");
         var planReview = window.ConfirmUpdateBatchAsync([new(UpdateBatchChecks.Plan(BuiltInCatalog.Applications[0]), ReleaseChannel.Stable)]); Settle();
         var planWindow = window.OwnedWindows.Single();
         Check(planWindow.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsDefault) &&

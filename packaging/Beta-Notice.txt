@@ -7,10 +7,12 @@ This beta is intended for manual testing on Windows 11 x64. The .NET runtime is 
 
 The application and installer are unsigned. Windows may show an unknown-publisher or SmartScreen warning. No signing key is required to download and manually install this beta. Do not disable Windows security protections.
 
-Available: application browsing, read-only installation detection, release checks, themes and saved preferences.
+Available: application browsing, installation detection, release checks, themes, saved preferences and individually confirmed app install/update/launch/repair/uninstall.
 
-Managed-app installation, launch, repair, uninstall and DegenHub self-update execution remain disabled. In-app authenticated downloads also remain blocked until a publisher public key is configured.
+Optional RMPCS, LootDrop and RustyLlama selections open a review in DegenHub after this setup finishes. Choose each app's release channel, review the plan, and approve each native installer separately. Already installed apps are left in place. Silent DegenHub setup never launches this workflow.
 
-The installer adds only DegenHub and optional shortcuts. Startup and telemetry are not enabled. Uninstalling DegenHub does not uninstall other applications or delete their data.
+Installer downloads must match official release size and SHA-256 metadata. These checks verify integrity, not independent publisher identity. Unattended app installation and DegenHub self-update execution remain disabled; authenticated self-update downloads still require a configured publisher key.
+
+Startup and telemetry are not enabled. Uninstalling DegenHub does not uninstall other applications or delete their data. Each app's own native installer controls its options and elevation prompts.
 
 This is an early development preview. Actual clean installation, upgrade and uninstallation still need tester validation. Back up settings you care about before testing.

@@ -14,6 +14,8 @@ internal static class Program
             }
             catch { return 1; }
         }
+        try { DegenHub.Core.SetupAppRequest.ParseArguments(args); }
+        catch (InvalidDataException) { return 2; }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); return 0;
     }
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();

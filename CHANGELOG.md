@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.11-beta.1
+
+- Replace partial manual installer recoloring with consistent native dark styling, guarded gold headings, Segoe UI sizing and RMPCS-inspired preference/finish flow.
+- Add unchecked RMPCS/LootDrop/RustyLlama setup choices and an explicit post-install review handoff; silent setup never launches it and prior app selections are not restored.
+- Validate the CLI handoff against curated IDs only, review channels locally, freshly scan inventory and leave installed apps in place.
+- Reuse serialized app planning, per-app integrity/consent/history and stop-on-failure/restart behavior for selected new installs; preserve unsaved hub preferences.
+- Correct stale beta-notice text that described interactive management as disabled.
+
 ## 0.2.10-beta.1
 
 - Limit failed/cancelled download cleanup to staging files successfully created by the current operation.

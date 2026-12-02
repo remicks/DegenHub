@@ -11,14 +11,15 @@ public sealed partial class MainWindow
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ConfirmUpdateBatchOnUiAsync(steps));
     private Task<bool> ConfirmUpdateBatchOnUiAsync(IReadOnlyList<UpdateBatchStep> steps)
     {
-        var dialog = new Window { Title = "Review update plan - DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
+        bool install = steps.Any(s => s.Plan.Action == AppAction.Install);
+        var dialog = new Window { Title = install ? "Review app setup - DegenHub" : "Review update plan - DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = true };
-        var body = Stack(Text("Review updates", "title"), Text("Apps update one at a time. Each installer still requires its own trust confirmation. Cancelling, an unconfirmed outcome or a required restart stops the remaining plan. Completed changes are not rolled back together.", "muted"));
+        var body = Stack(Text(install ? "Review selected app setup" : "Review updates", "title"), Text("Apps are set up one at a time. Each installer still requires its own trust confirmation. Cancelling, an unconfirmed outcome or a required restart stops the remaining plan. Completed changes are not rolled back together.", "muted"));
         foreach (var step in steps)
         {
             var plan = step.Plan;
             body.Children.Add(Panel(Stack(Text(plan.App.Name, "heading"),
-                Text($"{plan.Installation?.Version} to {plan.Release?.Version} - {step.Channel} channel", "gold"),
+                Text($"{plan.Installation?.Version ?? "Not installed"} to {plan.Release?.Version} - {step.Channel} channel", "gold"),
                 Text($"Repository: {plan.App.Repository}\nInstaller: {plan.Release?.Installer?.Name}\nSize: {plan.Release?.Installer?.Size / 1048576d:N1} MB", "muted"))));
         }
         body.Children.Add(Text("Unsigned beta checksums verify download integrity, not independent publisher identity. Review only releases you trust.", "muted"));

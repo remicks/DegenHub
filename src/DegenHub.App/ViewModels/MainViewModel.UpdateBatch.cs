@@ -7,17 +7,22 @@ public partial class MainViewModel
     public IUpdateBatchConsent? UpdateBatchConsent { get; set; }
     public ObservableCollection<UpdateBatchOutcome> UpdateBatchOutcomes { get; } = [];
     public bool CanReviewUpdateBatch => !OperationBusy && SavedAppChannelsSelected && Applications.Any(a => a.HasUpdate);
-    public async Task ReviewUpdateBatchAsync()
+    public Task ReviewUpdateBatchAsync() => ReviewAppPlanAsync(null);
+    public Task ReviewSetupAppsAsync(IReadOnlyList<SetupAppChoice> choices) => ReviewAppPlanAsync(SetupAppRequest.ValidateChoices(choices));
+    private async Task ReviewAppPlanAsync(IReadOnlyList<SetupAppChoice>? setupChoices)
     {
         if (OperationBusy) return;
         if (management is null || ManagementConsent is null || UpdateBatchConsent is null)
         { Status = "Update planning is unavailable in this host."; return; }
-        if (!SavedAppChannelsSelected) { Status = "Save or discard channel changes before preparing an update plan."; return; }
-        var candidates = Applications.Where(a => a.HasUpdate).Select(a => (App: a, Channel: a.Channel)).ToArray();
+        bool setup = setupChoices is not null;
+        if (!setup && !SavedAppChannelsSelected) { Status = "Save or discard channel changes before preparing an update plan."; return; }
+        var candidates = setup ? setupChoices!.Select(c => (App: Applications.Single(a => a.Definition.Id == c.AppId), Channel: c.Channel)).ToArray() :
+            Applications.Where(a => a.HasUpdate).Select(a => (App: a, Channel: a.Channel)).ToArray();
         if (candidates.Length == 0) { Status = "Check releases to find available updates first."; return; }
-        OperationBusy = true; OperationName = "Reviewed update plan"; DownloadPercent = 0;
+        OperationBusy = true; OperationName = setup ? "Selected app setup" : "Reviewed update plan"; DownloadPercent = 0;
         using var cancellation = new CancellationTokenSource(); operationCancellation = cancellation;
-        var token = cancellation.Token; string summary = "Update plan stopped. Remaining apps were not started.";
+        var token = cancellation.Token; string planName = setup ? "App setup" : "Update plan";
+        string summary = planName + " stopped. Remaining apps were not started.";
         UpdateBatchOutcomes.Clear();
         foreach (var candidate in candidates) UpdateBatchOutcomes.Add(new(candidate.App.Definition.Id, candidate.App.Name, "Not started", "Waiting for plan review."));
         void Outcome(AppCardViewModel app, string state, string message)
@@ -29,28 +34,38 @@ public partial class MainViewModel
         {
             token.ThrowIfCancellationRequested();
             var app = candidates.Single(c => c.App.Definition == step.Plan.App).App;
-            if (!SavedAppChannelsSelected || app.Channel != step.Channel ||
-                saved.SkippedReleases.GetValueOrDefault(app.Definition.Id) == step.Plan.Release?.Version.ToString())
+            if (!setup && (!SavedAppChannelsSelected || app.Channel != step.Channel ||
+                saved.SkippedReleases.GetValueOrDefault(app.Definition.Id) == step.Plan.Release?.Version.ToString()))
                 throw new InvalidOperationException("Update choices changed or a target version is skipped. Prepare a new plan.");
-            if (step.Plan.Action != AppAction.Update) throw new InvalidDataException("Only updates are permitted in this plan.");
+            var action = setup ? AppAction.Install : AppAction.Update;
+            if (step.Plan.Action != action) throw new InvalidDataException("Unexpected action in this app plan.");
             PackagePolicy.Validate(step.Plan.App, step.Plan.Release ?? throw new InvalidDataException("Missing update release."));
-            PackagePolicy.ValidateOperation(AppAction.Update, step.Plan.Installation, step.Plan.Release);
+            PackagePolicy.ValidateOperation(action, step.Plan.Installation, step.Plan.Release);
         }
         try
         {
+            if (setup)
+            {
+                var result = await inventory.ScanAsync(token);
+                if (result.Warnings.Count > 0) throw new InvalidDataException("Installation inventory is incomplete. No selected app will be installed.");
+                foreach (var app in Applications) app.Installations = result.Installations.Where(i => i.AppId == app.Definition.Id).ToArray();
+            }
             var steps = new List<UpdateBatchStep>();
             foreach (var candidate in candidates)
             {
                 token.ThrowIfCancellationRequested();
+                if (setup && candidate.App.IsDetected)
+                { Outcome(candidate.App, "Already installed", "Use the hub to update or repair this app. Setup leaves it in place."); continue; }
                 Outcome(candidate.App, "Preparing", "Refreshing installation and official release metadata.");
-                var plan = await management.PrepareAsync(candidate.App.Definition, AppAction.Update, candidate.Channel, BatchProgress(candidate.App), token);
+                var plan = await management.PrepareAsync(candidate.App.Definition, setup ? AppAction.Install : AppAction.Update, candidate.Channel, BatchProgress(candidate.App), token);
                 if (plan.App != candidate.App.Definition) throw new InvalidDataException("Update plan identity changed.");
                 var step = new UpdateBatchStep(plan, candidate.Channel); ValidateCurrent(step); steps.Add(step);
-                Outcome(candidate.App, "Ready for review", plan.Installation!.Version + " to " + plan.Release!.Version);
+                Outcome(candidate.App, "Ready for review", (plan.Installation?.Version ?? "Not installed") + " to " + plan.Release!.Version);
             }
             token.ThrowIfCancellationRequested();
+            if (steps.Count == 0) { summary = "The selected apps are already installed. No program was started."; return; }
             if (!await UpdateBatchConsent.ConfirmUpdateBatchAsync(steps.AsReadOnly()))
-            { summary = "Update plan cancelled. No installer was downloaded or started."; return; }
+            { summary = planName + " cancelled. No installer was downloaded or started."; return; }
             int completed = 0;
             foreach (var step in steps)
             {
@@ -63,11 +78,11 @@ public partial class MainViewModel
                 { summary = result.Message + " Remaining apps were not started."; return; }
                 completed++;
             }
-            summary = $"Update plan completed: {completed} app(s). Review individual outcomes in Downloads.";
+            summary = $"{(setup ? "App setup" : "Update plan")} completed: {completed} app(s). Review individual outcomes in Downloads.";
         }
-        catch (OperationCanceledException) { summary = "Update plan cancelled. Remaining apps were not started. Use any open native setup window to finish or cancel safely."; }
+        catch (OperationCanceledException) { summary = planName + " cancelled. Remaining apps were not started. Use any open native setup window to finish or cancel safely."; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
-        { summary = "Update plan stopped: " + ex.Message + " Remaining apps were not started."; }
+        { summary = planName + " stopped: " + ex.Message + " Remaining apps were not started."; }
         finally
         {
             for (int i = 0; i < UpdateBatchOutcomes.Count; i++)

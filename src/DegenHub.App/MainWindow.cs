@@ -40,9 +40,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         if (model.OperationBusy) { Reveal(); model.Status = "Finish or cancel the current operation before exiting DegenHub."; return; }
         exitRequested = true; Close();
     }
-    public MainWindow(MainViewModel model)
+    public MainWindow(MainViewModel model, IReadOnlyList<string>? setupApps = null)
     {
         this.model = model; DataContext = model;
+        var setupIds = setupApps is { Count: > 0 } ? SetupAppRequest.ParseArguments(["--setup-apps", string.Join(",", setupApps)]) : [];
         model.ManagementConsent = this;
         model.UpdateBatchConsent = this;
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
@@ -112,7 +113,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
                 MinWidth = Math.Min(MinWidth, width); MinHeight = Math.Min(MinHeight, height);
                 Width = Math.Min(Width, width); Height = Math.Min(Height, height);
             }
-            try { await model.InitializeAsync(lifetime.Token); }
+            try { await model.InitializeAsync(lifetime.Token); if (setupIds.Count > 0) await ShowSetupAppsAsync(setupIds); }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             { model.Status = "Startup preferences or inventory could not be read. Defaults remain available."; }
@@ -313,6 +314,12 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var current = Panel(Stack(BoundText(nameof(model.OperationName), model, "heading"), BoundText(nameof(model.OperationStatus), model, "muted"), progress,
             CommandButton("Cancel download / preparation", model.CancelCommand),
             Text("One operation runs at a time. Once native setup opens, use its window to cancel safely. Installer downloads are removed when the operation finishes.", "muted")));
+        if (setupAppSelection.Count > 0)
+        {
+            var chooseAgain = new Button { Content = "Review selected apps again", Name = "RetrySetupApps" };
+            chooseAgain.Click += async (_, _) => await ShowSetupAppsAsync(setupAppSelection);
+            ((StackPanel)current.Child!).Children.Add(chooseAgain);
+        }
         var refresh = new Button { Content = "Refresh saved activity" }; refresh.Click += async (_, _) => await model.RefreshActivityAsync();
         var records = new ItemsControl { ItemsSource = model.OperationHistory, ItemTemplate = new FuncDataTemplate<OperationEntry>((entry, _) =>
         {
@@ -326,7 +333,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             var panel = Panel(body); panel.Margin = new(0, 0, 0, 10); return panel;
         }) };
         var batch = new ItemsControl { ItemsSource = model.UpdateBatchOutcomes, ItemTemplate = new FuncDataTemplate<UpdateBatchOutcome>((outcome, _) => Text(outcome?.Details ?? "", "muted")) };
-        return Stack(current, Text("Latest update plan", "heading"), batch, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh, records);
+        return Stack(current, Text("Latest app plan", "heading"), batch, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh, records);
     }
     private async Task ReviewOperationAsync(OperationEntry entry)
     {

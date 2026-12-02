@@ -1,13 +1,13 @@
-# DegenHub v0.2.10-beta.1
+# DegenHub v0.2.11-beta.1
 
-- Preserve files and directory contents when staging-file creation fails before the hub acquires ownership.
-- Keep cleanup for owned cancelled/failed transfers, including resumable downloads.
-- Retain strong-validator resume, complete-file integrity checks and individual native setup confirmation.
+- Refresh setup with consistent native dark controls, gold headings, larger Segoe UI layout and RMPCS-inspired preference/finish pages.
+- Offer unchecked RMPCS, LootDrop and RustyLlama choices during DegenHub installation, followed by channel and plan review in the hub.
+- Install selected new apps one at a time with individual verification/confirmation; leave installed apps in place and skip the handoff in silent setup.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.10-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.10-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.11-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.11-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Appearance and checks
