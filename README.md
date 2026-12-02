@@ -1,0 +1,56 @@
+# DegenHub
+
+**Bad Decisions. Great Software.**  
+A Degenerates Inc. Project.
+
+DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
+
+## Foundation preview - 0.1.0
+
+Implemented:
+
+- Avalonia/.NET 10 desktop shell and all nine navigation pages.
+- Dark/gold, AMOLED, dark and light appearance; custom hexadecimal accent.
+- Left/right navigation and compact mode.
+- Application cards with official application icons, search, filters, sorting and selection.
+- Read-only detection of known current-user uninstall registrations and RMPCS MSI identity.
+- Manual official GitHub release checks, per-app stable/beta choices and release notes.
+- Atomic per-user preferences with schema validation, bounded reads and corruption recovery.
+- Persistent Save Settings footer outside scrolling content.
+
+Package installation, download execution, launch, uninstall and repair are deliberately disabled. No publisher authentication implementation is present. The runtime catalog is a curated built-in list; the JSON catalog files are design proposals, not trusted executable configuration.
+
+Portable-copy discovery, authenticated remote catalogs, signed package operations, tray integration, self-updating, background checks, custom fonts and installer packaging remain planned. The DH lettermark is temporary; no replacement official crown has been invented.
+
+## Run locally
+
+Requires Windows and .NET 10. The current local build is framework-dependent.
+
+```powershell
+dotnet restore DegenHub.slnx
+dotnet build DegenHub.slnx -c Debug --no-restore
+dotnet run --project src/DegenHub.App --no-build
+```
+
+The SDK selection is in global.json. If this environment cannot run parallel MSBuild workers, append `-m:1 -p:BuildInParallel=false -p:UseSharedCompilation=false -nodeReuse:false` when building.
+
+Preferences are stored in `%LOCALAPPDATA%\DegenHub\settings.json`. Appearance previews immediately and persists only when saved. Channel choices are also saved through the settings footer. Network access occurs only when the user chooses Check for updates; opening an official repository launches the default browser.
+
+## Validate
+
+```powershell
+dotnet build DegenHub.slnx -c Debug
+dotnet run --project tests/DegenHub.Tests --no-build -- --screenshots
+```
+
+The test runner uses fake inventory, an in-memory preferences store, temporary test files, HTTP fixtures and Avalonia Headless. It does not execute installers or change real settings, startup entries, models or app registrations. Screenshot data is synthetic.
+
+NuGet audit is enabled and warnings are errors. In this environment, DNS access to api.nuget.org failed, so the normal restore/security audit is blocked. Cached packages were used for compile/test checks through a command-line-only `-p:NuGetAudit=false` restore. This is not a release-security pass. A successful current advisory refresh remains required before release.
+
+See [foundation design](docs/DegenHub-Foundation-Proposal.md), [implementation notes](docs/Foundation-Implementation.md), [security policy](SECURITY.md) and [asset provenance](docs/Asset-Provenance.md).
+
+## Development boundaries
+
+DegenHub has its own public source repository at https://github.com/remicks/DegenHub. No existing application repositories were changed. Applications remain independently installed and independently released. No public binary release has been created. Project licensing remains an owner decision; publication of source does not itself grant an open-source license.
+
+GitHub Actions builds and tests each main push and pull request with dependency auditing enabled. A separate manually dispatched workflow prepares draft prereleases only. See [updates and releases](docs/Updates-and-Releases.md). Automatic package installation and DegenHub self-updating remain under development.
