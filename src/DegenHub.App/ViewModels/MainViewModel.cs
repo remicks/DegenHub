@@ -25,7 +25,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string accent = "#EAC75F";
     [ObservableProperty] private string sidebarSide = "Left";
     [ObservableProperty] private bool compactNavigation;
-    [ObservableProperty] private string status = "Ready. Installation is disabled in this foundation build.";
+    [ObservableProperty] private string status = "Ready. Choose an app to install or manage.";
     [ObservableProperty] private string saveStatus = "Preferences are saved on this PC only.";
     [ObservableProperty] private string lastChecked = "Not checked";
     public IAsyncRelayCommand ScanCommand { get; }
@@ -42,16 +42,17 @@ public partial class MainViewModel : ObservableObject
         CompactNavigation != saved.CompactNavigation || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
         SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
-    public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null)
+    public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null, IAppManagement? management = null)
     {
         this.inventory = inventory; this.releases = releases; this.store = store;
+        this.management = management;
         ConfigureSelfUpdates(selfUpdates);
         foreach (var app in BuiltInCatalog.Applications) Applications.Add(new(app, CardsChanged));
         ScanCommand = new AsyncRelayCommand(ScanAsync);
         CheckCommand = new AsyncRelayCommand(CheckAsync);
         SaveCommand = new AsyncRelayCommand(SaveAsync);
         DiscardCommand = new RelayCommand(() => Apply(saved));
-        CancelCommand = new RelayCommand(() => { CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateDownloadCommand.Cancel(); });
+        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateDownloadCommand.Cancel(); });
         RefreshVisible();
     }
     public async Task InitializeAsync(CancellationToken token)
@@ -138,7 +139,7 @@ public partial class MainViewModel : ObservableObject
                 }
             }
             LastChecked = DateTimeOffset.Now.ToString("g");
-            Status = failures == 0 ? "Release checks completed. Installation still requires authenticated packages."
+            Status = failures == 0 ? "Release checks completed. Each app operation requires your confirmation."
                 : $"{failures} release check(s) failed. No packages were downloaded.";
         }
         catch (OperationCanceledException)

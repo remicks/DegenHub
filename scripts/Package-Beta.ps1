@@ -13,6 +13,9 @@ try {
     dotnet publish src/DegenHub.App/DegenHub.App.csproj -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeFrameworkVersion=10.0.15 -p:NuGetLockFilePath=packages.win-x64.lock.json -o $destination
     if ($LASTEXITCODE) { throw 'Self-contained publish failed.' }
     foreach ($name in @('README.md','SECURITY.md','THIRD-PARTY-NOTICES.md','RELEASE-NOTES.md')) { Copy-Item -LiteralPath $name -Destination $destination }
+    $licenseDirectory = Join-Path $destination 'licenses'
+    New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
+    Copy-Item src/DegenHub.App/Assets/Fonts/*-OFL.txt -Destination $licenseDirectory
     # Exercise the real packaged host/runtime with a noninteractive diagnostic entrypoint.
     $smoke = Start-Process -FilePath (Join-Path $destination 'DegenHub.App.exe') -ArgumentList '--beta-smoke-test' -Wait -PassThru -WindowStyle Hidden
     if ($smoke.ExitCode -ne 0) { throw 'Packaged host smoke test failed.' }

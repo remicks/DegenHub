@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-beta.1
+
+- Add individually confirmed Install, Update, Launch, Repair and Uninstall using each app's native setup, exact official assets and SHA-256 validation.
+- Add download activity, stale/running-install safeguards, exact-version repair and post-operation inventory verification.
+- Match the app family with shared fonts, rounded dark surfaces, gold accents and navigation icons; add dedicated DegenHub artwork and branded setup.
+- Keep unattended self-update execution disabled; existing application sources and installers remain independent.
+
 ## 0.1.2-beta.1 — unsigned manual-testing prerelease
 
 - Added per-user installer and self-contained Windows x64 ZIP with .NET 10.0.15.

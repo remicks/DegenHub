@@ -5,7 +5,7 @@ A Degenerates Inc. Project.
 
 DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
 
-## Unsigned testing beta — 0.1.2-beta.1
+## Unsigned testing beta - 0.2.0-beta.1
 
 Download the installer or portable ZIP from [GitHub prereleases](https://github.com/remicks/DegenHub/releases). Both beta packages include the .NET 10.0.15 runtime for Windows 11 x64. No signing key or separate .NET installation is required for manual testing. Windows may report an unknown publisher. Automatic package execution remains disabled.
 
@@ -14,16 +14,18 @@ Implemented:
 - Avalonia/.NET 10 desktop shell and all nine navigation pages.
 - Dark/gold, AMOLED, dark and light appearance; custom hexadecimal accent.
 - Left/right navigation and compact mode.
-- Application cards with official application icons, search, filters, sorting and selection.
-- Read-only detection of known current-user uninstall registrations and RMPCS MSI identity.
+- Application cards with official application icons, search, filters, and sorting.
+- Detection of known current-user uninstall registrations and RMPCS MSI identity, including broken registered installs.
 - Manual official GitHub release checks, per-app stable/beta choices and release notes.
 - DegenHub self-update checks, opt-in launch/six-hour polling and experimental signed package staging (inactive until a publisher public key is pinned).
 - Atomic per-user preferences with schema validation, bounded reads and corruption recovery.
 - Persistent Save Settings footer outside scrolling content.
+- Interactive install, update, launch, repair and uninstall with individual confirmation and live download progress.
+- Family fonts, navigation icons, a dedicated gold hub icon, company artwork and styled setup.
 
-Package installation, launch, uninstall and repair are deliberately disabled. An experimental exact-byte manifest verifier and staging downloader are implemented for DegenHub itself; the embedded publisher-key list is empty. This is not a complete TUF trust lifecycle or an executable updater. The runtime catalog is a curated built-in list; the JSON catalog files are design proposals, not trusted executable configuration. See [self-update authentication](docs/Self-Update-Authentication.md).
+Manual management uses each application's native installer/uninstaller. Official release assets must match their exact tag, name, size and GitHub SHA-256. Each operation requires explicit trust acknowledgment; GitHub checksums do not independently authenticate an unsigned publisher. See [interactive app management](docs/App-Management.md). DegenHub's unattended self-updater remains disabled with an empty pinned-key list; see [self-update authentication](docs/Self-Update-Authentication.md).
 
-Portable-copy discovery, authenticated remote catalogs, executable package operations, tray integration, the self-update installation helper, custom fonts and installer packaging remain planned. Self-update checks and authenticated staging are implemented as described above. The DH lettermark is temporary; no replacement official crown has been invented.
+Portable-copy discovery, authenticated remote catalogs, tray integration and the self-update installation helper remain planned. Every existing app stays independently installed and released.
 
 ## Run locally
 

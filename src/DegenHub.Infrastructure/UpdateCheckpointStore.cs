@@ -38,7 +38,7 @@ public sealed class UpdateCheckpointStore(string directory) : IUpdateCheckpointS
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
-    internal static void SafePath(string path)
+    public static void SafePath(string path)
     {
         for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
             if (Path.Exists(current) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)

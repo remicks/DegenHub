@@ -1,24 +1,21 @@
-# DegenHub v0.1.2-beta.1
+# DegenHub v0.2.0-beta.1
 
-- Browse Rusty's PC Toolkit, LootDrop and RustyLlama in one gold-themed dashboard.
-- Check installed versions and releases, with separate Stable and Beta choices.
-- Preview themes and save preferences using the fixed settings bar.
+- Install, update, launch, repair and uninstall the app family through the hub, with individual confirmation and native setup.
+- Refresh the interface with shared fonts, rounded dark surfaces, gold accents, navigation icons and a dedicated hub icon.
+- Track downloads and operation results, and use a branded dark-and-gold DegenHub installer.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.1.2-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.1.2-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
-- Both include .NET 10.0.15 for Windows x64. No separate .NET installation is required.
-- Windows 11 x64 is the current testing target. Portable program files need no installation; preferences still use the current user's LocalAppData folder.
+- **Installer:** DegenHub-Setup-0.2.0-beta.1-x64.exe — per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.0-beta.1-win-x64.zip — extract the complete ZIP and run DegenHub.App.exe.
+- Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
-## Beta status
+## Testing app management
 
-This is an unsigned manual-testing prerelease. No publisher-signing keys are required to download or run it manually. Windows may display an unknown-publisher/SmartScreen warning; no security protection is disabled or bypassed.
+Choose Beta on RMPCS and LootDrop cards to include their testing releases. RustyLlama currently has stable releases. The hub uses exact official installers and validates GitHub size/SHA-256 metadata. Each execution requires a trust acknowledgment. Native installers and uninstallers own UAC, progress, cancellation, prerequisites and data-removal options. Close the target app first. Repair reinstalls the registered version; it never silently upgrades or downgrades. Portable-copy adoption is not supported.
 
-Managed-app installation, launch, repair and uninstall, DegenHub self-update installation, and in-app downloads requiring publisher authentication remain disabled. The signing trust list is empty. Hash files detect byte mismatches; they are not proof of publisher identity.
+This is an unsigned testing prerelease. Checksums detect byte changes relative to GitHub release metadata; they do not independently authenticate a publisher. DegenHub's own unattended update execution remains disabled and no signing key is embedded. Windows may display an unknown-publisher warning; protections are not disabled or bypassed.
 
-Automated validation covers isolated logic, signature failure cases, preferences, network fixtures and headless UI. CI builds, audits dependencies, tests, packages and smoke-checks the self-contained app before release. Clean installer/upgrade/uninstall and real-desktop behavior still need testing. This beta is not a security certification.
+Automated checks cover isolated management logic, HTTP and process fixtures, invalid signatures/checksums, preferences and rendered UI. They do not execute real installers. Clean Windows VM testing of install, upgrade, launch, repair, cancellation and uninstall remains necessary before stable release.
 
-## Feedback
-
-Please report Windows version, screen scaling, app version, steps to reproduce and expected/actual behavior. Remove personal paths, credentials, chats, model data and webhook URLs from screenshots or logs before sharing. Report issues at https://github.com/remicks/DegenHub/issues.
+Report issues at https://github.com/remicks/DegenHub/issues with app version, Windows version, screen scaling and reproduction steps. Remove credentials, private paths, chats, model data and webhook URLs from shared logs/screenshots.

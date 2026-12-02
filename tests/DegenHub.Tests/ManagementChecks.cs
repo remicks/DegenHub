@@ -1,0 +1,102 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using DegenHub.Core;
+using DegenHub.Infrastructure;
+using DegenHub.Windows;
+namespace DegenHub.Tests;
+
+internal static class ManagementChecks
+{
+    private static AppVersion V(string text) => AppVersion.TryParse(text, out var v) ? v! : throw new Exception();
+    public static async Task RunAsync(Action<bool, string> check)
+    {
+        var app = BuiltInCatalog.Applications[2]; byte[] payload = "Not an executable: safe fixture"u8.ToArray();
+        var asset = new ReleaseAsset(PackagePolicy.InstallerName(app, V("1.0.0")), "", payload.Length, Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant());
+        asset = asset with { Url = $"https://github.com/{app.Repository}/releases/download/v1.0.0/{asset.Name}" };
+        var release = new ReleaseInfo("v1.0.0", V("1.0.0"), false, DateTimeOffset.UnixEpoch, payload.Length, "fixture", asset);
+        var installed = new DetectedInstallation(app.Id, "0.9.0", @"C:\fixture\RustyLlama.exe", "Fixture", "Fixture");
+        check(PackagePolicy.TryInstalledVersion("1.2.3.0", out var parsed) && parsed!.CompareTo(V("1.2.3")) == 0, "Normalize zero Windows version revision");
+        check(!PackagePolicy.TryInstalledVersion("1.2.3.4", out _), "Reject ambiguous nonzero version revision");
+        void Block(Action action, string name)
+        {
+            try { action(); check(false, name); }
+            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException) { check(true, name); }
+        }
+        Block(() => PackagePolicy.Validate(app, release with { Installer = asset with { Url = "https://evil.invalid/x.exe" } }), "Block substituted installer origin");
+        Block(() => PackagePolicy.Validate(app, release with { Installer = asset with { Sha256 = "bad" } }), "Require full release SHA-256");
+        Block(() => PackagePolicy.ValidateOperation(AppAction.Update, installed with { Version = "2.0.0" }, release), "Block downgrade");
+        Block(() => PackagePolicy.ValidateOperation(AppAction.Repair, installed, release), "Repair cannot upgrade to a different version");
+        Block(() => PackagePolicy.ValidateOperation(AppAction.Launch, installed, release), "Launch cannot execute a supplied release installer");
+        Block(() => PackagePolicy.ValidateOperation(AppAction.Launch, installed with { ExecutablePresent = false }, null), "Missing executable requires repair");
+        check(!ManagedPackageDownload.Allowed(new Uri("https://github.com.attacker.invalid/remicks/RustyLlama/releases/download/x"), app.Repository) &&
+            !ManagedPackageDownload.Allowed(new Uri("http://release-assets.githubusercontent.com/x"), app.Repository), "Reject lookalike or insecure download redirects");
+        var json = JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = release.Tag, draft = false, prerelease = false,
+            assets = new[] { new { name = asset.Name, state = "uploaded", size = asset.Size, digest = "sha256:" + asset.Sha256, browser_download_url = asset.Url } } } });
+        check(GitHubReleaseDiscovery.Parse(json, app, ReleaseChannel.Stable).Release?.Installer == asset, "Parse exact official uploaded installer metadata");
+        string root = Path.Combine(Path.GetTempPath(), "DegenHub-management-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            using var client = new HttpClient(new Handler(payload));
+            var downloader = new ManagedPackageDownload(client, root);
+            var progress = new Progress<ManagementProgress>();
+            string path = await downloader.DownloadAsync(app, release, progress, default);
+            check(File.ReadAllBytes(path).SequenceEqual(payload), "Download validates fixture size and digest"); File.Delete(path); Directory.Delete(Path.GetDirectoryName(path)!);
+            try { await downloader.DownloadAsync(app, release with { Installer = asset with { Sha256 = new string('0', 64) } }, progress, default); check(false, "Reject corrupt installer"); }
+            catch (InvalidDataException) { check(true, "Reject corrupt installer before execution"); }
+            check(!Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any(), "Failed integrity check removes staged payload");
+            var inventory = new Inventory(); var runner = new Runner(); var lookup = new Lookup(release);
+            var service = new WindowsAppManagement(inventory, lookup, downloader, runner);
+            var plan = await service.PrepareAsync(app, AppAction.Install, ReleaseChannel.Stable, progress, default);
+            var cancelled = await service.ExecuteAsync(plan, new Consent(false), progress, default);
+            check(!cancelled.Completed && runner.Calls == 0, "Declined consent never starts a process");
+            var result = await service.ExecuteAsync(plan, new Consent(true), progress, default);
+            check(runner.Calls == 1 && !result.Completed, "Native zero exit without expected inventory is not reported as success");
+            inventory.Value = [installed];
+            try { await service.ExecuteAsync(plan, new Consent(true), progress, default); check(false, "Stale install plan"); }
+            catch (InvalidOperationException) { check(runner.Calls == 1, "Changed installation invalidates old execution plan"); }
+            runner.Running = true;
+            var update = await service.PrepareAsync(app, AppAction.Update, ReleaseChannel.Stable, progress, default);
+            try { await service.ExecuteAsync(update, new Consent(true), progress, default); check(false, "Running app conflict"); }
+            catch (InvalidOperationException) { check(runner.Calls == 1, "Running application blocks modification without termination"); }
+            var command = WindowsAppManagement.Command(new(app, AppAction.Uninstall, installed, null, "Fixture"), null);
+            check(command.Path == installed.Path && command.Arguments.SequenceEqual(new[] { "--uninstall" }), "RustyLlama uninstall uses interactive registered program");
+            var msi = BuiltInCatalog.Applications[0];
+            command = WindowsAppManagement.Command(new(msi, AppAction.Uninstall, installed with { AppId = msi.Id, ProductCode = "{11111111-2222-3333-4444-555555555555}" }, null, "Fixture"), null);
+            check(command.Elevate && command.Arguments[0] == "/x" && command.Arguments[^1] == "/norestart", "MSI uninstall uses fixed Windows command and validated product code");
+            runner.Running = false;
+            runner.OnRun = () => inventory.Value = [installed with { Version = "1.0.0" }];
+            result = await service.ExecuteAsync(update, new Consent(true), progress, default);
+            check(result.Completed, "Update succeeds only when expected target version is detected");
+            var repair = await service.PrepareAsync(app, AppAction.Repair, ReleaseChannel.Stable, progress, default);
+            check(lookup.ExactLookups == 1 && repair.Release?.Version.CompareTo(V("1.0.0")) == 0, "Repair requests exact installed release rather than latest channel");
+            result = await service.ExecuteAsync(repair, new Consent(true), progress, default);
+            check(result.Completed, "Exact-version repair verifies resulting registration");
+            var executable = Path.Combine(root, app.Executable); await File.WriteAllBytesAsync(executable, payload);
+            inventory.Value = [installed with { Version = "1.0.0", Path = executable }]; runner.OnRun = null;
+            var launch = await service.PrepareAsync(app, AppAction.Launch, ReleaseChannel.Stable, progress, default);
+            result = await service.ExecuteAsync(launch, new Consent(true), progress, default);
+            check(result.Completed && !runner.LastWait, "Launch starts validated local executable without waiting for app exit");
+            var remove = await service.PrepareAsync(app, AppAction.Uninstall, ReleaseChannel.Stable, progress, default);
+            runner.OnRun = () => inventory.Value = [];
+            result = await service.ExecuteAsync(remove, new Consent(true), progress, default);
+            check(result.Completed && runner.LastWait && File.Exists(executable), "Uninstall waits and verifies removal; hub never deletes app data or installed files itself");
+            check(!ExecutionPolicy.CanExecutePackage, "Interactive beta management does not enable unattended self-update execution");
+        }
+        finally { foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file); foreach (string dir in Directory.EnumerateDirectories(root)) Directory.Delete(dir); Directory.Delete(root); }
+    }
+    private sealed class Handler(byte[] bytes) : HttpMessageHandler
+    { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }); }
+    private sealed class Inventory : IInstallationInventory
+    { public IReadOnlyList<DetectedInstallation> Value = []; public Task<InventoryResult> ScanAsync(CancellationToken token) => Task.FromResult(new InventoryResult(Value, [])); }
+    private sealed class Lookup(ReleaseInfo release) : IReleaseLookup
+    {
+        public int ExactLookups;
+        public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken token) => Task.FromResult(new ReleaseResult(release, "Fixture"));
+        public Task<ReleaseResult> FindVersionAsync(AppDefinition app, AppVersion version, CancellationToken token) { ExactLookups++; return FindAsync(app, ReleaseChannel.Beta, token); }
+    }
+    private sealed class Runner : INativeRunner
+    { public int Calls; public bool Running; public bool LastWait; public Action? OnRun; public bool IsRunning(string executable) => Running; public Task<int> RunAsync(NativeCommand command, bool wait) { Calls++; LastWait = wait; OnRun?.Invoke(); return Task.FromResult(0); } }
+    private sealed class Consent(bool accept) : IManagementConsent
+    { public Task<bool> ConfirmAsync(ManagementPlan plan, string details) => Task.FromResult(accept); }
+}

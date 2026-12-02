@@ -18,12 +18,12 @@ public partial class AppCardViewModel(AppDefinition definition, Action changed) 
     public bool IsDetected => Installations.Count > 0;
     public string InstalledText => IsDetected ? string.Join(", ", Installations.Select(i => i.Version).Distinct()) : "Not detected";
     public string LatestText => Release?.Version.ToString() ?? "Not checked / unavailable";
-    public string StatusText => IsDetected ? "Detected · identity unverified" : "Not installed";
+    public string StatusText => IsDetected ? Installations.Any(i => !i.ExecutablePresent) ? "Program files missing — repair available" : "Detected — identity unverified" : "Not installed";
     public string SizeText => Release?.DownloadBytes is long bytes ? $"{bytes / 1048576d:N1} MB installer" : "Size unavailable";
     public string ChannelText => Channel == ReleaseChannel.Stable ? "Stable" : "Beta + stable";
     public bool HasUpdate => Release is not null && Installations.Any(i =>
-        AppVersion.TryParse(i.Version, out var installed) && Release.Version.CompareTo(installed) > 0);
-    public string ActionText => IsDetected ? (HasUpdate ? "Update unavailable" : "Launch unavailable") : "Install unavailable";
+        PackagePolicy.TryInstalledVersion(i.Version, out var installed) && Release.Version.CompareTo(installed) > 0);
+    public string ActionText => IsDetected ? (HasUpdate ? "Update" : Installations.Any(i => !i.ExecutablePresent) ? "Repair" : "Launch") : "Install";
     public string DetectionDetails => IsDetected
         ? string.Join("\n\n", Installations.Select(i => $"{i.Scope}\n{i.Path}\n{i.Evidence}"))
         : "No matching installation found in the supported registry/MSI locations. Portable and custom-location discovery will follow.";

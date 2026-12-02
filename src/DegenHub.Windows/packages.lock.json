@@ -4,6 +4,12 @@
     "net10.0-windows7.0": {
       "degenhub.core": {
         "type": "Project"
+      },
+      "degenhub.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "DegenHub.Core": "[0.2.0-beta.1, )"
+        }
       }
     }
   }

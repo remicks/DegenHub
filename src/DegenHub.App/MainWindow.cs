@@ -15,7 +15,7 @@ using DegenHub.Core;
 
 namespace DegenHub.App;
 
-public sealed class MainWindow : Window
+public sealed class MainWindow : Window, IManagementConsent
 {
     private static string DisplayVersion => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion.Split('+')[0] ?? "Development";
     private readonly MainViewModel model;
@@ -29,6 +29,8 @@ public sealed class MainWindow : Window
     public MainWindow(MainViewModel model)
     {
         this.model = model; DataContext = model;
+        model.ManagementConsent = this;
+        using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         Title = "DegenHub"; Width = 1240; Height = 860; MinWidth = 800; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         layout.ColumnDefinitions = new("230,*"); Content = layout;
@@ -57,6 +59,7 @@ public sealed class MainWindow : Window
         status.FontSize = 12; Grid.SetRow(status, 3); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
+        Closing += (_, e) => { if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; } };
         Closed += (_, _) => { lifetime.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance; lifetime.Dispose(); };
         Opened += async (_, _) =>
@@ -84,7 +87,8 @@ public sealed class MainWindow : Window
     {
         var dock = new DockPanel { LastChildFill = true };
         var brand = new StackPanel { Spacing = 8, Margin = new(6, 12, 0, 26) };
-        brand.Children.Add(Text(model.CompactNavigation ? "DH" : "DegenHub", "title"));
+        brand.Children.Add(BrandImage("degenhub.png", model.CompactNavigation ? 38 : 58));
+        if (!model.CompactNavigation) brand.Children.Add(Text("DegenHub", "title"));
         if (!model.CompactNavigation)
         {
             brand.Children.Add(Text("Bad Decisions.\nGreat Software.", "gold"));
@@ -100,11 +104,14 @@ public sealed class MainWindow : Window
         if (!model.CompactNavigation) bottom.Children.Add(Text(DisplayVersion + " · Development", "muted"));
         DockPanel.SetDock(bottom, Dock.Bottom); dock.Children.Add(bottom);
         var navigation = new StackPanel { Spacing = 2 };
-        var symbols = new[] { "H", "A", "I", "U", "D", "S", "T", "?", "DI" };
+        var symbols = new[] { "\uE80F", "\uE71D", "\uE8B7", "\uE895", "\uE896", "\uE713", "\uE790", "\uE897", "\uE946" };
         for (int i = 0; i < MainViewModel.Pages.Length; i++)
         {
             var page = MainViewModel.Pages[i];
-            var button = new Button { Content = model.CompactNavigation ? symbols[i] : page, Classes = { "nav" } };
+            var glyph = new TextBlock { Text = symbols[i], FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 18, Width = 24, VerticalAlignment = VerticalAlignment.Center };
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 }; label.Children.Add(glyph);
+            if (!model.CompactNavigation) label.Children.Add(Text(page, page == model.Page ? "gold" : null));
+            var button = new Button { Content = label, Classes = { "nav" } };
             if (page == model.Page) button.Classes.Add("selected");
             ToolTip.SetTip(button, page); Avalonia.Automation.AutomationProperties.SetName(button, page);
             button.Click += (_, _) => model.Page = page;
@@ -123,7 +130,7 @@ public sealed class MainWindow : Window
             "Downloads" => "Verified package downloads will appear here.",
             "Settings" => "Preferences stay on this PC. Save changes using the fixed bar below.",
             "Themes" => "Preview your appearance, then save it.",
-            "Help" => "Get started with this foundation build.",
+            "Help" => "Install and manage the Degenerates Inc. app family.",
             _ => "Bad Decisions. Great Software."
         };
         saveFooter.IsVisible = model.Page is "Settings" or "Themes";
@@ -145,13 +152,12 @@ public sealed class MainWindow : Window
             var stats = new UniformGrid { Columns = 3 };
             stats.Children.Add(Stat("Detected apps", nameof(model.InstalledCount)));
             stats.Children.Add(Stat("Available updates", nameof(model.UpdateCount)));
-            stats.Children.Add(Panel(Stack(Text("0", "title"), Text("Active downloads", "muted"))));
+            stats.Children.Add(Stat("Active operations", nameof(model.ActiveOperations)));
             stack.Children.Add(stats);
             var featured = new Grid { ColumnDefinitions = new("*,Auto") };
             featured.Children.Add(Stack(Text("Welcome to your software hub", "heading"),
-                Text("Explore your apps and check their latest releases. Installation will unlock once publisher authentication is configured.", "muted")));
-            var update = DisabledButton("Update all", ExecutionPolicy.BlockReason);
-            Grid.SetColumn(update, 1); featured.Children.Add(update); stack.Children.Add(Panel(featured));
+                Text("Install, update and manage your apps. Choose Beta for RMPCS and LootDrop testing releases. Each change opens its own native setup with your confirmation.", "muted")));
+            stack.Children.Add(Panel(featured));
         }
         var toolbar = new Grid { ColumnDefinitions = new("*,160,160"), ColumnSpacing = 10 };
         var search = new TextBox { PlaceholderText = "Search applications", Name = "ApplicationSearch" };
@@ -163,7 +169,6 @@ public sealed class MainWindow : Window
         Grid.SetColumn(sort, 2); toolbar.Children.Add(sort); stack.Children.Add(toolbar);
         var counts = new Grid { ColumnDefinitions = new("*,Auto") };
         counts.Children.Add(BoundText(nameof(model.ResultsText), model, "muted"));
-        var selected = BoundText(nameof(model.SelectedText), model, "muted"); Grid.SetColumn(selected, 1); counts.Children.Add(selected);
         stack.Children.Add(counts);
         var apps = new ItemsControl { ItemsSource = model.VisibleApplications,
             ItemTemplate = new FuncDataTemplate<AppCardViewModel>((app, _) => app is null ? new Border() : AppCard(app)) };
@@ -171,9 +176,6 @@ public sealed class MainWindow : Window
         var empty = Panel(Stack(Text("Nothing to show here yet", "heading"),
             Text("Try another filter, refresh inventory, or check releases. Stable-only channels never include beta releases.", "muted")));
         empty.Bind(IsVisibleProperty, new Binding(nameof(model.EmptyResults)) { Source = model }); stack.Children.Add(empty);
-        var batch = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        batch.Children.Add(DisabledButton("Install selected", ExecutionPolicy.BlockReason));
-        batch.Children.Add(DisabledButton("Update selected", ExecutionPolicy.BlockReason)); stack.Children.Add(batch);
         return stack;
     }
     private Control AppCard(AppCardViewModel app)
@@ -195,20 +197,24 @@ public sealed class MainWindow : Window
         body.Children.Add(BoundText(nameof(app.ReleaseStatus), app, "muted"));
         body.Children.Add(BoundText(nameof(app.SizeText), app, "muted"));
         Grid.SetColumn(body, 1); card.Children.Add(body);
-        var actions = new StackPanel { Width = 180, Spacing = 8 };
-        var select = new CheckBox { Content = "Select application" };
-        select.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(app.Selected)) { Source = app, Mode = BindingMode.TwoWay });
-        actions.Children.Add(select);
+        var actions = new StackPanel { Width = 230, Spacing = 6 };
         var channel = new ComboBox { ItemsSource = Enum.GetValues<ReleaseChannel>(), HorizontalAlignment = HorizontalAlignment.Stretch };
         channel.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(app.Channel)) { Source = app, Mode = BindingMode.TwoWay });
         ToolTip.SetTip(channel, "Beta includes stable and prerelease versions. Changing channel requires a new check.");
         Avalonia.Automation.AutomationProperties.SetName(channel, app.Name + " release channel"); actions.Children.Add(channel);
-        var action = DisabledButton("", ExecutionPolicy.BlockReason + " Local launch is also disabled until executable identity is verified.");
+        var action = new Button { Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "ManagePrimary" };
+        action.Click += async (_, _) => await model.ManageAsync(app, Enum.Parse<AppAction>(app.ActionText));
         action.Bind(ContentControl.ContentProperty, new Binding(nameof(app.ActionText)) { Source = app }); actions.Children.Add(action);
-        var details = new Button { Content = "Details & release notes" };
+        var maintenance = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var kind in new[] { AppAction.Launch, AppAction.Repair, AppAction.Uninstall })
+        {
+            var button = new Button { Content = kind.ToString(), Padding = new(8, 6), FontSize = 12, MinHeight = 32, Margin = new(0, 0, 4, 4) };
+            button.Bind(IsEnabledProperty, new Binding(nameof(app.IsDetected)) { Source = app });
+            button.Click += async (_, _) => await model.ManageAsync(app, kind); maintenance.Children.Add(button);
+        }
+        actions.Children.Add(maintenance);
+        var details = new Button { Content = "Details & release notes", MinHeight = 30, Padding = new(8, 4), FontSize = 12 };
         details.Click += async (_, _) => await ShowDetailsAsync(app); actions.Children.Add(details);
-        var repository = new Button { Content = "GitHub repository" };
-        repository.Click += (_, _) => OpenRepository(app); actions.Children.Add(repository);
         Grid.SetColumn(actions, 2); card.Children.Add(actions);
         var panel = Panel(card); panel.Margin = new(0, 0, 0, 14); return panel;
     }
@@ -217,7 +223,8 @@ public sealed class MainWindow : Window
         var details = Stack(Text(app.Name, "title"), Text(app.ChannelText + " channel", "gold"),
             Text(app.DetectionDetails, "muted"), Text("Release notes", "heading"),
             Text(app.Release?.Notes is { Length: > 0 } notes ? notes : "Check releases to load notes.", "muted"),
-            Text(ExecutionPolicy.BlockReason, "muted"));
+            Text("Manual operations require individual confirmation. Unattended package execution remains disabled.", "muted"));
+        var repository = new Button { Content = "GitHub repository" }; repository.Click += (_, _) => OpenRepository(app); details.Children.Add(repository);
         var dialog = new Window { Title = app.Name + " · DegenHub", Width = 680, Height = 600,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = details, Margin = new(24) } };
         await dialog.ShowDialog(this);
@@ -232,9 +239,37 @@ public sealed class MainWindow : Window
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         { model.Status = "Could not open the official repository in your browser."; }
     }
-    private static Control DownloadsPage() => Panel(Stack(Text("Your queue is clear", "heading"),
-        Text("No package downloads are enabled in this foundation build.", "muted"),
-        Text("The next stage adds compact download rows, progress, speed, remaining time, cancellation and safe resume after authenticated package verification is ready.", "muted")));
+    private Control DownloadsPage()
+    {
+        var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6 };
+        progress.Bind(ProgressBar.ValueProperty, new Binding(nameof(model.DownloadPercent)) { Source = model });
+        progress.Bind(ProgressBar.IsIndeterminateProperty, new Binding(nameof(model.DownloadIndeterminate)) { Source = model });
+        return Panel(Stack(BoundText(nameof(model.OperationName), model, "heading"), BoundText(nameof(model.OperationStatus), model, "muted"), progress,
+            CommandButton("Cancel download / preparation", model.CancelCommand),
+            Text("One operation runs at a time. Once native setup opens, use its window to cancel safely. Installer downloads are removed when the operation finishes.", "muted")));
+    }
+    private static Image BrandImage(string file, double size)
+    {
+        using var stream = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/" + file));
+        return new Image { Source = new Bitmap(stream), Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Left };
+    }
+    public async Task<bool> ConfirmAsync(ManagementPlan plan, string details) =>
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ConfirmOnUiAsync(plan, details));
+    private Task<bool> ConfirmOnUiAsync(ManagementPlan plan, string details)
+    {
+        var dialog = new Window { Title = plan.Summary + " — DegenHub", Width = 700, Height = 610, MinWidth = 480, MinHeight = 400, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = true };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
+        var proceed = new Button { Content = "Confirm " + plan.Action.ToString().ToLowerInvariant(), Classes = { "primary" } };
+        var acknowledge = new CheckBox { Content = "I trust this program and approve this operation." };
+        proceed.Bind(IsEnabledProperty, new Binding(nameof(CheckBox.IsChecked)) { Source = acknowledge });
+        cancel.Click += (_, _) => dialog.Close(false); proceed.Click += (_, _) => dialog.Close(true);
+        var controls = new StackPanel { Spacing = 12, Margin = new(24, 12, 24, 24) }; controls.Children.Add(acknowledge);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 }; row.Children.Add(cancel); row.Children.Add(proceed); controls.Children.Add(row);
+        var grid = new Grid { RowDefinitions = new("*,Auto") };
+        grid.Children.Add(new ScrollViewer { Content = Stack(Text(plan.Summary, "title"), Text(details, "muted")), Margin = new(24) });
+        Grid.SetRow(controls, 1); grid.Children.Add(controls); dialog.Content = grid;
+        return dialog.ShowDialog<bool>(this);
+    }
     private Control SettingsPage()
     {
         var stack = new StackPanel { Spacing = 18 };
@@ -265,7 +300,7 @@ public sealed class MainWindow : Window
             LabeledValue("Last check this session: ", nameof(model.LastChecked), model),
             Text("Automatic checking for managed apps, unattended installation, tray operation and startup registration will be added in later stages.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
-            Text("Inventory reads known registrations without changing Windows. Detected executables are not publisher-verified; launch, repair and uninstall remain unavailable.", "muted"))));
+            Text("Manual app operations check official release metadata, size and SHA-256, then ask you before execution. Checksums do not independently authenticate an unsigned publisher. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         return stack;
     }
     private Control ThemesPage() => Stack(
@@ -275,7 +310,7 @@ public sealed class MainWindow : Window
             Text("Controls keep readable text on custom accents. Invalid values use the default preview and cannot be saved.", "muted"))),
         Panel(Stack(Text("Family styling", "heading"),
             Text("Near-black surfaces, metallic gold accents, official application icons and clear typography.", "muted"),
-            Text("The DH lettermark is temporary. Final DegenHub artwork will incorporate the verified official Degenerates Inc. crown.", "muted"))));
+            Text("A dedicated gold crown-and-package icon identifies DegenHub. Original Degenerates Inc. artwork appears in About and setup.", "muted"))));
     private Control AccentEditor()
     {
         var box = new TextBox { MaxLength = 7, Width = 220, HorizontalAlignment = HorizontalAlignment.Left };
@@ -283,12 +318,12 @@ public sealed class MainWindow : Window
     }
     private static Control HelpPage() => Stack(
         Panel(Stack(Text("Getting started", "heading"), Text("1. Refresh inventory to read supported standalone installation registrations.\n2. Browse apps and choose a release channel.\n3. Check for updates to retrieve official release information.\n4. Save your preferences from Settings or Themes.", "muted"))),
-        Panel(Stack(Text("What this build can do", "heading"), Text("Browse, search, filter and select applications; detect known registered installs; inspect release metadata and notes; preview and save appearance.", "muted"),
-            Text("Remote signed catalogs, installation, portable-copy adoption, repairs, self-updates, tray mode and automation are planned. No system changes occur from inventory or release checks.", "muted"))));
-    private static Control AboutPage() => Panel(Stack(Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
+        Panel(Stack(Text("Manage applications", "heading"), Text("Use Install, Update, Launch, Repair or Uninstall on an app card. Repairs use the installed version; downgrades are blocked. Close the target app first. Native setup owns progress, cancellation and data-removal choices. RMPCS may request Windows administrator approval. Portable copies are not adopted automatically.", "muted"),
+            Text("Check Downloads for activity. A checksum failure, incomplete inventory, changed registration or unavailable exact repair version blocks execution.", "muted"))));
+    private static Control AboutPage() => Panel(Stack(BrandImage("degenerates-inc.png", 200), Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
         Text("A Degenerates Inc. Project.", "heading"), Text("Version " + DisplayVersion + " · Development preview", "muted"),
         Text("An optional home for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications. Every application retains its own repository, release cycle and independent operation.", "muted"),
-        Text("No telemetry. No embedded credentials. No package execution in this build.", "muted")));
+        Text("No telemetry. No embedded credentials. Interactive app management; unattended self-update execution stays disabled.", "muted")));
     private Control LabelChoice(string label, string[] values, string property) => Stack(Text(label, "muted"), Choice(values, property, model));
     private Control BoundCheck(string label, string property)
     {
@@ -339,10 +374,10 @@ public sealed class MainWindow : Window
         bool light = model.Theme == "Light", amoled = model.Theme == "AMOLED Black";
         app.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
         var colors = new Dictionary<string, string> {
-            ["Canvas"] = light ? "#F4F5F7" : amoled ? "#000000" : model.Theme == "Dark" ? "#16191F" : "#050607",
-            ["Rail"] = light ? "#E8EBEF" : "#0C0E11", ["Panel"] = light ? "#FFFFFF" : "#14171B",
-            ["Edge"] = light ? "#B7BFCB" : "#34383E", ["Ink"] = light ? "#18202A" : "#F4F4F5",
-            ["Muted"] = light ? "#4C5868" : "#B6BCC5" };
+            ["Canvas"] = light ? "#F4F5F7" : amoled ? "#000000" : model.Theme == "Dark" ? "#16191F" : "#111019",
+            ["Rail"] = light ? "#E8EBEF" : "#171522", ["Panel"] = light ? "#FFFFFF" : "#211E2D",
+            ["Edge"] = light ? "#B7BFCB" : "#393346", ["Ink"] = light ? "#18202A" : "#F4F4F5",
+            ["Muted"] = light ? "#4C5868" : "#AEA6BD" };
         var accent = model.Accent is { Length: 7 } value && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit)
             ? value : "#EAC75F";
         colors["Gold"] = accent;

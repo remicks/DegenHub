@@ -23,6 +23,7 @@ internal static class Program
         {
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
+            ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -148,8 +149,19 @@ internal static class Program
         vm.Theme = "Light"; vm.SidebarSide = "Right"; vm.CompactNavigation = true; Settle();
         Check(window.Content is Grid root && Grid.GetColumn(root.Children[0]) == 1 && root.ColumnDefinitions[1].Width.Value == 78, "Compact navigation moves to the right with fixed width");
         vm.Page = "All Applications"; vm.Search = ""; Settle();
-        var blockedActions = window.GetVisualDescendants().OfType<Button>().Where(b => (b.Content as string)?.EndsWith("unavailable") == true).ToArray();
-        Check(blockedActions.Length == 3 && blockedActions.All(b => !b.IsEnabled), "All three package/launch actions stay disabled in rendered UI");
+        var actions = window.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "ManagePrimary").ToArray();
+        Check(actions.Length == 3 && actions.All(b => b.IsEnabled), "All three app cards expose interactive management actions");
+        Check(window.GetVisualDescendants().OfType<Button>().Count(b => b.Content as string == "Repair") == 3, "Repair controls render on each application card");
+        var confirmation = window.ConfirmAsync(new(BuiltInCatalog.Applications[0], AppAction.Launch, null, null, "Fixture launch"), "Fixture confirmation. No program will run.");
+        Settle();
+        var consentWindow = window.OwnedWindows.Single();
+        var consentButtons = consentWindow.GetVisualDescendants().OfType<Button>().ToArray();
+        Check(consentButtons.Any(b => b.Content as string == "Cancel" && b.IsDefault) && consentButtons.Any(b => b.Content as string == "Confirm launch" && !b.IsEnabled), "Execution dialog defaults to cancel and requires unchecked trust acknowledgment");
+        consentWindow.Close(false); Settle();
+        Check(confirmation.IsCompletedSuccessfully && !confirmation.Result, "Closing consent dialog declines execution");
+        vm.OperationBusy = true; window.Close(); Settle();
+        Check(window.IsVisible, "Window cannot close while native operation is active");
+        vm.OperationBusy = false;
         window.Close(); Settle();
     }
     private sealed class FixtureHandler(byte[] bytes, HttpStatusCode code = HttpStatusCode.OK) : HttpMessageHandler

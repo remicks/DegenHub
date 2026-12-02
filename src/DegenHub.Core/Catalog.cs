@@ -23,10 +23,11 @@ public static class BuiltInCatalog
     });
 }
 
-public sealed record DetectedInstallation(string AppId, string Version, string Path, string Scope, string Evidence);
+public sealed record DetectedInstallation(string AppId, string Version, string Path, string Scope, string Evidence,
+    string? ProductCode = null, string? Uninstaller = null, bool ExecutablePresent = true);
 public sealed record InventoryResult(IReadOnlyList<DetectedInstallation> Installations, IReadOnlyList<string> Warnings);
 public sealed record ReleaseInfo(string Tag, AppVersion Version, bool Prerelease, DateTimeOffset Published,
-    long? DownloadBytes, string Notes);
+    long? DownloadBytes, string Notes, ReleaseAsset? Installer = null);
 public sealed record ReleaseResult(ReleaseInfo? Release, string Status);
 public interface IInstallationInventory
 {
@@ -38,7 +39,7 @@ public interface IReleaseDiscovery
 }
 public static class ExecutionPolicy
 {
-    public const string BlockReason = "Installation and updates require authenticated release metadata. Signing support is not configured in this foundation build.";
+    public const string BlockReason = "Unattended installation and DegenHub self-update execution require authenticated release metadata. Publisher signing is not configured.";
     // Never accept a caller-supplied "verified" flag as authority.
     public static bool CanExecutePackage => false;
 }

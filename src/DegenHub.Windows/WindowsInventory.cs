@@ -25,7 +25,7 @@ public sealed class WindowsInventory : IInstallationInventory
                 warnings.Add(app.Name + ": installation information was unavailable.");
             }
         }
-        return new InventoryResult(detected.DistinctBy(i => (i.AppId, i.Path.ToUpperInvariant(), i.Scope)).ToArray(), warnings);
+        return new InventoryResult(detected.DistinctBy(i => (i.AppId, i.Path.ToUpperInvariant(), i.Scope, i.ProductCode, i.Version, i.Uninstaller)).ToArray(), warnings);
     }, cancellationToken);
     private static void ReadMsi(AppDefinition app, List<DetectedInstallation> result, CancellationToken token)
     {
@@ -37,9 +37,11 @@ public sealed class WindowsInventory : IInstallationInventory
             if (status == 259) return; // ERROR_NO_MORE_ITEMS
             if (status != 0) throw new IOException("MSI inventory unavailable.");
             var location = ProductInfo(product.ToString(), "InstallLocation");
-            if (string.IsNullOrWhiteSpace(location)) continue;
-            Add(app, location, "Machine / MSI", "Matching MSI UpgradeCode; executable not authenticated.", result);
+            if (string.IsNullOrWhiteSpace(location)) location = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Degenerates Inc", "RMPCS");
+            Add(app, location, "Machine / MSI", "Matching MSI UpgradeCode; executable not authenticated.", result,
+                ProductInfo(product.ToString(), "VersionString"), product.ToString());
         }
+        throw new IOException("Too many matching MSI registrations; inventory is incomplete.");
     }
     private static string? ProductInfo(string product, string property)
     {
@@ -59,20 +61,33 @@ public sealed class WindowsInventory : IInstallationInventory
             var name = app.Installer == InstallerFamily.InnoSetup ? app.InstallerIdentity + "_is1" : app.InstallerIdentity;
             using var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name, writable: false);
             if (key?.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string location)
-                Add(app, location, "Current user", "Matching uninstall registration; executable not authenticated.", result);
+                Add(app, location, "Current user", "Matching uninstall registration; executable not authenticated.", result,
+                    key.GetValue("DisplayVersion") as string, null, key.GetValue("UninstallString") as string);
         }
     }
-    private static void Add(AppDefinition app, string folder, string scope, string evidence, List<DetectedInstallation> result)
+    private static void Add(AppDefinition app, string folder, string scope, string evidence, List<DetectedInstallation> result,
+        string? registeredVersion = null, string? productCode = null, string? uninstall = null)
     {
         if (folder.Length > 32767 || !Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal)) return;
         var executable = Path.GetFullPath(Path.Combine(folder, app.Executable));
-        if (!File.Exists(executable)) return;
+        bool present = File.Exists(executable);
         for (string? path = executable; path is not null; path = Path.GetDirectoryName(path))
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
-        var info = FileVersionInfo.GetVersionInfo(executable);
-        var version = info.ProductVersion;
-        if (string.IsNullOrWhiteSpace(version)) version = info.FileVersion;
-        result.Add(new(app.Id, version is { Length: <= 128 } ? version : "Unknown", executable, scope, evidence));
+            if ((File.Exists(path) || Directory.Exists(path)) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
+        var version = registeredVersion;
+        if (present)
+        {
+            var info = FileVersionInfo.GetVersionInfo(executable);
+            version = info.ProductVersion;
+            if (string.IsNullOrWhiteSpace(version)) version = info.FileVersion;
+        }
+        string? uninstaller = null;
+        if (app.Installer == InstallerFamily.InnoSetup && uninstall is not null)
+        {
+            var candidate = uninstall.Trim().Trim('"');
+            if (Path.IsPathFullyQualified(candidate) && Path.GetDirectoryName(Path.GetFullPath(candidate))?.Equals(Path.GetDirectoryName(executable), StringComparison.OrdinalIgnoreCase) == true &&
+                System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(candidate), @"\Aunins[0-9]{3}\.exe\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) uninstaller = candidate;
+        }
+        result.Add(new(app.Id, version is { Length: <= 128 } ? version : "Unknown", executable, scope, evidence, productCode, uninstaller, present));
     }
     [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint MsiEnumRelatedProductsW(string upgradeCode, uint reserved, uint index, StringBuilder productCode);

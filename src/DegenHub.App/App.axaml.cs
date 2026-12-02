@@ -27,7 +27,10 @@ public partial class App : Application
             if (!DegenHub.Core.AppVersion.TryParse(current, out var version)) throw new InvalidDataException("Application version is invalid.");
             var selfUpdates = new SelfUpdateService(new GitHubUpdateTransport(http), new UpdateManifestVerifier(keys.Keys),
                 new UpdateCheckpointStore(directory), version!, Path.Combine(directory, "Updates"));
-            var model = new MainViewModel(new WindowsInventory(), new GitHubReleaseDiscovery(http), store, selfUpdates);
+            var inventory = new WindowsInventory();
+            var releases = new GitHubReleaseDiscovery(http);
+            var management = new WindowsAppManagement(inventory, releases, new ManagedPackageDownload(http, Path.Combine(directory, "Packages")), new NativeRunner());
+            var model = new MainViewModel(inventory, releases, store, selfUpdates, management);
             var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
             timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };
             model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };

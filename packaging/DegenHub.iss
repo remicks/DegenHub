@@ -1,8 +1,8 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.2-beta.1"
+  #define AppVersion "0.2.0-beta.1"
 #endif
 #ifndef NumericVersion
-  #define NumericVersion "0.1.2"
+  #define NumericVersion "0.2.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\artifacts\beta\app"
@@ -27,6 +27,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 DisableProgramGroupPage=yes
 WizardStyle=modern
+SetupIconFile=..\src\DegenHub.App\Assets\degenhub.ico
+WizardImageFile=wizard.bmp
+WizardSmallImageFile=wizard-small.bmp
+WizardImageStretch=no
+DisableWelcomePage=no
 SetupLogging=yes
 Compression=lzma2
 SolidCompression=yes
@@ -51,3 +56,21 @@ Filename: "{app}\DegenHub.App.exe"; Description: "Open DegenHub"; Flags: nowait 
 [Messages]
 SetupWindowTitle=DegenHub Beta Setup
 WelcomeLabel2=Bad Decisions. Great Software.%n%nA Degenerates Inc. Project.%n%nThis is an unsigned beta for manual testing.
+
+[Code]
+procedure InitializeWizard;
+begin
+  WizardForm.Color := $00191011;
+  WizardForm.Font.Name := 'Segoe UI';
+  WizardForm.Font.Color := $00F5F4F4;
+  WizardForm.MainPanel.Color := $00221517;
+  WizardForm.MainPanel.ParentBackground := False;
+  WizardForm.InnerPage.Color := $002D1E21;
+  WizardForm.WelcomePage.Color := $002D1E21;
+  WizardForm.FinishedPage.Color := $002D1E21;
+  WizardForm.PageNameLabel.Font.Color := $005FC7EA;
+  WizardForm.WelcomeLabel1.Font.Color := $005FC7EA;
+  WizardForm.FinishedHeadingLabel.Font.Color := $005FC7EA;
+  WizardForm.InfoBeforeMemo.Color := $00221517;
+  WizardForm.InfoBeforeMemo.Font.Color := $00F5F4F4;
+end;

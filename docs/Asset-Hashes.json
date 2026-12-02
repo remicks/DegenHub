@@ -1,17 +1,52 @@
 [
   {
+    "name": "degenerates-inc.png",
+    "bytes": 1209259,
+    "sha256": "c744c5bbb4fa8a73e998c04a9a65efdfe1542740bcb9df9578bd59e5409543c4"
+  },
+  {
+    "name": "degenhub.ico",
+    "bytes": 99331,
+    "sha256": "9244e613f997010737f7447fdf4c91e0a8bd5f9e3bc4de9bc8c6168e4f6e952e"
+  },
+  {
+    "name": "degenhub.png",
+    "bytes": 63815,
+    "sha256": "d5d083221985b65bab8e6973dd3fb572861504d38509853d817458a8439d0ac0"
+  },
+  {
     "name": "lootdrop.png",
-    "sha256": "356a1d044ec11761aef0202d4733140d9d05040961e08306f0449c3f48e3ae32",
-    "bytes": 81087
+    "bytes": 81087,
+    "sha256": "356a1d044ec11761aef0202d4733140d9d05040961e08306f0449c3f48e3ae32"
   },
   {
     "name": "rmpcs.png",
-    "sha256": "5640710de2a9c477a46b3221aea3a8b280751a614866c5d5247f36acadde015c",
-    "bytes": 1219279
+    "bytes": 1219279,
+    "sha256": "5640710de2a9c477a46b3221aea3a8b280751a614866c5d5247f36acadde015c"
   },
   {
     "name": "rustyllama.png",
-    "sha256": "78e1ef5ab45a33337f76dfd25bd3a38d9278098662add89df045a45981e26017",
-    "bytes": 761390
+    "bytes": 761390,
+    "sha256": "78e1ef5ab45a33337f76dfd25bd3a38d9278098662add89df045a45981e26017"
+  },
+  {
+    "name": "Fonts/Outfit-Regular.ttf",
+    "bytes": 75132,
+    "sha256": "3b64ac4f6ab6a8eebddd4b0bc03c811c43602e11e176382ab0ee6be615ab861b"
+  },
+  {
+    "name": "Fonts/Outfit-SemiBold.ttf",
+    "bytes": 76116,
+    "sha256": "bf2e1d2a6ec2a67952e8b36edd2b2bb9f340c0cdd10b0ad5145b4dbbc1339608"
+  },
+  {
+    "name": "Fonts/SourceSans3-Regular.ttf",
+    "bytes": 431196,
+    "sha256": "4644c81b86ec9caaa76b634889968ed3c4f4f52f054855933acc7c2b21e53b0f"
+  },
+  {
+    "name": "Fonts/SourceSans3-Semibold.ttf",
+    "bytes": 425904,
+    "sha256": "a3f4f8dcf343a8f24dc61951de93f3ba1558b15cd250ba24af8a40e957081b7d"
   }
 ]
