@@ -69,6 +69,9 @@ public sealed class WindowsInventory : IInstallationInventory
         string? registeredVersion = null, string? productCode = null, string? uninstall = null)
     {
         if (folder.Length > 32767 || !Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal)) return;
+        // Normalize before any filesystem probe: forward-slash UNC paths are network paths too.
+        folder = Path.GetFullPath(folder);
+        if (folder.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(folder)!).DriveType == DriveType.Network) return;
         var executable = Path.GetFullPath(Path.Combine(folder, app.Executable));
         bool present = File.Exists(executable);
         for (string? path = executable; path is not null; path = Path.GetDirectoryName(path))
