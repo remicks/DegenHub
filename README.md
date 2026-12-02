@@ -63,6 +63,14 @@ The [current implementation status and incremental roadmap](docs/Implementation-
 
 ## Development boundaries
 
-DegenHub has its own public source repository at https://github.com/remicks/DegenHub. No existing application repositories were changed. Applications remain independently installed and independently released. Unsigned beta packages are published for manual testing. Project licensing remains an owner decision; publication of source does not itself grant an open-source license.
+DegenHub has its own public source repository at https://github.com/remicks/DegenHub. No existing application repositories were changed. Applications remain independently installed and independently released. Unsigned beta packages are published for manual testing. The source is licensed under GPL-3.0; see License below.
 
 GitHub Actions builds and tests each main push and pull request with dependency auditing enabled. The manually dispatched Publish unsigned beta workflow packages and publishes prereleases and announces them through DISCORD_WEBHOOK_URL after upload verification. A separate draft-only signing workflow remains available. See [updates and releases](docs/Updates-and-Releases.md). Automatic package installation and DegenHub self-updating remain under development.
+
+## License
+
+Copyright (C) 2026 remicks (Degenerates Inc.)
+
+DegenHub is free, open-source software licensed under the [GNU General Public License v3.0](LICENSE). You may use, study, change and share it. Anyone who distributes a modified version must also make its source available under GPL-3.0. DegenHub is provided without any warranty; see the license for details.
+
+Third-party packages and bundled fonts keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The license covers the code, not the DegenHub, RMPCS, LootDrop, RustyLlama or Degenerates Inc. names, icons and artwork; see [asset provenance](docs/Asset-Provenance.md). How releases will be signed is described in the [code signing policy](CODE-SIGNING-POLICY.md).
