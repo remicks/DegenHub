@@ -22,6 +22,7 @@ internal static class Program
         try
         {
             RunAsync().GetAwaiter().GetResult();
+            SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -113,6 +114,13 @@ internal static class Program
         Check(!vm.IsDirty, "Successful settings save clears dirty state");
         vm.Theme = "Light"; vm.DiscardCommand.Execute(null);
         Check(vm.Theme == "Degenerates Gold", "Discard restores saved appearance");
+        Check(!vm.SavedAutomaticSelfUpdateChecks && vm.SelfUpdateChannel == ReleaseChannel.Stable, "Automatic self-update checks default off and stable");
+        vm.AutomaticSelfUpdateChecks = true;
+        Check(!vm.SavedAutomaticSelfUpdateChecks && vm.IsDirty, "Preview checkbox cannot enable scheduled network access before Save");
+        await vm.SaveCommand.ExecuteAsync(null);
+        Check(vm.SavedAutomaticSelfUpdateChecks, "Saving explicitly enables the automatic-check preference");
+        vm.SelfUpdateChannel = ReleaseChannel.Beta;
+        Check(!vm.SavedSelfUpdateChannelIsSelected, "Unsaved channel change cannot redirect scheduled checks to beta");
     }
     private static MainViewModel MakeModel() => new(new FixtureInventory(), new FixtureRelease(), new MemoryStore());
     private static void RunUi(bool screenshots)

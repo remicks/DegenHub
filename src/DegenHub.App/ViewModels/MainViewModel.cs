@@ -39,17 +39,19 @@ public partial class MainViewModel : ObservableObject
     public string ResultsText => $"{VisibleApplications.Count} applications";
     public bool EmptyResults => VisibleApplications.Count == 0;
     public bool IsDirty => Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
-        CompactNavigation != saved.CompactNavigation || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
+        CompactNavigation != saved.CompactNavigation || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
+        SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
-    public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store)
+    public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null)
     {
         this.inventory = inventory; this.releases = releases; this.store = store;
+        ConfigureSelfUpdates(selfUpdates);
         foreach (var app in BuiltInCatalog.Applications) Applications.Add(new(app, CardsChanged));
         ScanCommand = new AsyncRelayCommand(ScanAsync);
         CheckCommand = new AsyncRelayCommand(CheckAsync);
         SaveCommand = new AsyncRelayCommand(SaveAsync);
         DiscardCommand = new RelayCommand(() => Apply(saved));
-        CancelCommand = new RelayCommand(() => { CheckCommand.Cancel(); ScanCommand.Cancel(); });
+        CancelCommand = new RelayCommand(() => { CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateDownloadCommand.Cancel(); });
         RefreshVisible();
     }
     public async Task InitializeAsync(CancellationToken token)
@@ -58,6 +60,8 @@ public partial class MainViewModel : ObservableObject
         saved = preferences; Apply(preferences);
         SaveStatus = warning ?? "Preferences loaded. Update checks run only when requested.";
         await ScanCommand.ExecuteAsync(null);
+        PreferencesSaved?.Invoke();
+        if (saved.AutomaticSelfUpdateChecks) await SelfUpdateCheckCommand.ExecuteAsync(null);
     }
     partial void OnPageChanged(string value) => RefreshVisible();
     partial void OnSearchChanged(string value) => RefreshVisible();
@@ -148,9 +152,10 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var next = new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
-                CompactNavigation = CompactNavigation, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
+                CompactNavigation = CompactNavigation, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
+                SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
             await store.SaveAsync(next, token); saved = next; Accent = next.Accent;
-            SaveStatus = "Preferences saved."; ChangedAppearance();
+            SaveStatus = "Preferences saved."; ChangedAppearance(); PreferencesSaved?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         { SaveStatus = "Could not save preferences. Use a six-digit hexadecimal accent and a writable local settings folder."; }
@@ -162,6 +167,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             Theme = value.Theme; Accent = value.Accent; SidebarSide = value.SidebarSide; CompactNavigation = value.CompactNavigation;
+            AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
             foreach (var app in Applications) app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id);
         }
         finally { loading = false; }

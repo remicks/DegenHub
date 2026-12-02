@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 — unreleased development
+
+- Added DegenHub self-update discovery and opt-in checks at launch and every six hours while open.
+- Added exact-byte publisher-signature verification, expiry/version/sequence checks and atomic high-water state.
+- Added authenticated download staging with size/hash verification and failed-download cleanup; execution remains disabled.
+- Added offline release metadata/signing tools and unsigned manifest generation in draft releases.
+- Kept the production public-key list empty pending publisher key selection.
+
 ## 0.1.0 — unreleased foundation
 
 - Added modular Core, Infrastructure, Windows and Avalonia App projects.

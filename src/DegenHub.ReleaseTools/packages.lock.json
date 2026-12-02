@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "degenhub.core": {
+        "type": "Project"
+      },
+      "degenhub.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "DegenHub.Core": "[0.1.0, )"
+        }
+      }
+    }
+  }
+}

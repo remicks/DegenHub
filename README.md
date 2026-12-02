@@ -5,7 +5,7 @@ A Degenerates Inc. Project.
 
 DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
 
-## Foundation preview — 0.1.0
+## Development preview — 0.1.1
 
 Implemented:
 
@@ -15,10 +15,11 @@ Implemented:
 - Application cards with official application icons, search, filters, sorting and selection.
 - Read-only detection of known current-user uninstall registrations and RMPCS MSI identity.
 - Manual official GitHub release checks, per-app stable/beta choices and release notes.
+- DegenHub self-update checks, opt-in launch/six-hour polling and experimental signed package staging (inactive until a publisher public key is pinned).
 - Atomic per-user preferences with schema validation, bounded reads and corruption recovery.
 - Persistent Save Settings footer outside scrolling content.
 
-Package installation, download execution, launch, uninstall and repair are deliberately disabled. No publisher authentication implementation is present. The runtime catalog is a curated built-in list; the JSON catalog files are design proposals, not trusted executable configuration.
+Package installation, launch, uninstall and repair are deliberately disabled. An experimental exact-byte manifest verifier and staging downloader are implemented for DegenHub itself; the embedded publisher-key list is empty. This is not a complete TUF trust lifecycle or an executable updater. The runtime catalog is a curated built-in list; the JSON catalog files are design proposals, not trusted executable configuration. See [self-update authentication](docs/Self-Update-Authentication.md).
 
 Portable-copy discovery, authenticated remote catalogs, signed package operations, tray integration, self-updating, background checks, custom fonts and installer packaging remain planned. The DH lettermark is temporary; no replacement official crown has been invented.
 

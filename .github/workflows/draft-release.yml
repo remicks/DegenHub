@@ -7,6 +7,10 @@ on:
         description: Version tag matching Directory.Build.props, for example v0.1.0
         required: true
         type: string
+      sequence:
+        description: Monotonically increasing release sequence, never reused
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -33,6 +37,7 @@ jobs:
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_SEQUENCE: ${{ inputs.sequence }}
         run: |
           [xml]$props = Get-Content Directory.Build.props -Raw
           $version = [string]$props.Project.PropertyGroup.Version
@@ -40,6 +45,8 @@ jobs:
             throw 'Tag must match the project version exactly.'
           }
           "VERSION=$version" >> $env:GITHUB_ENV
+          if ($env:RELEASE_SEQUENCE -notmatch '^[1-9][0-9]{0,15}$' -or [long]$env:RELEASE_SEQUENCE -gt 9007199254740991) { throw 'Invalid release sequence.' }
+          "RELEASE_SEQUENCE=$env:RELEASE_SEQUENCE" >> $env:GITHUB_ENV
       - name: Restore and audit
         run: dotnet restore DegenHub.slnx --locked-mode -p:NuGetAudit=true
       - name: Build and test exact source
@@ -71,6 +78,8 @@ jobs:
             sha256 = $hash
             authentication = 'unsigned-integrity-metadata-only'
           } | ConvertTo-Json | Set-Content artifacts/build-manifest.json -Encoding utf8
+          dotnet src/DegenHub.ReleaseTools/bin/Release/net10.0/DegenHub.ReleaseTools.dll manifest-beta $zip $env:VERSION $env:RELEASE_SEQUENCE $env:GITHUB_SHA artifacts/update-manifest.json
+          if ($LASTEXITCODE) { throw 'Update manifest creation failed.' }
       - name: Create draft prerelease only
         shell: pwsh
         env:
@@ -86,5 +95,5 @@ jobs:
           Signed metadata and VM/release hardening remain required before enabling automatic installation.
           "@
           $notes | Set-Content artifacts/release-notes.md -Encoding utf8
-          gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title "DegenHub $env:RELEASE_TAG - foundation preview" --notes-file artifacts/release-notes.md "artifacts/DegenHub-$env:VERSION-win-x64.zip" artifacts/SHA256SUMS.txt artifacts/build-manifest.json
+          gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title "DegenHub $env:RELEASE_TAG - foundation preview" --notes-file artifacts/release-notes.md "artifacts/DegenHub-$env:VERSION-win-x64.zip" artifacts/SHA256SUMS.txt artifacts/build-manifest.json artifacts/update-manifest.json
           if ($LASTEXITCODE) { throw 'Draft release creation failed. Inspect GitHub before retrying.' }

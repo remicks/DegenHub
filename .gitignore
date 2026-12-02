@@ -6,3 +6,7 @@ artifacts/
 *.user
 /docs/Foundation-Build.txt
 /docs/Foundation-Checks.txt
+*.pem
+*.pfx
+*.p12
+*.key

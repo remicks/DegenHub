@@ -1,0 +1,102 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using DegenHub.Core;
+using DegenHub.Infrastructure;
+
+namespace DegenHub.Tests;
+internal static class SelfUpdateChecks
+{
+    public static async Task RunAsync(Action<bool, string> check)
+    {
+        using var rsa = RSA.Create(3072);
+        var key = new UpdatePublicKey(UpdateManifestVerifier.KeyId(rsa), rsa.ExportSubjectPublicKeyInfoPem());
+        var verifier = new UpdateManifestVerifier([key]);
+        var now = DateTimeOffset.UtcNow;
+        AppVersion.TryParse("0.1.0", out var current);
+        byte[] package = Encoding.UTF8.GetBytes("synthetic ZIP payload; staging does not extract it");
+        var manifest = new UpdateManifest(1, "degenhub", "remicks/DegenHub", "v0.2.0", "0.2.0", 2,
+            now.AddMinutes(-1), now.AddDays(7), "stable", "win-x64", "DegenHub-0.2.0-win-x64.zip", package.Length,
+            Convert.ToHexString(SHA256.HashData(package)).ToLowerInvariant(), new string('a', 40));
+        byte[] Raw(UpdateManifest value) => JsonSerializer.SerializeToUtf8Bytes(value);
+        byte[] Sign(byte[] bytes) => JsonSerializer.SerializeToUtf8Bytes(new UpdateSignature(key.Id, "rsa-pss-sha256",
+            Convert.ToBase64String(rsa.SignData(bytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))));
+        var raw = Raw(manifest); var signature = Sign(raw);
+        void Reject(Action action, string name)
+        {
+            try { action(); } catch (InvalidDataException) { check(true, name); return; }
+            throw new InvalidOperationException("FAIL: " + name);
+        }
+        check(verifier.Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, null).Sequence == 2, "Valid pinned-key manifest authenticates");
+        Reject(() => new UpdateManifestVerifier([]).Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, null), "Missing trusted keys fail closed");
+        Reject(() => verifier.Verify(raw.Concat(new byte[] { 32 }).ToArray(), signature, manifest.Tag, current!, ReleaseChannel.Stable, now, null), "Any manifest-byte tampering fails signature verification");
+        using var unknown = RSA.Create(3072);
+        var wrongSignature = JsonSerializer.SerializeToUtf8Bytes(new UpdateSignature(key.Id, "rsa-pss-sha256", Convert.ToBase64String(unknown.SignData(raw, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))));
+        Reject(() => verifier.Verify(raw, wrongSignature, manifest.Tag, current!, ReleaseChannel.Stable, now, null), "Untrusted signer cannot impersonate pinned key");
+        foreach (var value in new[] {
+            manifest with { AppId = "other" }, manifest with { Repository = "attacker/DegenHub" },
+            manifest with { Architecture = "linux-x64" }, manifest with { Asset = "../payload.exe" },
+            manifest with { ExpiresUtc = now }, manifest with { ExpiresUtc = now.AddDays(40) },
+            manifest with { IssuedUtc = now.AddHours(1) }, manifest with { SizeBytes = UpdateManifestVerifier.MaximumPackageBytes + 1 },
+            manifest with { Version = "0.1.0", Tag = "v0.1.0", Asset = "DegenHub-0.1.0-win-x64.zip" },
+            manifest with { Channel = "beta" }, manifest with { SourceCommit = "not-a-commit" } })
+        {
+            var bytes = Raw(value);
+            Reject(() => verifier.Verify(bytes, Sign(bytes), value.Tag, current!, ReleaseChannel.Stable, now, null), "Signed invalid identity/channel/freshness/version is rejected");
+        }
+        var duplicate = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(raw).Replace("\"Sequence\":2", "\"Sequence\":2,\"Sequence\":3"));
+        Reject(() => verifier.Verify(duplicate, Sign(duplicate), manifest.Tag, current!, ReleaseChannel.Stable, now, null), "Signed duplicate JSON fields are rejected");
+        Reject(() => verifier.Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, new(3, new string('b', 64), now)), "Older sequence is rejected");
+        Reject(() => verifier.Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, new(2, new string('b', 64), now)), "Reused sequence with different bytes is rejected");
+        Reject(() => verifier.Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, new(1, new string('b', 64), now.AddHours(1))), "Backward local clock fails closed");
+        foreach (var url in new[] { "http://github.com/remicks/DegenHub/releases/download/v0.2.0/a.zip", "https://github.com.evil.test/a",
+            "https://user:password@github.com/remicks/DegenHub/releases/download/v0.2.0/a.zip",
+            "https://github.com:444/remicks/DegenHub/releases/download/v0.2.0/a.zip", "https://github.com/attacker/DegenHub/releases/download/v0.2.0/a.zip",
+            "https://localhost/file.zip", "https://release-assets.githubusercontent.com.evil.test/file.zip" })
+            check(!GitHubUpdateTransport.Allowed(new Uri(url)), "Unapproved update transport URL rejected");
+        var temp = Path.Combine(Path.GetTempPath(), "DegenHub-UpdateTests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var checkpoint = new UpdateCheckpointStore(Path.Combine(temp, "state"));
+            using var client = new HttpClient(new UpdateFixture(raw, signature, package));
+            var service = new SelfUpdateService(new(client), verifier, checkpoint, current!, Path.Combine(temp, "cache"));
+            var result = await service.CheckAsync(ReleaseChannel.Stable, default);
+            check(result.Authenticated && result.DownloadAvailable, "Self-update check verifies signature and persists checkpoint");
+            check((await checkpoint.LoadAsync(default))?.Sequence == 2, "Verified high-water checkpoint survives reload");
+            var output = await service.DownloadAsync(default);
+            check(File.ReadAllBytes(output).SequenceEqual(package), "Download stages exact authenticated bytes without extraction");
+            check(!Directory.EnumerateFiles(Path.Combine(temp, "cache"), "*.partial").Any(), "Successful staging leaves no partial files");
+            using var badClient = new HttpClient(new UpdateFixture(raw, signature, package.Select(b => (byte)(b ^ 1)).ToArray()));
+            var badService = new SelfUpdateService(new(badClient), verifier, checkpoint, current!, Path.Combine(temp, "bad-cache"));
+            await badService.CheckAsync(ReleaseChannel.Stable, default);
+            try { await badService.DownloadAsync(default); check(false, "Tampered package"); }
+            catch (InvalidDataException) { check(true, "Same-size tampered package is rejected"); }
+            check(!Directory.EnumerateFiles(Path.Combine(temp, "bad-cache")).Any(), "Failed package leaves no usable or partial file");
+            using var noKeyClient = new HttpClient(new UpdateFixture(raw, signature, package));
+            var noKeyService = new SelfUpdateService(new(noKeyClient), new([]), checkpoint, current!, Path.Combine(temp, "no-key-cache"));
+            check(!(await noKeyService.CheckAsync(ReleaseChannel.Stable, default)).DownloadAvailable, "Public release metadata cannot authorize download without a pinned key");
+            try { await noKeyService.DownloadAsync(default); check(false, "Unchecked download"); }
+            catch (InvalidOperationException) { check(true, "Download before authentication is blocked"); }
+            await File.WriteAllTextAsync(Path.Combine(temp, "state", "update-checkpoint.json"), "{broken");
+            try { await service.CheckAsync(ReleaseChannel.Stable, default); check(false, "Corrupt checkpoint"); }
+            catch (InvalidDataException) { check(true, "Corrupt checkpoint is not silently reset"); }
+            check(!ExecutionPolicy.CanExecutePackage, "Authenticated staging does not unlock execution");
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+    private sealed class UpdateFixture(byte[] manifest, byte[] signature, byte[] package) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var path = request.RequestUri!.AbsolutePath;
+            var bytes = path.EndsWith("/releases", StringComparison.Ordinal)
+                ? Encoding.UTF8.GetBytes("""[{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[]}]""")
+                : path.EndsWith("update-manifest.sig.json", StringComparison.Ordinal) ? signature
+                : path.EndsWith("update-manifest.json", StringComparison.Ordinal) ? manifest : package;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+        }
+    }
+}

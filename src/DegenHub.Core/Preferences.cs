@@ -8,11 +8,13 @@ public sealed record Preferences
     public string SidebarSide { get; init; } = "Left";
     public bool CompactNavigation { get; init; }
     public bool Animations { get; init; }
+    public bool AutomaticSelfUpdateChecks { get; init; }
+    public ReleaseChannel SelfUpdateChannel { get; init; } = ReleaseChannel.Stable;
     public Dictionary<string, ReleaseChannel> Channels { get; init; } = new(StringComparer.Ordinal);
     public static readonly string[] Themes = ["Degenerates Gold", "AMOLED Black", "Dark", "Light"];
     public Preferences Validate()
     {
-        if (SchemaVersion != 1 || !Themes.Contains(Theme) || SidebarSide is not ("Left" or "Right") ||
+        if (SchemaVersion != 1 || !Enum.IsDefined(SelfUpdateChannel) || !Themes.Contains(Theme) || SidebarSide is not ("Left" or "Right") ||
             Accent is null || Accent.Length != 7 || Accent[0] != '#' || !Accent.AsSpan(1).ToArray().All(char.IsAsciiHexDigit) ||
             Channels is null || Channels.Count > 100 || Channels.Any(p => !BuiltInCatalog.Applications.Any(a => a.Id == p.Key) || !Enum.IsDefined(p.Value)))
             throw new InvalidDataException("Unsupported preferences.");

@@ -15,10 +15,10 @@ Prepare draft release is a manually dispatched workflow on main. The requested t
 A public repository supplies a stable release endpoint:
 https://api.github.com/repos/remicks/DegenHub/releases
 
-Creating this repository does not enable automatic installation. DegenHub currently discovers releases for the three managed applications only. DegenHub self-update discovery, scheduled checks, package authentication, updater staging and restart/recovery are still to be implemented.
+The hub now also discovers its own releases. Manual and opt-in scheduled checks, an experimental signed-manifest verifier, and non-executing package staging are implemented. The embedded key list is empty, so live downloads stay blocked. Restart/recovery, installation and the full trust lifecycle are not implemented. See [self-update authentication](Self-Update-Authentication.md).
 
 Before enabling executable self-updates, establish signed catalog/manifest trust, key management, downgrade protection, package and publisher policy, and an independently running verified update helper. Adjacent hashes do not establish authenticity.
 
-No signing secret, GitHub user credential or Discord webhook belongs in source. No additional secret is needed for the current CI or draft workflow. An approved signing service and protected environment will be selected before adding signing. Do not place private signing keys in issues or chat.
+No signing secret, GitHub user credential or Discord webhook belongs in source. No additional secret is needed for the current CI or draft workflow. A release tool can sign manifest bytes offline with an operator-controlled key; no production key has been created or pinned. Do not place private signing keys in issues or chat.
 
 Public binary releases still require an explicit release decision. A repository publication alone is not that decision.

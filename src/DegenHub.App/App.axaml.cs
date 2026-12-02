@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using DegenHub.App.ViewModels;
 using DegenHub.Infrastructure;
 using DegenHub.Windows;
@@ -16,10 +18,21 @@ public partial class App : Application
         {
             // Explicit composition root: every side-effect boundary is constructor-injected.
             http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
-            var store = new PreferencesStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub"));
-            var model = new MainViewModel(new WindowsInventory(), new GitHubReleaseDiscovery(http), store);
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub");
+            var store = new PreferencesStore(directory);
+            using var trustStream = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/update-trust.json"));
+            using var trustBuffer = new MemoryStream(); trustStream.CopyTo(trustBuffer);
+            var keys = StrictJson.Read<UpdateKeySet>(trustBuffer.ToArray(), 32768);
+            var current = typeof(App).Assembly.GetName().Version!;
+            DegenHub.Core.AppVersion.TryParse($"{current.Major}.{current.Minor}.{current.Build}", out var version);
+            var selfUpdates = new SelfUpdateService(new GitHubUpdateTransport(http), new UpdateManifestVerifier(keys.Keys),
+                new UpdateCheckpointStore(directory), version!, Path.Combine(directory, "Updates"));
+            var model = new MainViewModel(new WindowsInventory(), new GitHubReleaseDiscovery(http), store, selfUpdates);
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+            timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };
+            model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };
             desktop.MainWindow = new MainWindow(model);
-            desktop.Exit += (_, _) => { model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); http.Dispose(); };
+            desktop.Exit += (_, _) => { timer.Stop(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel(); http.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

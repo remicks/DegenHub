@@ -7,7 +7,8 @@ This is an unreleased development build. Do not use it as an authenticated softw
 - Registrations and local executable version resources are untrusted observations. No local launch, repair or uninstall authority is granted by detection.
 - Package execution fails closed in the core policy and has no implementation or enabled UI path.
 - The runtime catalog is a curated built-in list. Remote catalog trust is not implemented.
-- Release discovery reads only the three built-in official GitHub repositories. No credentials, cookies or automatic redirects are used.
+- Release discovery reads only the built-in application repositories and remicks/DegenHub for self-updates. No credentials, cookies or automatic redirects are used.
+- DegenHub signed-target verification and package staging are experimental; the embedded public-key list is empty. Downloads require a pinned signature, exact hash/size, fresh metadata and a non-regressing checkpoint. No package execution is enabled. See docs/Self-Update-Authentication.md for missing trust-lifecycle controls.
 - Responses have an exact byte cap and deadline. Drafts are excluded. Stable cannot accept prereleases even if the API prerelease flag is false.
 - Release notes are plain text. They are not executed as HTML or opened as embedded web content.
 - Preferences reject unknown/duplicate fields, unsupported versions and invalid channels/colors; use a size/depth bound and atomic same-directory replacement.

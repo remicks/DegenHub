@@ -17,6 +17,7 @@ namespace DegenHub.App;
 
 public sealed class MainWindow : Window
 {
+    private static string DisplayVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "Development";
     private readonly MainViewModel model;
     private readonly Grid layout = new();
     private readonly Border rail = new() { Classes = { "rail" } };
@@ -56,7 +57,7 @@ public sealed class MainWindow : Window
         status.FontSize = 12; Grid.SetRow(status, 3); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
-        Closed += (_, _) => { lifetime.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel();
+        Closed += (_, _) => { lifetime.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance; lifetime.Dispose(); };
         Opened += async (_, _) =>
         {
@@ -96,7 +97,7 @@ public sealed class MainWindow : Window
         bottom.Children.Add(collapse);
         var quit = new Button { Content = model.CompactNavigation ? "×" : "Quit DegenHub", HorizontalAlignment = HorizontalAlignment.Stretch };
         ToolTip.SetTip(quit, "Quit DegenHub"); quit.Click += (_, _) => Close(); bottom.Children.Add(quit);
-        if (!model.CompactNavigation) bottom.Children.Add(Text("0.1.0 · Foundation", "muted"));
+        if (!model.CompactNavigation) bottom.Children.Add(Text(DisplayVersion + " · Development", "muted"));
         DockPanel.SetDock(bottom, Dock.Bottom); dock.Children.Add(bottom);
         var navigation = new StackPanel { Spacing = 2 };
         var symbols = new[] { "H", "A", "I", "U", "D", "S", "T", "?", "DI" };
@@ -237,6 +238,17 @@ public sealed class MainWindow : Window
     private Control SettingsPage()
     {
         var stack = new StackPanel { Spacing = 18 };
+        var selfChannel = new ComboBox { ItemsSource = Enum.GetValues<ReleaseChannel>(), HorizontalAlignment = HorizontalAlignment.Stretch };
+        selfChannel.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(model.SelfUpdateChannel)) { Source = model, Mode = BindingMode.TwoWay });
+        Avalonia.Automation.AutomationProperties.SetName(selfChannel, "DegenHub update channel");
+        stack.Children.Add(Panel(Stack(Text("DegenHub updates", "heading"),
+            LabeledValue("Latest: ", nameof(model.SelfUpdateLatest), model),
+            Text("Release channel", "muted"), selfChannel,
+            BoundCheck("Check for DegenHub updates at launch and every six hours while open", nameof(model.AutomaticSelfUpdateChecks)),
+            CommandButton("Check DegenHub updates", model.SelfUpdateCheckCommand, true),
+            CommandButton("Download verified update", model.SelfUpdateDownloadCommand),
+            BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
+            Text("Automatic checks are off by default. Saving enables checks only. Downloaded packages are staged; installation remains disabled.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Window & navigation", "heading"),
             LabelChoice("Sidebar placement", ["Left", "Right"], nameof(model.SidebarSide)),
             BoundCheck("Compact navigation", nameof(model.CompactNavigation)),
@@ -267,7 +279,7 @@ public sealed class MainWindow : Window
         Panel(Stack(Text("What this build can do", "heading"), Text("Browse, search, filter and select applications; detect known registered installs; inspect release metadata and notes; preview and save appearance.", "muted"),
             Text("Remote signed catalogs, installation, portable-copy adoption, repairs, self-updates, tray mode and automation are planned. No system changes occur from inventory or release checks.", "muted"))));
     private static Control AboutPage() => Panel(Stack(Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
-        Text("A Degenerates Inc. Project.", "heading"), Text("Version 0.1.0 · Foundation preview", "muted"),
+        Text("A Degenerates Inc. Project.", "heading"), Text("Version " + DisplayVersion + " · Development preview", "muted"),
         Text("An optional home for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications. Every application retains its own repository, release cycle and independent operation.", "muted"),
         Text("No telemetry. No embedded credentials. No package execution in this build.", "muted")));
     private Control LabelChoice(string label, string[] values, string property) => Stack(Text(label, "muted"), Choice(values, property, model));
