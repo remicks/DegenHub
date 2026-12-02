@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1-beta.1
+
+- Save bounded, atomic operation history in Downloads, including native exit/restart outcomes.
+- Persist native execution boundaries and block further execution until unfinished work is explicitly reviewed; never replay setup automatically.
+- Serialize operations across hub windows and fail closed when history cannot be read or saved.
+- Add corruption, retention, lease, interruption, recovery-dialog and durable-boundary tests.
+
 ## 0.2.0-beta.1
 
 - Add individually confirmed Install, Update, Launch, Repair and Uninstall using each app's native setup, exact official assets and SHA-256 validation.

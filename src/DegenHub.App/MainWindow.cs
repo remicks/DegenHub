@@ -244,9 +244,37 @@ public sealed class MainWindow : Window, IManagementConsent
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6 };
         progress.Bind(ProgressBar.ValueProperty, new Binding(nameof(model.DownloadPercent)) { Source = model });
         progress.Bind(ProgressBar.IsIndeterminateProperty, new Binding(nameof(model.DownloadIndeterminate)) { Source = model });
-        return Panel(Stack(BoundText(nameof(model.OperationName), model, "heading"), BoundText(nameof(model.OperationStatus), model, "muted"), progress,
+        var current = Panel(Stack(BoundText(nameof(model.OperationName), model, "heading"), BoundText(nameof(model.OperationStatus), model, "muted"), progress,
             CommandButton("Cancel download / preparation", model.CancelCommand),
             Text("One operation runs at a time. Once native setup opens, use its window to cancel safely. Installer downloads are removed when the operation finishes.", "muted")));
+        var refresh = new Button { Content = "Refresh saved activity" }; refresh.Click += async (_, _) => await model.RefreshActivityAsync();
+        var records = new ItemsControl { ItemsSource = model.OperationHistory, ItemTemplate = new FuncDataTemplate<OperationEntry>((entry, _) =>
+        {
+            if (entry is null) return new Border();
+            var body = Stack(Text(entry.Heading, "heading"), Text(entry.Details, "muted"));
+            if (!entry.IsFinal)
+            {
+                var review = new Button { Content = "Review unfinished operation" };
+                review.Click += async (_, _) => await ReviewOperationAsync(entry); body.Children.Add(review);
+            }
+            var panel = Panel(body); panel.Margin = new(0, 0, 0, 10); return panel;
+        }) };
+        return Stack(current, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh, records);
+    }
+    private async Task ReviewOperationAsync(OperationEntry entry)
+    {
+        if (model.OperationBusy) return;
+        var app = model.Applications.Single(a => a.Definition.Id == entry.AppId);
+        var dialog = new Window { Title = "Review interrupted operation — DegenHub", Width = 620, Height = 460, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var cancel = new Button { Content = "Cancel", IsDefault = true, IsCancel = true }; cancel.Click += (_, _) => dialog.Close(false);
+        var acknowledge = new CheckBox { Content = "I reviewed native setup and the current app state." };
+        var reviewed = new Button { Content = "Mark reviewed", Classes = { "primary" } };
+        reviewed.Bind(IsEnabledProperty, new Binding(nameof(CheckBox.IsChecked)) { Source = acknowledge }); reviewed.Click += (_, _) => dialog.Close(true);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 }; row.Children.Add(cancel); row.Children.Add(reviewed);
+        dialog.Content = new ScrollViewer { Margin = new(24), Content = Stack(Text(entry.Heading, "heading"), Text(entry.Details, "muted"),
+            Text("Close or finish native setup, then review the app in Windows Settings. Marking reviewed records your acknowledgment; it does not claim success, resume setup, repair files or undo changes. A new action requires a new confirmation.", "muted"),
+            Text("Last detected version: " + app.InstalledText + ". Refresh inventory for the latest state.", "muted"), acknowledge, row) };
+        if (await dialog.ShowDialog<bool>(this)) await model.ReviewOperationAsync(entry);
     }
     private static Image BrandImage(string file, double size)
     {

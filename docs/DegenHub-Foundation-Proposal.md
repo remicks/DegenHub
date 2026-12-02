@@ -1,5 +1,7 @@
 # DegenHub — Research and Foundation Proposal
 
+This is the original design snapshot. Its research-time statements describe that initial pass. See [current implementation status and next increments](Implementation-Status.md) for implemented behavior, the owner's unsigned-beta policy and remaining validation gates.
+
 **Bad Decisions. Great Software.**  
 **A Degenerates Inc. Project.**
 

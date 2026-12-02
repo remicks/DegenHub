@@ -1,13 +1,13 @@
-# DegenHub v0.2.0-beta.1
+# DegenHub v0.2.1-beta.1
 
-- Install, update, launch, repair and uninstall the app family through the hub, with individual confirmation and native setup.
-- Refresh the interface with shared fonts, rounded dark surfaces, gold accents, navigation icons and a dedicated hub icon.
-- Track downloads and operation results, and use a branded dark-and-gold DegenHub installer.
+- Keep recent operation history in Downloads, including native setup outcomes and restart status.
+- Detect unfinished operations after interruption and require explicit review without automatically replaying setup.
+- Prevent concurrent operations across hub windows and block execution when history cannot be read or saved.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.0-beta.1-x64.exe — per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.0-beta.1-win-x64.zip — extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.1-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.1-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Testing app management

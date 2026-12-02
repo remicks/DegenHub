@@ -29,7 +29,7 @@ public sealed class NativeRunner : INativeRunner
 
 /// <summary>Interactive management is separate from the disabled unattended self-updater.</summary>
 public sealed class WindowsAppManagement(IInstallationInventory inventory, IReleaseLookup releases,
-    ManagedPackageDownload downloads, INativeRunner runner) : IAppManagement
+    ManagedPackageDownload downloads, INativeRunner runner, IOperationHistoryStore history) : IAppManagement, IManagementActivity
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     public async Task<ManagementPlan> PrepareAsync(AppDefinition app, AppAction action, ReleaseChannel channel,
@@ -59,14 +59,35 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
     {
         if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("Another application operation is still active.");
         string? package = null;
+        IDisposable? lease = null;
+        OperationEntry? entry = null;
+        bool nativeMayHaveStarted = false;
+        bool recorded = false;
+        async Task StageAsync(OperationStage stage, CancellationToken cancellation, string? nativeName = null, int? exitCode = null, bool? restart = null)
+        {
+            entry = entry! with { Stage = stage, NativeFileName = nativeName ?? entry!.NativeFileName, ExitCode = exitCode ?? entry.ExitCode,
+                RestartRequired = restart ?? entry.RestartRequired, UpdatedUtc = DateTimeOffset.UtcNow < entry.UpdatedUtc ? entry.UpdatedUtc : DateTimeOffset.UtcNow };
+            await history.SaveAsync(entry, cancellation).ConfigureAwait(false);
+        }
+        async Task<ManagementResult> FinishAsync(ManagementResult result, OperationStage stage, int? exit = null)
+        { await StageAsync(stage, CancellationToken.None, exitCode: exit, restart: result.RestartRequired).ConfigureAwait(false); return result; }
         try
         {
+            lease = history.AcquireOperationLease();
+            if ((await history.ReadAsync(token).ConfigureAwait(false)).Any(e => !e.IsFinal))
+                throw new InvalidOperationException("An unfinished operation needs review in Downloads before another program can start.");
             if (!BuiltInCatalog.Applications.Contains(plan.App)) throw new InvalidDataException("Unsupported application.");
             PackagePolicy.ValidateOperation(plan.Action, plan.Installation, plan.Release);
             await RecheckAsync(plan, token).ConfigureAwait(false);
+            string? previous = PackagePolicy.TryInstalledVersion(plan.Installation?.Version, out var parsed) ? parsed!.ToString() : null;
+            var now = DateTimeOffset.UtcNow;
+            entry = new(Guid.NewGuid(), plan.App.Id, plan.Action, previous, plan.Action == AppAction.Uninstall ? null : plan.Release?.Version.ToString() ?? previous, now, now, OperationStage.Preparing);
+            await history.SaveAsync(entry, token).ConfigureAwait(false);
+            recorded = true;
             if (plan.Release is not null)
             {
                 PackagePolicy.Validate(plan.App, plan.Release);
+                await StageAsync(OperationStage.Downloading, token).ConfigureAwait(false);
                 package = await downloads.DownloadAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
             }
             var command = Command(plan, package);
@@ -75,29 +96,66 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 ? $"Source: {asset.Url}\nSHA-256: {asset.Sha256}\n\nUnsigned beta: the GitHub checksum checks download integrity, not independent publisher identity. Continue only if you trust this release. The native installer controls installation and data options."
                 : "This runs the locally registered program. Its publisher identity is not authenticated. Native setup controls repair/uninstall and any data-removal choices. Review those choices carefully.";
             progress.Report(new(plan.App.Name, "Awaiting your confirmation"));
-            if (!await consent.ConfirmAsync(plan, details).ConfigureAwait(false)) return new(false, false, "Cancelled. No program was started.");
+            await StageAsync(OperationStage.AwaitingConsent, token).ConfigureAwait(false);
+            if (!await consent.ConfirmAsync(plan, details).ConfigureAwait(false)) return await FinishAsync(new(false, false, "Cancelled. No program was started."), OperationStage.Cancelled).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             await RecheckAsync(plan, token).ConfigureAwait(false);
             using var held = package is null ? null : new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (held is not null && Convert.ToHexString(await SHA256.HashDataAsync(held, token).ConfigureAwait(false)).ToLowerInvariant() != plan.Release!.Installer!.Sha256)
                 throw new InvalidDataException("The downloaded installer changed. Execution blocked.");
             CheckPath(command.Path);
+            // Persist the boundary BEFORE starting the process. Recovery never replays this record.
+            await StageAsync(OperationStage.StartingNative, token, Path.GetFileName(command.Path)).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            nativeMayHaveStarted = true;
             progress.Report(new(plan.App.Name, plan.Action == AppAction.Launch ? "Launching application" : "Native setup is open — use its window to continue or cancel"));
             int code = await runner.RunAsync(command, plan.Action != AppAction.Launch).ConfigureAwait(false);
-            if (plan.Action == AppAction.Launch) return new(true, false, plan.App.Name + " launched.");
-            if (code == 1602) return new(false, false, "Native setup was cancelled.");
-            if (code is not (0 or 3010 or 1641)) return new(false, false, $"Native setup returned code {code}. Review its window or log; no further changes were attempted.");
+            if (plan.Action == AppAction.Launch) return await FinishAsync(new(true, false, plan.App.Name + " launched."), OperationStage.Completed, code).ConfigureAwait(false);
+            if (code == 1602) return await FinishAsync(new(false, false, "Native setup was cancelled."), OperationStage.Cancelled, code).ConfigureAwait(false);
+            if (code is not (0 or 3010 or 1641)) return await FinishAsync(new(false, false, $"Native setup returned code {code}. Review native setup and the unfinished operation in Downloads."), OperationStage.NeedsReview, code).ConfigureAwait(false);
+            await StageAsync(OperationStage.Verifying, CancellationToken.None, exitCode: code, restart: code is 3010 or 1641).ConfigureAwait(false);
             var current = await FindAsync(plan.App, CancellationToken.None).ConfigureAwait(false);
             bool success = plan.Action == AppAction.Uninstall ? current is null : current is { ExecutablePresent: true } &&
                 PackagePolicy.TryInstalledVersion(current.Version, out var actual) && actual is not null &&
                 PackagePolicy.TryInstalledVersion(plan.Release?.Version.ToString() ?? plan.Installation?.Version, out var expected) && actual.CompareTo(expected) == 0;
-            return new(success, code is 3010 or 1641, success ? $"{plan.App.Name}: {plan.Action} completed." + (code is 3010 or 1641 ? " Windows restart required." : "") : "Setup closed, but the expected installation state was not confirmed. Refresh inventory and review native setup.");
+            return await FinishAsync(new(success, code is 3010 or 1641, success ? $"{plan.App.Name}: {plan.Action} completed." + (code is 3010 or 1641 ? " Windows restart required." : "") : "Setup closed, but the expected installation state was not confirmed. Review the operation in Downloads."), success ? OperationStage.Completed : OperationStage.NeedsReview, code).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            if (recorded) await StageAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Cancelled, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        catch
+        {
+            if (recorded) await StageAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Failed, CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
         finally
         {
             if (package is not null) { try { File.Delete(package); Directory.Delete(Path.GetDirectoryName(package)!); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            lease?.Dispose();
             gate.Release();
         }
+    }
+    public Task<IReadOnlyList<OperationEntry>> ReadActivityAsync(CancellationToken token) => history.ReadAsync(token);
+    public async Task ReviewInterruptedAsync(Guid id, CancellationToken token)
+    {
+        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("Finish the active operation first.");
+        try
+        {
+            using var lease = history.AcquireOperationLease();
+            var entry = (await history.ReadAsync(token).ConfigureAwait(false)).SingleOrDefault(e => e.Id == id)
+                ?? throw new InvalidOperationException("Operation record not found. Refresh activity.");
+            if (entry.IsFinal) throw new InvalidOperationException("This operation has already been closed.");
+            var app = BuiltInCatalog.Applications.Single(a => a.Id == entry.AppId);
+            // Conservative process-name checks need no access to elevated process memory.
+            if (entry.NativeFileName is not null && runner.IsRunning(entry.NativeFileName) ||
+                runner.IsRunning(app.Executable) || app.Installer == InstallerFamily.MsiBootstrapper && runner.IsRunning("msiexec.exe"))
+                throw new InvalidOperationException("The application or its native setup is still running. Finish setup and close the app before marking this operation reviewed.");
+            await FindAsync(app, token).ConfigureAwait(false);
+            await history.SaveAsync(entry with { Stage = OperationStage.Reviewed, UpdatedUtc = DateTimeOffset.UtcNow < entry.UpdatedUtc ? entry.UpdatedUtc : DateTimeOffset.UtcNow }, token).ConfigureAwait(false);
+        }
+        finally { gate.Release(); }
     }
     private async Task<DetectedInstallation?> FindAsync(AppDefinition app, CancellationToken token)
     {

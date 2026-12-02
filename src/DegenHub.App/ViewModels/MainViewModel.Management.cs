@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Collections.ObjectModel;
 using DegenHub.Core;
 namespace DegenHub.App.ViewModels;
 
@@ -7,6 +8,8 @@ public partial class MainViewModel
     private readonly IAppManagement? management;
     private CancellationTokenSource? operationCancellation;
     public IManagementConsent? ManagementConsent { get; set; }
+    public ObservableCollection<OperationEntry> OperationHistory { get; } = [];
+    [ObservableProperty] private string historyStatus = "Operation history stays on this PC.";
     [ObservableProperty] private bool operationBusy;
     [ObservableProperty] private string operationStatus = "No application operations yet.";
     [ObservableProperty] private string operationName = "Application activity";
@@ -34,6 +37,33 @@ public partial class MainViewModel
         catch (OperationCanceledException) { OperationStatus = Status = "Operation cancelled before execution. A running native installer must be cancelled in its own window."; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         { OperationStatus = Status = ex.Message; }
-        finally { operationCancellation = null; OperationBusy = false; DownloadIndeterminate = false; }
+        finally { operationCancellation = null; OperationBusy = false; DownloadIndeterminate = false; await RefreshActivityAsync(); }
+    }
+    public async Task RefreshActivityAsync()
+    {
+        if (management is not IManagementActivity activity) return;
+        try
+        {
+            var entries = await activity.ReadActivityAsync(CancellationToken.None);
+            OperationHistory.Clear(); foreach (var entry in entries) OperationHistory.Add(entry);
+            HistoryStatus = entries.Any(e => !e.IsFinal) ? "An unfinished operation needs review. New program execution is blocked until reviewed; no operation is replayed automatically."
+                : entries.Count == 0 ? "No saved operations yet." : "Saved activity is limited to 64 operations. Reviewed does not mean an interrupted operation succeeded.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        { OperationHistory.Clear(); HistoryStatus = "Operation history could not be read. Program execution is blocked; the original file has been retained."; }
+    }
+    public async Task ReviewOperationAsync(OperationEntry entry)
+    {
+        if (OperationBusy || management is not IManagementActivity activity) return;
+        OperationBusy = true;
+        try
+        {
+            await activity.ReviewInterruptedAsync(entry.Id, CancellationToken.None);
+            await ScanAsync(CancellationToken.None);
+            Status = "Operation marked reviewed. Its outcome remains unconfirmed. Any retry needs a new plan and confirmation.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
+        { Status = ex.Message; }
+        finally { OperationBusy = false; await RefreshActivityAsync(); }
     }
 }

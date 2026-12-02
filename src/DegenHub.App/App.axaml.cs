@@ -29,7 +29,7 @@ public partial class App : Application
                 new UpdateCheckpointStore(directory), version!, Path.Combine(directory, "Updates"));
             var inventory = new WindowsInventory();
             var releases = new GitHubReleaseDiscovery(http);
-            var management = new WindowsAppManagement(inventory, releases, new ManagedPackageDownload(http, Path.Combine(directory, "Packages")), new NativeRunner());
+            var management = new WindowsAppManagement(inventory, releases, new ManagedPackageDownload(http, Path.Combine(directory, "Packages")), new NativeRunner(), new OperationHistoryStore(directory));
             var model = new MainViewModel(inventory, releases, store, selfUpdates, management);
             var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
             timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };

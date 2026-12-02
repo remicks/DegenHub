@@ -46,12 +46,25 @@ internal static class ManagementChecks
             catch (InvalidDataException) { check(true, "Reject corrupt installer before execution"); }
             check(!Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any(), "Failed integrity check removes staged payload");
             var inventory = new Inventory(); var runner = new Runner(); var lookup = new Lookup(release);
-            var service = new WindowsAppManagement(inventory, lookup, downloader, runner);
+            var journal = new OperationHistoryStore(Path.Combine(root, "History"));
+            var service = new WindowsAppManagement(inventory, lookup, downloader, runner, journal);
             var plan = await service.PrepareAsync(app, AppAction.Install, ReleaseChannel.Stable, progress, default);
             var cancelled = await service.ExecuteAsync(plan, new Consent(false), progress, default);
             check(!cancelled.Completed && runner.Calls == 0, "Declined consent never starts a process");
             var result = await service.ExecuteAsync(plan, new Consent(true), progress, default);
             check(runner.Calls == 1 && !result.Completed, "Native zero exit without expected inventory is not reported as success");
+            var unfinished = (await service.ReadActivityAsync(default)).Single(e => !e.IsFinal);
+            check(unfinished.Stage == OperationStage.NeedsReview, "Unconfirmed native outcome persists as needing review");
+            var restarted = new WindowsAppManagement(inventory, lookup, downloader, runner, new OperationHistoryStore(Path.Combine(root, "History")));
+            try { await restarted.ExecuteAsync(plan, new Consent(true), progress, default); check(false, "Interrupted operation replay"); }
+            catch (InvalidOperationException) { check(runner.Calls == 1, "Reloaded unfinished history blocks execution without replaying setup"); }
+            runner.Running = true;
+            try { await restarted.ReviewInterruptedAsync(unfinished.Id, default); check(false, "Review while process running"); }
+            catch (InvalidOperationException) { check(true, "Native setup or running app blocks recovery acknowledgment"); }
+            runner.Running = false;
+            await service.ReviewInterruptedAsync(unfinished.Id, default);
+            check((await restarted.ReadActivityAsync(default)).Single(e => e.Id == unfinished.Id).Stage == OperationStage.Reviewed && runner.Calls == 1,
+                "Recovery records reviewed, never invents success or starts a program");
             inventory.Value = [installed];
             try { await service.ExecuteAsync(plan, new Consent(true), progress, default); check(false, "Stale install plan"); }
             catch (InvalidOperationException) { check(runner.Calls == 1, "Changed installation invalidates old execution plan"); }
@@ -65,7 +78,12 @@ internal static class ManagementChecks
             command = WindowsAppManagement.Command(new(msi, AppAction.Uninstall, installed with { AppId = msi.Id, ProductCode = "{11111111-2222-3333-4444-555555555555}" }, null, "Fixture"), null);
             check(command.Elevate && command.Arguments[0] == "/x" && command.Arguments[^1] == "/norestart", "MSI uninstall uses fixed Windows command and validated product code");
             runner.Running = false;
-            runner.OnRun = () => inventory.Value = [installed with { Version = "1.0.0" }];
+            runner.OnRun = () => {
+                using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "History", "operations.json")));
+                check(document.RootElement.GetProperty("Entries").EnumerateArray().Any(e => e.GetProperty("Stage").GetInt32() == (int)OperationStage.StartingNative),
+                    "Starting-native boundary is durable before the process runner is called");
+                inventory.Value = [installed with { Version = "1.0.0" }];
+            };
             result = await service.ExecuteAsync(update, new Consent(true), progress, default);
             check(result.Completed, "Update succeeds only when expected target version is detected");
             var repair = await service.PrepareAsync(app, AppAction.Repair, ReleaseChannel.Stable, progress, default);
@@ -81,6 +99,15 @@ internal static class ManagementChecks
             runner.OnRun = () => inventory.Value = [];
             result = await service.ExecuteAsync(remove, new Consent(true), progress, default);
             check(result.Completed && runner.LastWait && File.Exists(executable), "Uninstall waits and verifies removal; hub never deletes app data or installed files itself");
+            var failing = new WindowsAppManagement(inventory, lookup, downloader, runner, new UnwritableHistory());
+            int before = runner.Calls;
+            try { await failing.ExecuteAsync(plan, new Consent(true), progress, default); check(false, "Unwritable journal"); }
+            catch (IOException) { check(runner.Calls == before, "History write failure blocks execution before a program starts"); }
+            runner.OnRun = null; runner.ExitCode = 3010;
+            result = await service.ExecuteAsync(plan, new Consent(true), progress, default);
+            var reboot = (await service.ReadActivityAsync(default)).Single(e => !e.IsFinal);
+            check(!result.Completed && result.RestartRequired && reboot.RestartRequired && reboot.ExitCode == 3010,
+                "Reboot-required unconfirmed setup retains native outcome for recovery");
             check(!ExecutionPolicy.CanExecutePackage, "Interactive beta management does not enable unattended self-update execution");
         }
         finally { foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file); foreach (string dir in Directory.EnumerateDirectories(root)) Directory.Delete(dir); Directory.Delete(root); }
@@ -96,7 +123,13 @@ internal static class ManagementChecks
         public Task<ReleaseResult> FindVersionAsync(AppDefinition app, AppVersion version, CancellationToken token) { ExactLookups++; return FindAsync(app, ReleaseChannel.Beta, token); }
     }
     private sealed class Runner : INativeRunner
-    { public int Calls; public bool Running; public bool LastWait; public Action? OnRun; public bool IsRunning(string executable) => Running; public Task<int> RunAsync(NativeCommand command, bool wait) { Calls++; LastWait = wait; OnRun?.Invoke(); return Task.FromResult(0); } }
+    { public int Calls; public int ExitCode; public bool Running; public bool LastWait; public Action? OnRun; public bool IsRunning(string executable) => Running; public Task<int> RunAsync(NativeCommand command, bool wait) { Calls++; LastWait = wait; OnRun?.Invoke(); return Task.FromResult(ExitCode); } }
     private sealed class Consent(bool accept) : IManagementConsent
     { public Task<bool> ConfirmAsync(ManagementPlan plan, string details) => Task.FromResult(accept); }
+    private sealed class UnwritableHistory : IOperationHistoryStore
+    {
+        public IDisposable AcquireOperationLease() => new MemoryStream();
+        public Task<IReadOnlyList<OperationEntry>> ReadAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<OperationEntry>>([]);
+        public Task SaveAsync(OperationEntry entry, CancellationToken token) => throw new IOException("Fixture journal cannot be written.");
+    }
 }

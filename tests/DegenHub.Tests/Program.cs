@@ -24,6 +24,7 @@ internal static class Program
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
+            HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -129,6 +130,10 @@ internal static class Program
         AppBuilder.Configure<DegenHub.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .WithInterFont().SetupWithoutStarting();
         var vm = MakeModel(); var window = new MainWindow(vm); window.Show();
+        var historyTime = DateTimeOffset.UtcNow;
+        vm.OperationHistory.Add(new(Guid.NewGuid(), "rmpcs", AppAction.Update, "0.9.0", "1.0.0", historyTime, historyTime,
+            OperationStage.NeedsReview, "RMPCS-Setup-1.0.0-x64.exe", 0));
+        vm.HistoryStatus = "Synthetic unfinished operation for UI validation; no setup was run.";
         void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
         Settle();
         Check(window.Title == "DegenHub" && window.Bounds.Width > 0, "Headless window opens");
@@ -152,6 +157,13 @@ internal static class Program
         var actions = window.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "ManagePrimary").ToArray();
         Check(actions.Length == 3 && actions.All(b => b.IsEnabled), "All three app cards expose interactive management actions");
         Check(window.GetVisualDescendants().OfType<Button>().Count(b => b.Content as string == "Repair") == 3, "Repair controls render on each application card");
+        vm.Page = "Downloads"; Settle();
+        var review = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review unfinished operation");
+        review.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var recovery = window.OwnedWindows.Single();
+        Check(recovery.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Mark reviewed" && !b.IsEnabled) &&
+            recovery.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsDefault), "Recovery dialog defaults to cancel and requires explicit review acknowledgment");
+        recovery.Close(false); Settle();
         var confirmation = window.ConfirmAsync(new(BuiltInCatalog.Applications[0], AppAction.Launch, null, null, "Fixture launch"), "Fixture confirmation. No program will run.");
         Settle();
         var consentWindow = window.OwnedWindows.Single();
