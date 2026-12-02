@@ -45,6 +45,7 @@ public partial class MainViewModel : ObservableObject
     public bool EmptyResults => VisibleApplications.Count == 0;
     public bool IsDirty => Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
         CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
+        AutomaticAppUpdateChecks != saved.AutomaticAppUpdateChecks || AppCheckIntervalHours != saved.AppCheckIntervalHours ||
         SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
     public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null, IAppManagement? management = null)
@@ -55,9 +56,10 @@ public partial class MainViewModel : ObservableObject
         foreach (var app in BuiltInCatalog.Applications) Applications.Add(new(app, CardsChanged));
         ScanCommand = new AsyncRelayCommand(ScanAsync);
         CheckCommand = new AsyncRelayCommand(CheckAsync);
+        AutomaticAppCheckCommand = new AsyncRelayCommand(CheckAutomaticAppsAsync);
         SaveCommand = new AsyncRelayCommand(SaveAsync);
         DiscardCommand = new RelayCommand(() => Apply(saved));
-        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateDownloadCommand.Cancel(); });
+        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); AutomaticAppCheckCommand.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateDownloadCommand.Cancel(); });
         RefreshVisible();
     }
     public async Task InitializeAsync(CancellationToken token)
@@ -69,6 +71,7 @@ public partial class MainViewModel : ObservableObject
         await RefreshActivityAsync();
         PreferencesSaved?.Invoke();
         if (saved.AutomaticSelfUpdateChecks) await SelfUpdateCheckCommand.ExecuteAsync(null);
+        if (saved.AutomaticAppUpdateChecks) await AutomaticAppCheckCommand.ExecuteAsync(null);
     }
     partial void OnPageChanged(string value) => RefreshVisible();
     partial void OnSearchChanged(string value) => RefreshVisible();
@@ -120,40 +123,62 @@ public partial class MainViewModel : ObservableObject
                 : string.Join(" ", result.Warnings);
         }
         catch (OperationCanceledException) { Status = "Inventory scan cancelled."; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException)
         { Status = "Inventory could not be read. No system changes were made."; }
     }
-    private async Task CheckAsync(CancellationToken token)
+    private Task CheckAsync(CancellationToken token) => CheckReleasesAsync(token, false);
+    private async Task CheckReleasesAsync(CancellationToken token, bool automatic)
     {
-        Status = "Checking official GitHub release metadata…";
+        bool entered = false;
+        var options = saved;
         int failures = 0;
         try
         {
+            entered = await releaseCheckGate.WaitAsync(0, token);
+            if (!entered) return;
+            Status = "Checking official GitHub release metadata.";
             foreach (var app in Applications)
             {
                 token.ThrowIfCancellationRequested();
-                var channel = app.Channel;
-                app.ReleaseStatus = "Checking…";
+                if (automatic && !AutomaticOptionsCurrent(options)) { AutomaticAppCheckStatus = "Scheduled check paused while preferences change or app work is active."; return; }
+                if (automatic && !app.IsDetected) continue;
+                var channel = automatic ? options.Channels.GetValueOrDefault(app.Definition.Id) : app.Channel;
+                app.ReleaseStatus = "Checking.";
                 try
                 {
                     var result = await releases.FindAsync(app.Definition, channel, token);
-                    if (app.Channel != channel) continue; // A changed channel invalidates the in-flight result.
+                    if (app.Channel != channel || automatic && !AutomaticOptionsCurrent(options)) continue;
                     app.Release = result.Release; app.ReleaseStatus = result.Status;
                 }
-                catch (Exception ex) when (ex is HttpRequestException or IOException or System.Text.Json.JsonException or TaskCanceledException)
+                catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or TaskCanceledException)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (app.Channel != channel || automatic && !AutomaticOptionsCurrent(options)) continue;
                     app.Release = null; app.ReleaseStatus = "Check failed or timed out. Try again later."; failures++;
                 }
             }
+            if (automatic && !AutomaticOptionsCurrent(options)) { AutomaticAppCheckStatus = "Scheduled check paused; saved preferences changed."; return; }
             LastChecked = DateTimeOffset.Now.ToString("g");
+            if (automatic) AutomaticAppCheckStatus = failures == 0 ? "Installed-app metadata checked: " + LastChecked : $"{failures} scheduled check(s) failed. The next attempt uses the saved interval.";
             Status = failures == 0 ? "Release checks completed. Each app operation requires your confirmation."
                 : $"{failures} release check(s) failed. No packages were downloaded.";
         }
         catch (OperationCanceledException)
         {
-            foreach (var app in Applications.Where(a => a.ReleaseStatus == "Checking…")) app.ReleaseStatus = "Cancelled";
-            Status = "Release checks cancelled.";
+            if (entered)
+            {
+                foreach (var app in Applications.Where(a => a.ReleaseStatus == "Checking.")) app.ReleaseStatus = "Cancelled";
+                Status = "Release checks cancelled.";
+                if (automatic) AutomaticAppCheckStatus = "Scheduled check cancelled.";
+            }
+        }
+        finally
+        {
+            if (entered)
+            {
+                if (automatic) foreach (var app in Applications.Where(a => a.ReleaseStatus == "Checking.")) app.ReleaseStatus = "Scheduled check paused.";
+                releaseCheckGate.Release();
+            }
         }
     }
     private async Task SaveAsync(CancellationToken token)
@@ -162,11 +187,12 @@ public partial class MainViewModel : ObservableObject
         {
             var next = new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
                 CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
+                AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
                 SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
             await store.SaveAsync(next, token); saved = next; Accent = next.Accent;
             SaveStatus = "Preferences saved."; ChangedAppearance(); PreferencesSaved?.Invoke();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         { SaveStatus = "Could not save preferences. Use a six-digit hexadecimal accent and a writable local settings folder."; }
         catch (OperationCanceledException) { SaveStatus = "Save cancelled."; }
     }
@@ -178,6 +204,7 @@ public partial class MainViewModel : ObservableObject
             Theme = value.Theme; Accent = value.Accent; SidebarSide = value.SidebarSide; CompactNavigation = value.CompactNavigation;
             TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray;
             AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
+            AutomaticAppUpdateChecks = value.AutomaticAppUpdateChecks; AppCheckIntervalHours = value.AppCheckIntervalHours;
             foreach (var app in Applications) app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id);
         }
         finally { loading = false; }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3-beta.1
+
+- Add saved opt-in release checks for installed apps at launch and at reviewed 1/6/12/24-hour intervals.
+- Refresh inventory first, use saved channels, pause during active app operations or unsaved channel changes, and serialize manual/scheduled requests.
+- Stop/cancel scheduled checks on saved disable or exit and reject late results after preferences change. No package download, execution, startup entry or notification permission is added.
+- Add isolated timer, opt-in, channel, inventory, cancellation, concurrency and startup checks.
+- Handle invalid-data errors at UI boundaries so malformed settings, history, release metadata and staged bytes are reported while execution stays blocked.
+
 ## 0.2.2-beta.1
 
 - Add optional system tray with Open, installed-app launch shortcuts, update count, Check for Updates immediately above Exit, and the hub icon.

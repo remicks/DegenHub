@@ -41,7 +41,7 @@ public partial class MainViewModel
             SelfUpdateLatest = result.LatestVersion; SelfUpdateStatus = result.Status; SelfUpdateDownloadAvailable = result.Authenticated && result.DownloadAvailable;
         }
         catch (OperationCanceledException) { SelfUpdateStatus = token.IsCancellationRequested ? "Update check cancelled." : "Update check timed out."; }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException)
         { SelfUpdateStatus = "Update could not be authenticated or reached. Downloads and installation remain blocked."; }
     }
     private async Task DownloadSelfUpdateAsync(CancellationToken token)
@@ -54,7 +54,7 @@ public partial class MainViewModel
             SelfUpdateStatus = "Verified package staged in the local update cache. Installation remains disabled pending the updater helper and full trust lifecycle.";
         }
         catch (OperationCanceledException) { SelfUpdateStatus = token.IsCancellationRequested ? "Download cancelled." : "Download timed out."; }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
         { SelfUpdateStatus = "Download failed verification or could not complete. Check again before retrying; nothing was installed."; }
     }
 }

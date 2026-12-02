@@ -39,7 +39,8 @@ public partial class App : Application
             desktop.MainWindow = window;
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             var tray = new TrayController(model, window, () => new AvaloniaTrayHost(this));
-            desktop.Exit += (_, _) => { tray.Dispose(); timer.Stop(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel(); http.Dispose(); };
+            var appChecks = new InstalledUpdateScheduler(model, new DispatcherAppCheckTimer());
+            desktop.Exit += (_, _) => { appChecks.Dispose(); tray.Dispose(); timer.Stop(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel(); http.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

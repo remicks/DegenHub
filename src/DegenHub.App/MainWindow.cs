@@ -77,7 +77,7 @@ public sealed class MainWindow : Window, IManagementConsent
             if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; return; }
             if (!exitRequested && e.CloseReason != WindowCloseReason.ApplicationShutdown && model.SavedCloseToTray && IsTrayAvailable) { e.Cancel = true; Hide(); }
         };
-        Closed += (_, _) => { lifetime.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
+        Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance; lifetime.Dispose(); };
         Opened += async (_, _) =>
         {
@@ -91,7 +91,7 @@ public sealed class MainWindow : Window, IManagementConsent
             }
             try { await model.InitializeAsync(lifetime.Token); }
             catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             { model.Status = "Startup preferences or inventory could not be read. Defaults remain available."; }
         };
         ApplyAppearance(); ShowPage();
@@ -204,7 +204,7 @@ public sealed class MainWindow : Window, IManagementConsent
             var icon = new Image { Source = new Bitmap(source), Width = 52, Height = 52, VerticalAlignment = VerticalAlignment.Top };
             card.Children.Add(icon);
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException) { card.Children.Add(Text("DH", "gold")); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { card.Children.Add(Text("DH", "gold")); }
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(Text(app.Name, "heading")); body.Children.Add(Text(app.Description, "muted"));
         var versions = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -345,10 +345,18 @@ public sealed class MainWindow : Window, IManagementConsent
             BoundCheck("Keep DegenHub running in the tray when I close its window", nameof(model.CloseToTray)),
             BoundText(nameof(model.TrayStatus), model, "muted"),
             Text("Save to apply tray changes. Close-to-tray requires an available tray icon. Quit and the tray Exit action fully close the hub after active work finishes. Startup registration is off and is not changed by these settings.", "muted"))));
+        var appInterval = new ComboBox { ItemsSource = Preferences.AppCheckIntervals, HorizontalAlignment = HorizontalAlignment.Stretch };
+        appInterval.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(model.AppCheckIntervalHours)) { Source = model, Mode = BindingMode.TwoWay });
+        Avalonia.Automation.AutomationProperties.SetName(appInterval, "Installed-app check interval in hours");
+        stack.Children.Add(Panel(Stack(Text("Installed-app update checks", "heading"),
+            BoundCheck("Check installed applications at launch and periodically while DegenHub is open", nameof(model.AutomaticAppUpdateChecks)),
+            Text("Hours between checks", "muted"), appInterval,
+            BoundText(nameof(model.AutomaticAppCheckStatus), model, "muted"),
+            Text("Save to apply. Checks refresh inventory and read release metadata only. They pause during app operations or unsaved channel changes. They run in the background only when saved tray behavior keeps the hub open.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Update preferences", "heading"),
             Text("Checks run manually using the official GitHub API. DegenHub stores no GitHub credentials. Choose Stable or Beta separately on each application card.", "muted"),
             LabeledValue("Last check this session: ", nameof(model.LastChecked), model),
-            Text("Automatic checking for managed apps, unattended installation and startup registration will be added in later stages.", "muted"))));
+            Text("Unattended installation and startup registration remain unavailable. Scheduled checks never download or run an installer.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
             Text("Manual app operations check official release metadata, size and SHA-256, then ask you before execution. Checksums do not independently authenticate an unsigned publisher. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         return stack;

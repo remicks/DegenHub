@@ -82,7 +82,7 @@ public sealed class TrayController : IDisposable
             model.TrayStatus = model.SavedCloseToTray ? "Tray enabled. Closing the window keeps DegenHub running; use Quit or tray Exit to stop it." : "Tray enabled. Closing the window still exits DegenHub.";
             RefreshMenu(); ModelChanged(this, new(nameof(model.UpdateCount)));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
             if (!window.IsVisible) window.Reveal(); RemoveHost(); model.TrayStatus = "Tray could not be created. Closing the window will exit normally.";
         }

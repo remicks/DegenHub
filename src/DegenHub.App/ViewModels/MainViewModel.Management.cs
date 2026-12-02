@@ -35,7 +35,7 @@ public partial class MainViewModel
             OperationStatus = result.Message; Status = result.Message;
         }
         catch (OperationCanceledException) { OperationStatus = Status = "Operation cancelled before execution. A running native installer must be cancelled in its own window."; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         { OperationStatus = Status = ex.Message; }
         finally { operationCancellation = null; OperationBusy = false; DownloadIndeterminate = false; await RefreshActivityAsync(); }
     }
@@ -49,7 +49,7 @@ public partial class MainViewModel
             HistoryStatus = entries.Any(e => !e.IsFinal) ? "An unfinished operation needs review. New program execution is blocked until reviewed; no operation is replayed automatically."
                 : entries.Count == 0 ? "No saved operations yet." : "Saved activity is limited to 64 operations. Reviewed does not mean an interrupted operation succeeded.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         { OperationHistory.Clear(); HistoryStatus = "Operation history could not be read. Program execution is blocked; the original file has been retained."; }
     }
     public async Task ReviewOperationAsync(OperationEntry entry)
@@ -62,7 +62,7 @@ public partial class MainViewModel
             await ScanAsync(CancellationToken.None);
             Status = "Operation marked reviewed. Its outcome remains unconfirmed. Any retry needs a new plan and confirmation.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
         { Status = ex.Message; }
         finally { OperationBusy = false; await RefreshActivityAsync(); }
     }

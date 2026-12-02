@@ -1,13 +1,13 @@
-# DegenHub v0.2.2-beta.1
+# DegenHub v0.2.3-beta.1
 
-- Add an optional system tray with Open, installed-app launch shortcuts, update status, Check for Updates and Exit.
-- Save close-to-tray preferences explicitly, with the tray disabled by default and normal exit when unavailable.
-- Preserve confirmed app launching, active-setup exit guards and recovery of a hidden window when tray support is disabled.
+- Add opt-in installed-app update checks at launch and at saved 1/6/12/24-hour intervals.
+- Keep scheduled requests on saved release channels, refresh inventory first and pause during active work or unsaved channel changes.
+- Prevent overlapping checks, stop scheduling on saved disable and ignore late results without downloading or running packages.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.2-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.2-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.3-beta.1-x64.exe - per-user setup, optional desktop shortcut.
+- **Portable:** DegenHub-0.2.3-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
 - Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
 
 ## Testing app management

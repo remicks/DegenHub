@@ -10,7 +10,7 @@ The original foundation proposal remains a design snapshot. The owner subsequent
 | UI and inventory | Nine pages, themes, fonts, icons, saved preferences, registry/MSI detection | Real desktop/DPI/accessibility matrix; richer theme choices |
 | App management | Individually confirmed native install/update/launch/repair/uninstall; size/SHA-256 validation; downgrade/running-app guards | Portable adoption/staging, reviewed batch operations, native VM matrix |
 | Interruption handling | Bounded atomic history, cross-instance operation lease, durable execution boundary, explicit review without replay | Native crash/reboot/installer-child VM tests; no automatic rollback claimed |
-| Updates and tray | Per-app channels, manual checks, opt-in DegenHub metadata polling, optional tray/close-to-tray, validated tray launches | Managed-app scheduling, skipped versions, notifications, Update All |
+| Updates and tray | Per-app channels, manual checks, opt-in DegenHub/installed-app metadata polling, optional tray/close-to-tray, validated tray launches | Skipped versions, notifications, Update All |
 | Packaging and automation | Self-contained Windows x64 ZIP and per-user setup; CI/auditing; checksums; concise Discord announcements | Signed publishing, full trust lifecycle, reproducibility measurements |
 | Hardening | Isolated policy/HTTP/process/storage/UI checks | Real installer/upgrade/repair/uninstall tests, performance measurements and independent review |
 
@@ -18,13 +18,17 @@ The original foundation proposal remains a design snapshot. The owner subsequent
 
 Save up to 64 operation records locally, preserve unfinished records during retention, and persist the execution boundary before launching native setup. Unfinished records block new execution until explicitly reviewed. Review checks current inventory and running processes, but never claims the old operation succeeded, replays setup or changes installed files. An unavailable/corrupt journal blocks execution and retains evidence. One file lease serializes operations across hub windows for the current user.
 
-## Current increment: 0.2.2-beta.1
+## Completed increment: 0.2.2-beta.1
 
 Optional saved tray and close-to-tray settings, installed-app launch shortcuts through the existing confirmation flow, update/activity status, Check for Updates directly above Exit, explicit Quit and safe fallback when the tray is unavailable. No startup registration or new automatic checks are enabled. See [tray behavior and validation limits](Tray-Behavior.md).
 
+## Current increment: 0.2.3-beta.1
+
+Saved opt-in installed-app metadata checks at launch and at 1/6/12/24-hour intervals; fresh inventory, saved-channel guards, serialized manual/scheduled requests and cancellation/late-result handling. Invalid-data errors at UI boundaries now produce recoverable messages with unsafe actions blocked. See [scheduled check behavior](Scheduled-App-Checks.md).
+
 ## Following increments
 
-1. Opt-in managed-app update checks, skipped releases, bounded scheduling and deduplicated notification state. Checks never silently install packages.
+1. Skipped releases and deduplicated update-notification state, built on saved channels and metadata-only checks.
 2. Reviewed multi-app plans with serialized native setup, fresh per-app confirmation and individual outcomes. No cross-installer transaction claim.
 3. Download speed/ETA and bounded transient retries, with safe resume only after validators and Content-Range are implemented and tested.
 4. Explicit Windows VM validation and measured startup/idle/download performance. Use findings to select subsequent hardening work.

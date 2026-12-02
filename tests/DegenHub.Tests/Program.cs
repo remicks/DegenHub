@@ -25,6 +25,8 @@ internal static class Program
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
+            ScheduledCheckTests.RunAsync(Check).GetAwaiter().GetResult();
+            MalformedDataTests.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;

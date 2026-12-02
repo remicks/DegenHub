@@ -5,7 +5,7 @@ A Degenerates Inc. Project.
 
 DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications.
 
-## Unsigned testing beta - 0.2.2-beta.1
+## Unsigned testing beta - 0.2.3-beta.1
 
 Download the installer or portable ZIP from [GitHub prereleases](https://github.com/remicks/DegenHub/releases). Both beta packages include the .NET 10.0.15 runtime for Windows 11 x64. No signing key or separate .NET installation is required for manual testing. Windows may report an unknown publisher. Automatic package execution remains disabled.
 
@@ -23,6 +23,7 @@ Implemented:
 - Interactive install, update, launch, repair and uninstall with individual confirmation and live download progress.
 - Saved operation history, explicit interruption review without replay, and a cross-instance operation lock.
 - Optional saved tray/close-to-tray behavior, installed-app launch shortcuts and tray update checks.
+- Opt-in installed-app metadata checks at launch and at saved 1/6/12/24-hour intervals; no package download or execution.
 - Family fonts, navigation icons, a dedicated gold hub icon, company artwork and styled setup.
 
 Manual management uses each application's native installer/uninstaller. Official release assets must match their exact tag, name, size and GitHub SHA-256. Each operation requires explicit trust acknowledgment; GitHub checksums do not independently authenticate an unsigned publisher. See [interactive app management](docs/App-Management.md). DegenHub's unattended self-updater remains disabled with an empty pinned-key list; see [self-update authentication](docs/Self-Update-Authentication.md).
