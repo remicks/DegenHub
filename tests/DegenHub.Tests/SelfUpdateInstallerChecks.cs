@@ -35,9 +35,19 @@ internal static class SelfUpdateInstallerChecks
                 File.ReadAllText(Path.Combine(app, "Added.dll")) == "added", "Apply installs every packaged file");
             check(File.ReadAllText(Path.Combine(app, "runtimes", "keep.dll")) == "not in package", "Files outside the package are left alone");
             var journal = SelfUpdateInstaller.ReadJournal(app);
-            check(journal is { FromVersion: "0.1.0", ToVersion: "0.2.0" } && journal.Replaced.Count == 2 && journal.Added.Count == 1, "The rollback journal records replaced and added files");
+            check(journal is { FromVersion: "0.1.0", ToVersion: "0.2.0", Completed: true } && journal.Replaced.Count == 2 && journal.Added.Count == 1 &&
+                !SelfUpdateInstaller.HasInterruptedInstall(app), "The rollback journal records replaced and added files and marks completion");
+            Reject<IOException>(() => SelfUpdateInstaller.Extract(good, extracted), check, "Extraction never reuses or deletes an existing folder");
             check(SelfUpdateInstaller.RestorePrevious(app) == "0.1.0" && File.ReadAllText(Path.Combine(app, "DegenHub.App.exe")) == "old exe" &&
                 !File.Exists(Path.Combine(app, "Added.dll")) && SelfUpdateInstaller.ReadJournal(app) is null, "Restore puts the previous version back and removes added files");
+            // Simulate a crash after the journal recorded a replacement but before the original moved.
+            Directory.CreateDirectory(Path.Combine(app, SelfUpdateInstaller.BackupFolderName));
+            File.WriteAllText(Path.Combine(app, SelfUpdateInstaller.BackupFolderName, "update-journal.json"),
+                """{"FromVersion":"0.1.0","ToVersion":"0.2.0","Completed":false,"Replaced":["DegenHub.App.exe"],"Added":null}""");
+            check(SelfUpdateInstaller.HasInterruptedInstall(app), "An unfinished install is detected at startup");
+            SelfUpdateInstaller.RestorePrevious(app);
+            check(File.ReadAllText(Path.Combine(app, "DegenHub.App.exe")) == "old exe" && SelfUpdateInstaller.ReadJournal(app) is null,
+                "Recovery keeps an original that was never moved and tolerates missing journal lists");
             File.WriteAllText(Path.Combine(app, "coreclr.dll"), "bundled runtime");
             Reject<InvalidDataException>(() => SelfUpdateInstaller.Apply(extracted, app, "0.1.0", "0.2.0"), check, "A framework-dependent package cannot replace a self-contained install");
             check(File.ReadAllText(Path.Combine(app, "DegenHub.App.exe")) == "old exe" && SelfUpdateInstaller.ReadJournal(app) is null, "A refused package changes no files");

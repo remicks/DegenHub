@@ -3,13 +3,15 @@ using System.Globalization;
 using DegenHub.Infrastructure;
 namespace DegenHub.App;
 
-/// <summary>Handles the arguments an updated DegenHub receives from the copy that installed it.</summary>
+/// <summary>Handles the arguments an updated DegenHub receives from the copy that installed it, and interrupted installs.</summary>
 public static class SelfUpdateRestart
 {
     public const string AfterUpdate = "--after-update";
     public const string PreviousVersion = "--previous-version";
     /// <summary>The version the app was updated from, shown once after the restart.</summary>
     public static string? UpdatedFrom { get; private set; }
+    /// <summary>Set when startup found an unfinished install and put the previous files back.</summary>
+    public static string? RecoveryMessage { get; private set; }
     /// <summary>Removes restart arguments, waits for the previous process to exit and clears swap leftovers.</summary>
     public static string[] Consume(string[] args)
     {
@@ -27,5 +29,17 @@ public static class SelfUpdateRestart
         SelfUpdateInstaller.CleanTrash(AppContext.BaseDirectory);
         UpdatedFrom = args[3];
         return [];
+    }
+    /// <summary>
+    /// Runs before any UI loads. If a previous install stopped part-way (crash, power loss), the folder may hold a mix
+    /// of old and new files, so the journaled originals are put back first.
+    /// </summary>
+    public static void RecoverInterruptedInstall()
+    {
+        var folder = AppContext.BaseDirectory;
+        if (!SelfUpdateInstaller.HasInterruptedInstall(folder)) return;
+        try { RecoveryMessage = "An unfinished DegenHub update was found and version " + SelfUpdateInstaller.RestorePrevious(folder) + " was restored."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        { RecoveryMessage = "An unfinished DegenHub update could not be fully rolled back: " + ex.Message; }
     }
 }

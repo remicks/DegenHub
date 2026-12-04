@@ -38,6 +38,7 @@ public partial class App : Application
             var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []), new WorkspaceStore(directory));
             window.EnableSelfUpdates(version!.ToString());
             if (SelfUpdateRestart.UpdatedFrom is { } previous) model.ShowSelfUpdateResult(previous);
+            if (SelfUpdateRestart.RecoveryMessage is { } recovery) model.SelfUpdateStatus = recovery;
             desktop.MainWindow = window;
             Program.Instance?.StartRouting(ids => Dispatcher.UIThread.InvokeAsync(() => window.RouteActivationAsync(ids)));
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;

@@ -7,7 +7,7 @@ DegenHub discovers its own releases (manually, or at launch and every six hours 
 1. **Check DegenHub updates** finds the newest release in the chosen channel and verifies its signed manifest. Only then does **Install update** appear.
 2. **Install update** asks once. On confirmation DegenHub re-verifies the manifest, downloads the package, and checks its exact size and SHA-256 against the signed values.
 3. The package is hashed again immediately before extraction, then inspected: no path traversal, links, reserved folder names, oversized entries, or missing `DegenHub.App.exe`.
-4. Each file the package replaces moves to `_previous-version` in the app folder, and a journal records replaced and added files. Files outside the package are never touched. Any failure restores the backup.
+4. Each file the package replaces moves to `_previous-version` in the app folder. A journal records each step before it happens (written atomically) and is marked complete only after the last file, with `DegenHub.App.dll` and `DegenHub.App.exe` swapped last. Files outside the package are never touched. Any failure restores the backup, and restoring can safely be repeated after a partial failure. If an install is cut off (crash, power loss), the next start restores the previous files before any UI loads.
 5. DegenHub starts the new executable with `--after-update <pid> --previous-version <version>` and exits. The new copy waits for the old process, clears `_update-trash`, and shows "Updated from X to Y". If the new copy cannot start, the previous files are restored.
 6. **Restore previous version** puts the journaled files back and restarts. Uninstalling removes both update folders.
 
