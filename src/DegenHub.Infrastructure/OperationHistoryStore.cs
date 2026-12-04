@@ -41,7 +41,7 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
     public async Task SaveAsync(OperationEntry entry, CancellationToken token)
     {
         entry.Validate(); await gate.WaitAsync(token).ConfigureAwait(false);
-        string? temporary = null;
+        string? temporary = null; bool owned = false;
         try
         {
             var entries = (await ReadCoreAsync(token).ConfigureAwait(false)).ToList();
@@ -60,12 +60,12 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
             var target = Path.Combine(root, "operations.json"); UpdateCheckpointStore.SafePath(target);
             temporary = Path.Combine(root, "operations-" + Guid.NewGuid().ToString("N") + ".tmp");
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
-            { await output.WriteAsync(bytes, token).ConfigureAwait(false); await output.FlushAsync(token).ConfigureAwait(false); output.Flush(true); }
+            { owned = true; await output.WriteAsync(bytes, token).ConfigureAwait(false); await output.FlushAsync(token).ConfigureAwait(false); output.Flush(true); }
             token.ThrowIfCancellationRequested(); UpdateCheckpointStore.SafePath(target); File.Move(temporary, target, true); temporary = null;
         }
         finally
         {
-            if (temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            if (owned && temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             gate.Release();
         }
     }

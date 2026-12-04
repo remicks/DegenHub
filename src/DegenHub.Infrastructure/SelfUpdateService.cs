@@ -39,7 +39,7 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
     }
     public async Task<string> DownloadAsync(CancellationToken cancellationToken)
     {
-        await gate.WaitAsync(cancellationToken); string? temporary = null;
+        await gate.WaitAsync(cancellationToken); string? temporary = null; bool owned = false;
         try
         {
             if (manifestBytes is null || signatureBytes is null || tag is null) throw new InvalidOperationException("Authenticate an update before downloading.");
@@ -55,7 +55,7 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); long total = 0;
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
             {
-                byte[] buffer = new byte[65536]; int count;
+                owned = true; byte[] buffer = new byte[65536]; int count;
                 while ((count = await input.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) != 0)
                 {
                     total += count; if (total > manifest.SizeBytes) throw new InvalidDataException("Package exceeded signed size.");
@@ -71,7 +71,7 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
         }
         finally
         {
-            if (temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            if (owned && temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             gate.Release();
         }
     }

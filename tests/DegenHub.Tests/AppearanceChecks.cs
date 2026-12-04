@@ -99,6 +99,44 @@ internal static class AppearanceChecks
         {
             using var frame = window.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Narrow-Large-Text.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
+        var navigation = window.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Home");
+        model.Page = "Settings"; Settle();
+        check(ReferenceEquals(navigation, window.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Home")), "Page changes reuse navigation controls while updating selection");
+        var diagnostics = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PreviewDiagnostics");
+        diagnostics.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var reportDialog = window.OwnedWindows.Single();
+        check(reportDialog.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ExportPreview").IsReadOnly &&
+            reportDialog.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Copy JSON") &&
+            reportDialog.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Save JSON file"), "Diagnostic preview exposes read-only content with explicit copy/save actions");
+        if (screenshots)
+        {
+            using var report = reportDialog.CaptureRenderedFrame(); report!.Save("artifacts/previews/Diagnostics-Preview.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        reportDialog.Close(); Settle();
+        model.Page = "Themes"; Settle();
+        var exportProfile = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ExportAppearanceProfile");
+        exportProfile.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var profileDialog = window.OwnedWindows.Single();
+        var profileText = profileDialog.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ExportPreview").Text!;
+        check(profileText.Contains("BodyFont") && !profileText.Contains("Channels"), "Rendered profile export previews appearance without app settings");
+        profileDialog.Close(); Settle(); model.Page = "Settings"; Settle();
+        model.NavigationWidth = 320; window.Height = 560;
+        foreach (var side in new[] { "Left", "Right" })
+        {
+            model.SidebarSide = side; Settle(); Settle();
+            var save = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Save settings");
+            var discard = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Discard preview");
+            var footer = save.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel"));
+            var dirty = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == model.DirtyText);
+            Rect Bounds(Control control) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+            check(Bounds(footer).Contains(Bounds(save)) && Bounds(footer).Contains(Bounds(discard)) && Bounds(footer).Contains(Bounds(dirty)), "Large-text settings footer fits Save, Discard and dirty state with " + side + " navigation");
+            check(window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "PageScroll").Bounds.Height >= 100,
+                "Short large-text windows retain usable scrolling content with " + side + " navigation");
+        }
+        if (screenshots)
+        {
+            using var frame = window.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Settings-Narrow-Large-Text.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
         window.RequestExit(); Settle();
     }
     private static MainViewModel MakeModel(Store store) => new(new Inventory(), new Releases(), store);

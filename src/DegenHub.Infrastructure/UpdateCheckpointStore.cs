@@ -26,17 +26,18 @@ public sealed class UpdateCheckpointStore(string directory) : IUpdateCheckpointS
         SafePath(root); Directory.CreateDirectory(root); SafePath(root);
         var destination = Path.Combine(root, "update-checkpoint.json"); SafePath(destination);
         var temporary = Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp");
+        bool owned = false;
         try
         {
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
             {
-                await JsonSerializer.SerializeAsync(output, checkpoint, cancellationToken: token);
+                owned = true; await JsonSerializer.SerializeAsync(output, checkpoint, cancellationToken: token);
                 await output.FlushAsync(token); output.Flush(true);
             }
             token.ThrowIfCancellationRequested(); SafePath(destination);
             File.Move(temporary, destination, true);
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        finally { if (owned) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
     }
     public static void SafePath(string path)
     {

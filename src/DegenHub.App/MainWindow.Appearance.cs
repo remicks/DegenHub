@@ -98,7 +98,7 @@ public sealed partial class MainWindow
                 BoundCheck("Rounded cards and controls", nameof(model.RoundedCorners)), LabelChoice("Navigation side", ["Left", "Right"], nameof(model.SidebarSide)),
                 NumberSetting("Expanded navigation width", nameof(model.NavigationWidth), 180, 320, 10), BoundCheck("Compact navigation", nameof(model.CompactNavigation)),
                 BoundCheck("Keep DegenHub above other windows", nameof(model.AlwaysOnTop)), reset,
-                Text("Save settings keeps the preview. Discard restores your saved appearance. App icons retain their original branding, while navigation follows your chosen accent.", "muted"))));
+                Text("Save settings keeps the preview. Discard restores your saved appearance. App icons retain their original branding, while navigation follows your chosen accent.", "muted"))), ProfileSharingControls());
     }
     private Control NumberSetting(string label, string property, int minimum, int maximum, int increment = 1)
     {

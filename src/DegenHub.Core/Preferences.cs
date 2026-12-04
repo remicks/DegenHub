@@ -48,4 +48,12 @@ public interface IPreferencesStore
 {
     Task<(Preferences Value, string? Warning)> LoadAsync(CancellationToken cancellationToken);
     Task SaveAsync(Preferences preferences, CancellationToken cancellationToken);
+    async Task<Preferences> UpdateAsync(Preferences baseline, Preferences desired, CancellationToken token)
+    {
+        var (current, warning) = await LoadAsync(token);
+        if (warning is not null) throw new InvalidDataException("Existing preferences must be recovered before saving changes.");
+        var merged = PreferenceChanges.Merge(baseline, desired, current);
+        await SaveAsync(merged, token);
+        return merged;
+    }
 }

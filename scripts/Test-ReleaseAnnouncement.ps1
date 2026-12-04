@@ -1,3 +1,4 @@
+param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]*)?$')][string]$Version = '0.1.2-beta.1')
 $ErrorActionPreference = 'Stop'
 $priorHook = $env:DISCORD_WEBHOOK_URL
 $priorSummary = $env:GITHUB_STEP_SUMMARY
@@ -7,21 +8,21 @@ $global:DegenHubTestPosts = 0
 $global:DegenHubTestPayload = $null
 $global:DegenHubTestDraft = $false
 $global:DegenHubTestMissing = $false
-$tag = 'v0.1.2-beta.1'
+$tag = 'v' + $Version
 $global:DegenHubTestRelease = [pscustomobject]@{
   draft=$false; prerelease=$true; tag_name=$tag
   html_url="https://github.com/remicks/DegenHub/releases/tag/$tag"
   published_at='2026-12-02T00:00:00Z'
   assets=@(
-    [pscustomobject]@{name='DegenHub-Setup-0.1.2-beta.1-x64.exe';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/DegenHub-Setup-0.1.2-beta.1-x64.exe"},
-    [pscustomobject]@{name='DegenHub-0.1.2-beta.1-win-x64.zip';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/DegenHub-0.1.2-beta.1-win-x64.zip"},
+    [pscustomobject]@{name="DegenHub-Setup-$Version-x64.exe";state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/DegenHub-Setup-$Version-x64.exe"},
+    [pscustomobject]@{name="DegenHub-$Version-win-x64.zip";state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/DegenHub-$Version-win-x64.zip"},
     [pscustomobject]@{name='SHA256SUMS.txt';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/SHA256SUMS.txt"}
   )
 }
 function Invoke-RestMethod {
   param([Uri]$Uri,[string]$Method,$Headers,[int]$MaximumRedirection,[int]$TimeoutSec,[string]$ContentType,$Body)
   if ($MaximumRedirection -ne 0) { throw 'Redirect protection missing.' }
-  if ($Method -eq 'Get' -and $Uri.AbsoluteUri -eq 'https://api.github.com/repos/remicks/DegenHub/releases/tags/v0.1.2-beta.1') {
+  if ($Method -eq 'Get' -and $Uri.AbsoluteUri -eq ('https://api.github.com/repos/remicks/DegenHub/releases/tags/' + $global:DegenHubTestRelease.tag_name)) {
     $copy = $global:DegenHubTestRelease | ConvertTo-Json -Depth 8 | ConvertFrom-Json
     $copy.draft = $global:DegenHubTestDraft
     if ($global:DegenHubTestMissing) { $copy.assets = @() }

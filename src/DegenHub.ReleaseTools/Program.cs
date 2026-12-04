@@ -39,5 +39,5 @@ try
     else { Console.Error.WriteLine("Usage: manifest <package> <version> <sequence> <sourceCommit> <output> | sign <manifest> <private-key.pem> <output> | key-id <public-key.pem>"); return 2; }
     return 0;
 }
-catch (Exception ex) when (ex is IOException or ArgumentException or CryptographicException or UnauthorizedAccessException)
+catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or CryptographicException or UnauthorizedAccessException)
 { Console.Error.WriteLine("Release metadata operation failed (" + ex.GetType().Name + "). Check inputs locally; no private-key details are logged."); return 1; }

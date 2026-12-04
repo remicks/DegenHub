@@ -60,7 +60,7 @@ public sealed class UpdateManifestVerifier
         if (checkpoint is not null &&
             (manifest.Sequence < checkpoint.Sequence ||
              manifest.Sequence == checkpoint.Sequence && hash != checkpoint.ManifestSha256 ||
-             now < checkpoint.LastVerifiedUtc.AddMinutes(-5)))
+             checkpoint.LastVerifiedUtc - now > TimeSpan.FromMinutes(5)))
             throw new InvalidDataException("Update rollback, sequence reuse or backward clock detected.");
         return manifest;
     }
@@ -73,7 +73,7 @@ public sealed class UpdateManifestVerifier
             value.Sequence is <= 0 or > 9007199254740991 || value.SizeBytes is <= 0 or > MaximumPackageBytes ||
             value.Sha256 is null || !Regex.IsMatch(value.Sha256, @"\A[a-f0-9]{64}\z", RegexOptions.CultureInvariant) ||
             value.SourceCommit is null || !Regex.IsMatch(value.SourceCommit, @"\A[a-f0-9]{40}\z", RegexOptions.CultureInvariant) ||
-            value.IssuedUtc > now.AddMinutes(5) || value.ExpiresUtc <= now || value.ExpiresUtc <= value.IssuedUtc ||
+            value.IssuedUtc - now > TimeSpan.FromMinutes(5) || value.ExpiresUtc <= now || value.ExpiresUtc <= value.IssuedUtc ||
             value.ExpiresUtc - value.IssuedUtc > TimeSpan.FromDays(30))
             throw new InvalidDataException("Update manifest violates identity, size, freshness or version policy.");
     }

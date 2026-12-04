@@ -24,6 +24,7 @@ public partial class MainViewModel
         OperationBusy = true; OperationName = action + " " + app.Name; DownloadPercent = 0;
         using var cancellation = new CancellationTokenSource(); operationCancellation = cancellation;
         var progress = new Progress<ManagementProgress>(value => {
+            if (!ReferenceEquals(operationCancellation, cancellation) || !OperationBusy) return;
             OperationStatus = value.Stage + value.TransferText;
             DownloadPercent = value.Percent; DownloadIndeterminate = value.Total is null; Status = app.Name + ": " + OperationStatus;
         });

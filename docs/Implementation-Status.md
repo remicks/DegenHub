@@ -56,11 +56,13 @@ In-operation partial installer resume with strong validators, strict Content-Ran
 
 Restrict failure cleanup to staging files successfully created by this operation. A failed exclusive CreateNew does not authorize deleting unknown file/directory contents. Owned partial cleanup and final integrity checks remain in place. Native UI tools and direct DNS/network access remain unavailable for live validation.
 
-## Current increment: 0.2.11-beta.1
+## Completed increment: 0.2.11-beta.1
 
 Fix partial installer theme overrides using consistent native dark styling and an RMPCS-inspired preferences/finish flow. Add unchecked optional app choices with curated startup handoff, local channel review, complete inventory checks, installed-app skipping and individually confirmed sequential installs. See [installer experience](Installer-Experience.md). Native UI/DPI/VM validation remains pending.
 
 ## Following increments
+
+Version 0.2.12 reliability/support work addresses the December 3 audit and adds diagnostic previews, read-only repair readiness and appearance-profile sharing. See [reliability and support](Reliability-and-Support.md) for behavior, validation limits and the remaining suggestion queue. The exact v0.2.12 tag retains unsigned testing prerelease status.
 
 1. Explicit Windows VM validation of install/update/repair/uninstall, crash/reboot handling and native installer-child behavior; full desktop/idle measurements.
 2. Live network validation of server resume/fallback behavior; use findings to choose further transfer or lifecycle hardening.

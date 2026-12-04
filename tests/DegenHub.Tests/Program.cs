@@ -34,6 +34,8 @@ internal static class Program
             TransferChecks.RunAsync(Check).GetAwaiter().GetResult();
             ResumeTransferChecks.RunAsync(Check).GetAwaiter().GetResult();
             SetupAppChecks.RunAsync(Check).GetAwaiter().GetResult();
+            AuditRegressionChecks.RunAsync(Check).GetAwaiter().GetResult();
+            SupportFeatureChecks.RunAsync(Check).GetAwaiter().GetResult();
             RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -245,6 +247,7 @@ internal static class Program
         window.Close(); Settle();
         RunTrayUi();
         AppearanceChecks.RunUi(Check, screenshots);
+        SetupAvailabilityUiChecks.Run(Check, screenshots);
         var cacheModel = MakeModel(); var cacheWindow = new MainWindow(cacheModel); cacheWindow.Show(); Settle();
         var images = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (int cycle = 0; cycle < 2; cycle++)

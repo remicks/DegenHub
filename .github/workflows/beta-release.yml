@@ -34,7 +34,7 @@ jobs:
         run: |
           [xml]$props = Get-Content Directory.Build.props -Raw
           $version = [string]$props.Project.PropertyGroup.Version
-          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$') { throw 'Only explicitly versioned beta builds may publish here.' }
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]*)?$') { throw 'Only explicitly versioned unsigned testing builds may publish here.' }
           if ([string]::IsNullOrWhiteSpace($env:DISCORD_WEBHOOK_URL)) { throw 'Add DISCORD_WEBHOOK_URL before publishing.' }
           "VERSION=$version" >> $env:GITHUB_ENV
           "TAG=v$version" >> $env:GITHUB_ENV
@@ -49,6 +49,7 @@ jobs:
           dotnet tests/DegenHub.Tests/bin/Release/net10.0-windows/DegenHub.Tests.dll
           if ($LASTEXITCODE) { throw 'Tests failed.' }
           ./scripts/Test-ReleaseAnnouncement.ps1
+          ./scripts/Test-ReleaseAnnouncement.ps1 -Version $env:VERSION
       - name: Build installer and portable beta
         shell: pwsh
         run: ./scripts/Package-Beta.ps1 -Version $env:VERSION

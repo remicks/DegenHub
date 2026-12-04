@@ -1,25 +1,28 @@
-# DegenHub v0.2.11-beta.1
+# DegenHub v0.2.12
 
-- Refresh setup with consistent native dark controls, gold headings, larger Segoe UI layout and RMPCS-inspired preference/finish pages.
-- Offer unchecked RMPCS, LootDrop and RustyLlama choices during DegenHub installation, followed by channel and plan review in the hub.
-- Install selected new apps one at a time with individual verification/confirmation; leave installed apps in place and skip the handoff in silent setup.
+- Fix settings overwrites between hub windows, incomplete installation detection, and narrow layouts with large text.
+- Guide optional-app setup with channel availability checks and explicit Beta choices before plan review.
+- Add diagnostic report previews, exact-version repair-readiness checks, and appearance-profile sharing.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.11-beta.1-x64.exe - per-user setup, optional desktop shortcut.
-- **Portable:** DegenHub-0.2.11-beta.1-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
-- Release packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
+- **Installer:** DegenHub-Setup-0.2.12-x64.exe - per-user setup with optional app selection.
+- **Portable:** DegenHub-0.2.12-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
+- Packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
+- SHA256SUMS.txt records package hashes; publish-locks.json records runtime-specific dependencies.
 
-## Appearance and checks
+## Reliability and support
 
-Themes provides live preview, Save/Discard, reset, font licenses and layout controls. Existing app icons retain their branding, and chosen fonts preserve navigation glyphs. Scheduled installed-app checks default off and read metadata only; they never download or run a package. Complete font notices are in the licenses folder.
+Settings merge explicit edits under a shared writer lease, preserving newer saved choices and unsaved previews. Unsupported or linked installation registrations now block management with incomplete-inventory warnings. Responsive save controls retain usable scrolling space at large text sizes. Reused navigation controls reduce synthetic navigation allocations by approximately 32%; native startup/idle performance has not been measured.
+
+Settings provides a previewable diagnostic JSON report built from allowlisted app/version/outcome fields, excluding paths, usernames, raw errors and credentials. Nothing is uploaded automatically. App details offers a read-only exact-version repair-readiness check. Themes can export or import validated appearance profiles; imports require review and remain a preview until saved. App channels, scheduling and trust settings are excluded.
 
 ## Testing app management
 
-Choose Beta on RMPCS and LootDrop cards to include their testing releases. RustyLlama currently has stable releases. The hub uses exact official installers and validates GitHub size/SHA-256 metadata. Each execution requires a trust acknowledgment. Native installers and uninstallers own UAC, progress, cancellation, prerequisites and data-removal options. Close the target app first. Repair reinstalls the registered version; it never silently upgrades or downgrades. Portable-copy adoption is not supported.
+Choose Stable or Beta separately for each app. Setup checks availability and explains when an explicit Beta choice is needed; it never silently switches channels. Official installer size/SHA-256 checks, fresh inventory, individual execution consent, native setup ownership and downgrade guards remain intact. Repair requires the exact installed version. Portable-copy adoption is not supported.
 
-This is an unsigned testing prerelease. Checksums detect byte changes relative to GitHub release metadata; they do not independently authenticate a publisher. DegenHub's own unattended update execution remains disabled and no signing key is embedded. Windows may display an unknown-publisher warning; protections are not disabled or bypassed.
+This is an **unsigned testing prerelease**, using the exact tag v0.2.12. Checksums verify bytes relative to GitHub metadata; they do not independently authenticate a publisher. DegenHub's unattended self-update execution remains disabled, and no signing key is embedded. Windows may display an unknown-publisher warning; protections are not disabled or bypassed.
 
-Automated checks cover isolated management logic, HTTP and process fixtures, invalid signatures/checksums, preferences and rendered UI. They do not execute real installers. Clean Windows VM testing of install, upgrade, launch, repair, cancellation and uninstall remains necessary before stable release.
+The Release build and all 512 isolated/headless checks passed before publication preparation. The publishing workflow repeats the dependency audit, build, tests, packaged-host smoke test and installer compilation. Real installer lifecycle, DPI/accessibility, clipboard and file-picker validation remain pending; automated fixtures do not establish those results.
 
-Report issues at https://github.com/remicks/DegenHub/issues with app version, Windows version, screen scaling and reproduction steps. Remove credentials, private paths, chats, model data and webhook URLs from shared logs/screenshots.
+Report issues at https://github.com/remicks/DegenHub/issues with hub/app versions, Windows version, display scaling and reproduction steps. Preview diagnostic reports before sharing and remove private information from screenshots.

@@ -47,8 +47,8 @@ public partial class MainViewModel
             if (setup)
             {
                 var result = await inventory.ScanAsync(token);
+                ApplyInventory(result);
                 if (result.Warnings.Count > 0) throw new InvalidDataException("Installation inventory is incomplete. No selected app will be installed.");
-                foreach (var app in Applications) app.Installations = result.Installations.Where(i => i.AppId == app.Definition.Id).ToArray();
             }
             var steps = new List<UpdateBatchStep>();
             foreach (var candidate in candidates)
