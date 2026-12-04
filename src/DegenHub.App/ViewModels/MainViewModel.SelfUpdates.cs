@@ -84,7 +84,7 @@ public partial class MainViewModel
             "DegenHub will download the update, check its publisher signature and file hash, replace its program files and restart. " +
             "Your settings, history and managed apps are not changed. The current version is kept so you can restore it.", "Install and restart")) return;
         if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before updating DegenHub."; return; }
-        SelfUpdateInstallAvailable = false; OperationBusy = true; OperationName = "DegenHub update";
+        SelfUpdateInstallAvailable = false; OperationBusy = true; OperationName = "DegenHub update"; DownloadIndeterminate = true;
         string? extracted = null; VerifiedUpdatePackage? package = null; bool restarting = false;
         try
         {
@@ -108,8 +108,15 @@ public partial class MainViewModel
         {
             if (extracted is not null) TryDelete(() => Directory.Delete(extracted, true));
             if (package is not null) TryDelete(() => File.Delete(package.Path));
+            DownloadIndeterminate = false;
             if (!restarting) { OperationBusy = false; RefreshRollbackState(); }
         }
+    }
+    // Mirror self-update progress to the Downloads page and the status line, not only the Settings panel.
+    partial void OnSelfUpdateStatusChanged(string value)
+    {
+        if (OperationBusy && OperationName == "DegenHub update") OperationStatus = value;
+        Status = value;
     }
     private async Task RollbackSelfUpdateAsync(CancellationToken token)
     {

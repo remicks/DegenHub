@@ -107,6 +107,10 @@ public static class SelfUpdateInstaller
     public static void Apply(string extractedDirectory, string appDirectory, string fromVersion, string toVersion)
     {
         appDirectory = Path.GetFullPath(appDirectory);
+        // A framework-dependent package over a self-contained install would leave an app that needs a system .NET runtime.
+        foreach (var runtimeFile in new[] { "coreclr.dll", "hostfxr.dll" })
+            if (File.Exists(Path.Combine(appDirectory, runtimeFile)) && !File.Exists(Path.Combine(extractedDirectory, runtimeFile)))
+                throw new InvalidDataException("This update package does not include the .NET runtime that this DegenHub install uses. Nothing was changed.");
         var backup = Path.Combine(appDirectory, BackupFolderName);
         if (Directory.Exists(backup)) MoveDirectory(backup, Path.Combine(appDirectory, TrashFolderName, "old-backup-" + Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(backup);

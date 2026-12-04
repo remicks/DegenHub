@@ -17,14 +17,16 @@ public sealed partial class MainWindow : ISelfUpdateHost
     private Task<bool> ConfirmSelfUpdateOnUiAsync(string title, string message, string action)
     {
         Reveal();
-        var dialog = new Window { Title = "DegenHub update", Width = 520, SizeToContent = SizeToContent.Height, CanResize = false,
+        // Same shape as the other consent dialogs: scrolling body, fixed footer, Cancel first and default.
+        var dialog = new Window { Title = "DegenHub update — DegenHub", Width = 560, Height = 300, MinWidth = 420, MinHeight = 240, CanResize = true,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var cancel = new Button { Content = "Cancel", IsCancel = true }; cancel.Click += (_, _) => dialog.Close(false);
-        var proceed = new Button { Content = action, IsDefault = true, Classes = { "primary" }, Margin = new(8, 0, 0, 0) }; proceed.Click += (_, _) => dialog.Close(true);
-        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true }; cancel.Click += (_, _) => dialog.Close(false);
+        var proceed = new Button { Content = action, Classes = { "primary" } }; proceed.Click += (_, _) => dialog.Close(true);
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8, Margin = new(24, 12, 24, 24) };
         buttons.Children.Add(cancel); buttons.Children.Add(proceed);
-        var body = Stack(Text(title, "title"), Text(message, "muted"), buttons); body.Margin = new(24);
-        dialog.Content = body;
+        var grid = new Grid { RowDefinitions = new("*,Auto") };
+        grid.Children.Add(new ScrollViewer { Content = Stack(Text(title, "title"), Text(message, "muted")), Margin = new(24) });
+        Grid.SetRow(buttons, 1); grid.Children.Add(buttons); dialog.Content = grid;
         return dialog.ShowDialog<bool>(this);
     }
     private WrapPanel SelfUpdateActions(Button manualDownloads)
