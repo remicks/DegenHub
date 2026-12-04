@@ -20,9 +20,17 @@ internal static class MalformedDataTests
         await model.ReviewOperationAsync(new(Guid.NewGuid(), "rmpcs", AppAction.Uninstall, "1.0.0", null, now, now, OperationStage.NeedsReview));
         check(!model.OperationBusy && model.Status.Contains("Fixture malformed"), "Invalid recovery data is shown as an error without inventing a reviewed result");
         await model.SelfUpdateCheckCommand.ExecuteAsync(null);
-        check(!model.SelfUpdateDownloadAvailable && model.SelfUpdateStatus.Contains("blocked"), "Malformed self-update metadata leaves download disabled without an unhandled exception");
-        self.BadCheck = false; await model.SelfUpdateCheckCommand.ExecuteAsync(null); await model.SelfUpdateDownloadCommand.ExecuteAsync(null);
-        check(!model.SelfUpdateDownloadAvailable && model.SelfUpdateStatus.Contains("failed verification"), "Invalid staged-update bytes remain a recoverable UI failure");
+        check(!model.SelfUpdateInstallAvailable && model.SelfUpdateStatus.Contains("Nothing was downloaded"), "Malformed self-update metadata leaves install disabled without an unhandled exception");
+        var appFolder = Path.Combine(Path.GetTempPath(), "DegenHub-MalformedSelfUpdate-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(appFolder); File.WriteAllText(Path.Combine(appFolder, "DegenHub.App.exe"), "fixture");
+        try
+        {
+            var host = new Host(appFolder); model.SelfUpdateHost = host;
+            self.BadCheck = false; await model.SelfUpdateCheckCommand.ExecuteAsync(null); await model.SelfUpdateInstallCommand.ExecuteAsync(null);
+            check(!model.SelfUpdateInstallAvailable && !model.OperationBusy && host.Restarts == 0 && model.SelfUpdateStatus.Contains("not installed") &&
+                File.ReadAllText(Path.Combine(appFolder, "DegenHub.App.exe")) == "fixture", "Invalid update bytes remain a recoverable UI failure and never touch program files");
+        }
+        finally { Directory.Delete(appFolder, true); }
     }
     private sealed class Inventory : IInstallationInventory
     { public Task<InventoryResult> ScanAsync(CancellationToken token) => Task.FromResult(new InventoryResult([], [])); }
@@ -48,6 +56,14 @@ internal static class MalformedDataTests
     {
         public bool BadCheck = true;
         public Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken token) => BadCheck ? throw new InvalidDataException("Fixture malformed update.") : Task.FromResult(new SelfUpdateResult("Fixture only", "1.0.0", true, true));
-        public Task<string> DownloadAsync(CancellationToken token) => throw new InvalidDataException("Fixture malformed bytes.");
+        public Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken token) => throw new InvalidDataException("Fixture malformed bytes.");
+    }
+    private sealed class Host(string folder) : ISelfUpdateHost
+    {
+        public int Restarts;
+        public string AppDirectory => folder;
+        public string CurrentVersion => "0.1.0";
+        public Task<bool> ConfirmSelfUpdateAsync(string title, string message, string action) => Task.FromResult(true);
+        public void RestartIntoInstalled(string previousVersion) => Restarts++;
     }
 }

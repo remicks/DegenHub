@@ -68,7 +68,7 @@ internal static class SelfUpdateChecks
             check(result.Authenticated && result.DownloadAvailable, "Self-update check verifies signature and persists checkpoint");
             check((await checkpoint.LoadAsync(default))?.Sequence == 2, "Verified high-water checkpoint survives reload");
             var output = await service.DownloadAsync(default);
-            check(File.ReadAllBytes(output).SequenceEqual(package), "Download stages exact authenticated bytes without extraction");
+            check(File.ReadAllBytes(output.Path).SequenceEqual(package) && output.Version == "0.2.0" && output.Sha256 == manifest.Sha256, "Download stages exact authenticated bytes with their signed identity");
             check(!Directory.EnumerateFiles(Path.Combine(temp, "cache"), "*.partial").Any(), "Successful staging leaves no partial files");
             using var badClient = new HttpClient(new UpdateFixture(raw, signature, package.Select(b => (byte)(b ^ 1)).ToArray()));
             var badService = new SelfUpdateService(new(badClient), verifier, checkpoint, current!, Path.Combine(temp, "bad-cache"));

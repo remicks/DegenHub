@@ -1,6 +1,19 @@
 # DegenHub self-update authentication - development stage
 
-This change adds manual self-update discovery, opt-in launch/six-hour checks while the hub is open, and experimental authenticated package staging. Automatic installation and the updater helper remain disabled.
+DegenHub discovers its own releases (manually, or at launch and every six hours when opted in) and installs a signed update with one confirmation, the same way RustyLlama does. Nothing installs without the user's click.
+
+## Install flow
+
+1. **Check DegenHub updates** finds the newest release in the chosen channel and verifies its signed manifest. Only then does **Install update** appear.
+2. **Install update** asks once. On confirmation DegenHub re-verifies the manifest, downloads the package, and checks its exact size and SHA-256 against the signed values.
+3. The package is hashed again immediately before extraction, then inspected: no path traversal, links, reserved folder names, oversized entries, or missing `DegenHub.App.exe`.
+4. Each file the package replaces moves to `_previous-version` in the app folder, and a journal records replaced and added files. Files outside the package are never touched. Any failure restores the backup.
+5. DegenHub starts the new executable with `--after-update <pid> --previous-version <version>` and exits. The new copy waits for the old process, clears `_update-trash`, and shows "Updated from X to Y". If the new copy cannot start, the previous files are restored.
+6. **Restore previous version** puts the journaled files back and restarts. Uninstalling removes both update folders.
+
+Installation is refused for network or linked app folders, development build output, and folders the user cannot write. `ExecutionPolicy.CanExecutePackage` stays false: there is still no unattended installation. A per-user Inno install keeps its original version in Apps & features until the next full installer run.
+
+The rest of this document describes the trust boundary that gates the flow above.
 
 ## Implemented boundary
 
@@ -13,7 +26,7 @@ This change adds manual self-update discovery, opt-in launch/six-hour checks whi
 - A separate atomic checkpoint remembers the highest authenticated sequence and manifest hash. Invalid state blocks checks instead of silently resetting it.
 - Only a verified manifest enables a download. Sources and each redirect are allowlisted, response sizes/deadlines bounded, and bytes streamed to a unique partial file with cancellation.
 - Completed downloads must match signed size/hash. Metadata freshness and checkpoint are checked again after download before committing a uniquely named cache ZIP.
-- There is no archive extraction, installer launch, process termination, self-replacement or elevation.
+- Extraction and self-replacement happen only after the user confirms an authenticated update, as described above. There is no installer launch, elevation or unattended execution.
 
 The shipped Assets/update-trust.json contains an EMPTY key list. Consequently real downloads stay disabled until a publisher key is explicitly pinned in a reviewed build. All successful signature/download tests use throwaway in-memory keys and synthetic bytes.
 

@@ -16,7 +16,7 @@ internal static class Program
             }
             catch { return 1; }
         }
-        try { DegenHub.Core.SetupAppRequest.ParseArguments(args); }
+        try { args = SelfUpdateRestart.Consume(args); DegenHub.Core.SetupAppRequest.ParseArguments(args); }
         catch (InvalidDataException) { return 2; }
         try
         {

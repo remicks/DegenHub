@@ -33,11 +33,11 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             if (manifest.Version != release.Version.ToString() || release.Prerelease && manifest.Channel != "beta") throw new InvalidDataException("Signed and discovered release identity disagree.");
             await checkpoints.SaveAsync(new(manifest.Sequence, Hash(raw), now), deadline.Token).ConfigureAwait(false);
             manifestBytes = raw; signatureBytes = signature; tag = release.Tag; checkedChannel = channel;
-            return new("Publisher signature verified. Download can stage the package; installation remains disabled.", manifest.Version, true, true);
+            return new("DegenHub " + manifest.Version + " is available and its publisher signature is verified.", manifest.Version, true, true);
         }
         finally { gate.Release(); }
     }
-    public async Task<string> DownloadAsync(CancellationToken cancellationToken)
+    public async Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken); string? temporary = null; bool owned = false;
         try
@@ -67,7 +67,8 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await checkpoints.LoadAsync(deadline.Token).ConfigureAwait(false));
             deadline.Token.ThrowIfCancellationRequested(); UpdateCheckpointStore.SafePath(cache);
             var target = Path.Combine(cache, "verified-" + Guid.NewGuid().ToString("N") + ".zip");
-            File.Move(temporary, target); temporary = null; return target;
+            File.Move(temporary, target); temporary = null;
+            return new(target, manifest.Version, manifest.SizeBytes, manifest.Sha256);
         }
         finally
         {

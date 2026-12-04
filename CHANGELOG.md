@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- One-click DegenHub self-update, modelled on RustyLlama: Install update asks once, then downloads, checks the publisher signature and SHA-256, swaps the program files, and restarts into the new version. Settings, history and managed apps are untouched.
+- Keep the replaced files in `_previous-version` with a journal, add a Restore previous version button, and roll back automatically if a swap fails or the new copy cannot start.
+- Rehash the staged package against its signed size and hash right before extraction; refuse unsafe archives, network or linked install folders and development builds.
+- Remove the rollback and swap folders on uninstall.
+- Installation still requires a pinned publisher key in `update-trust.json`; the shipped key list is empty, so the button stays hidden until a signed release and reviewed key exist. See docs/Self-Update-Authentication.md.
+
 ## 0.2.14 (unsigned testing prerelease)
 
 - Single-click the tray icon to toggle the hub window: hide when visible, show when hidden, or restore when minimized.

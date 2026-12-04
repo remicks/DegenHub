@@ -26,6 +26,7 @@ internal static class Program
             if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
+            SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
             ScheduledCheckTests.RunAsync(Check).GetAwaiter().GetResult();

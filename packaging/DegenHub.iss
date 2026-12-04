@@ -58,6 +58,10 @@ Name: "app_lootdrop"; Description: "LootDrop - free game discovery"; GroupDescri
 Name: "app_rustyllama"; Description: "RustyLlama - local and cloud AI management"; GroupDescription: "Optional apps (review after DegenHub is installed):"; Flags: unchecked
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[UninstallDelete]
+; Created by in-app updates: the rollback copy and swap leftovers.
+Type: filesandordirs; Name: "{app}\_previous-version"
+Type: filesandordirs; Name: "{app}\_update-trash"
 [Icons]
 Name: "{autoprograms}\DegenHub"; Filename: "{app}\DegenHub.App.exe"
 Name: "{autodesktop}\DegenHub"; Filename: "{app}\DegenHub.App.exe"; Tasks: desktopicon

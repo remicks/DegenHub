@@ -36,12 +36,14 @@ public partial class App : Application
             timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };
             model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };
             var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []), new WorkspaceStore(directory));
+            window.EnableSelfUpdates(version!.ToString());
+            if (SelfUpdateRestart.UpdatedFrom is { } previous) model.ShowSelfUpdateResult(previous);
             desktop.MainWindow = window;
             Program.Instance?.StartRouting(ids => Dispatcher.UIThread.InvokeAsync(() => window.RouteActivationAsync(ids)));
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             var tray = new TrayController(model, window, () => new AvaloniaTrayHost(this));
             var appChecks = new InstalledUpdateScheduler(model, new DispatcherAppCheckTimer());
-            desktop.Exit += (_, _) => { appChecks.Dispose(); tray.Dispose(); timer.Stop(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel(); http.Dispose(); };
+            desktop.Exit += (_, _) => { appChecks.Dispose(); tray.Dispose(); timer.Stop(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateInstallCommand.Cancel(); http.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

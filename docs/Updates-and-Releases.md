@@ -17,7 +17,7 @@ Publish unsigned beta runs on version changes on main or manual dispatch, using 
 A public repository supplies a stable release endpoint:
 https://api.github.com/repos/remicks/DegenHub/releases
 
-The hub now also discovers its own releases. Manual and opt-in scheduled checks, an experimental signed-manifest verifier, and non-executing package staging are implemented. The embedded key list is empty, so live downloads stay blocked. Restart/recovery, installation and the full trust lifecycle are not implemented. See [self-update authentication](Self-Update-Authentication.md).
+The hub now also discovers its own releases. Manual and opt-in scheduled checks, a signed-manifest verifier, and a one-click user-confirmed install with restart and rollback are implemented. The embedded key list is empty, so live downloads and installs stay blocked until a reviewed publisher key is pinned and releases ship a signed manifest for the self-contained ZIP. The full trust lifecycle (key rotation, revocation, thresholds) is not implemented. See [self-update authentication](Self-Update-Authentication.md).
 
 Before enabling executable self-updates, establish signed catalog/manifest trust, key management, downgrade protection, package and publisher policy, and an independently running verified update helper. Adjacent hashes do not establish authenticity.
 
