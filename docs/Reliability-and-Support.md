@@ -1,6 +1,6 @@
-# Reliability fixes and beta support tools (unreleased)
+# Reliability fixes and beta support tools (v0.2.12)
 
-This increment follows the December 3 audit. It does not change the published beta version, add signing keys, publish a release or modify real application installations.
+Version 0.2.12 follows the December 3 audit and remains an unsigned testing prerelease. No signing keys were added and development checks did not modify real application installations.
 
 ## Settings and installation safety
 
@@ -46,7 +46,7 @@ Local Release build passed with zero warnings/errors and all **512 checks passed
 
 The December 3 baseline allocated 637,610,408 cumulative managed bytes over 180 synthetic page visits. The final comparison allocated 435,086,784 bytes (31.8% less), taking 1,798 ms elapsed and 3,156 ms aggregate process CPU on .NET 10.0.14, with five reused image sources. The generated record is `artifacts/performance/navigation.json`. Allocation improvements are not retained-heap measurements or proof of native startup/idle improvements. Timing varies with host load.
 
-Native installer/DPI/accessibility, file-picker/clipboard integration, live release/transfer behavior and the real install/update/repair/uninstall/crash/reboot matrix still require Windows desktop/VM validation. Local NuGet advisory lookup was blocked by DNS; the draft PR's normal CI performs a fresh locked restore with audit enabled. No dependency version was changed without a verified restore.
+Native installer/DPI/accessibility, file-picker/clipboard integration, live release/transfer behavior and the real install/update/repair/uninstall/crash/reboot matrix still require Windows desktop/VM validation. Local NuGet advisory lookup was blocked by DNS; CI performs a fresh locked restore with audit enabled. No dependency version was changed without a verified restore.
 
 ## Remaining suggestion queue
 

@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^(?<numeric>[0-9]+\.[0-9]+\.[0-9]+)-beta\.[1-9][0-9]*$') { throw 'Expected a version like 0.1.2-beta.1.' }
+if ($Version -notmatch '^(?<numeric>[0-9]+\.[0-9]+\.[0-9]+)(?:-beta\.[1-9][0-9]*)?$') { throw 'Expected a version like 0.2.12 or 0.2.12-beta.1.' }
 $numeric = $Matches.numeric
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root

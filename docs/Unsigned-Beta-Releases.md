@@ -2,7 +2,7 @@
 
 The owner explicitly authorized unsigned beta prereleases for manual testing with friends. No signing key is required for manual downloads. This does not authorize unsigned automatic installation.
 
-Publish unsigned beta runs on version changes on main or manual dispatch. It accepts only a project version of the form major.minor.patch-beta.N. It restores and audits locked solution dependencies, builds, runs the isolated app and Discord-fixture checks, publishes a self-contained Windows x64 app with .NET 10.0.15, smoke-tests that packaged host, compiles the per-user Inno installer, and records asset hashes and runtime-specific dependency locks. See [incremental publication](Beta-Publishing.md).
+Publish unsigned beta runs on version changes on main or manual dispatch. It accepts a project version of the form major.minor.patch or major.minor.patch-beta.N. Both formats are published as unsigned testing prereleases; a numeric tag does not promote the release to stable. It restores and audits locked solution dependencies, builds, runs the isolated app and Discord-fixture checks, publishes a self-contained Windows x64 app with .NET 10.0.15, smoke-tests that packaged host, compiles the per-user Inno installer, and records asset hashes and runtime-specific dependency locks. See [incremental publication](Beta-Publishing.md).
 
 The workflow uploads every asset to a draft first, then publishes that draft as a GitHub prerelease. Assets are never overwritten. A failed/uncertain creation must be inspected before rerunning.
 
