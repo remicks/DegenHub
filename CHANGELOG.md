@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Merge explicit settings edits across hub windows under a shared writer lease, preserving newer saved values and unsaved local previews.
+- Report rejected installation registrations as incomplete inventory and explain health/repair readiness before management.
+- Preflight optional-app channels with explicit Beta guidance, cancellation and stale-result guards.
+- Keep the settings footer and content usable at narrow/large-text sizes; improve accessible control names and reuse navigation controls.
+- Add previewable allowlisted diagnostic JSON, read-only exact-version repair checks and validated appearance-profile sharing.
+- Restrict temporary-file cleanup to owned files, handle extreme checkpoint dates safely and remove unused UI scaffolding.
+- Keep current unsigned-beta execution safeguards and published version unchanged. See docs/Reliability-and-Support.md.
+
 ## 0.2.11-beta.1
 
 - Replace partial manual installer recoloring with consistent native dark styling, guarded gold headings, Segoe UI sizing and RMPCS-inspired preference/finish flow.

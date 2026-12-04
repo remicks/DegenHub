@@ -40,7 +40,7 @@ public partial class MainViewModel : ObservableObject
     public IRelayCommand CancelCommand { get; }
     public string InstalledCount => Applications.Count(a => a.IsDetected).ToString();
     public string UpdateCount => Applications.Count(a => a.HasUpdate).ToString();
-    public string SelectedText => $"{Applications.Count(a => a.Selected)} selected";
+    
     public string ResultsText => $"{VisibleApplications.Count} applications";
     public bool EmptyResults => VisibleApplications.Count == 0;
     public bool IsDirty => AppearanceIsDirty || Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
@@ -93,8 +93,13 @@ public partial class MainViewModel : ObservableObject
     }
     partial void OnSidebarSideChanged(string value) => ChangedAppearance();
     partial void OnCompactNavigationChanged(bool value) => ChangedAppearance();
-    partial void OnTrayEnabledChanged(bool value) { if (!value) CloseToTray = false; ChangedAppearance(); }
-    partial void OnCloseToTrayChanged(bool value) { if (value) TrayEnabled = true; ChangedAppearance(); }
+    partial void OnTrayEnabledChanged(bool value) { if (!value) CloseToTray = false; ChangedPreferences(); }
+    partial void OnCloseToTrayChanged(bool value) { if (value) TrayEnabled = true; ChangedPreferences(); }
+    private void ChangedPreferences()
+    {
+        if (loading) return;
+        OnPropertyChanged(nameof(IsDirty)); OnPropertyChanged(nameof(DirtyText));
+    }
     private void ChangedAppearance()
     {
         if (loading) return;
@@ -103,7 +108,7 @@ public partial class MainViewModel : ObservableObject
     private void CardsChanged()
     {
         if (loading) return;
-        foreach (var property in new[] { nameof(InstalledCount), nameof(UpdateCount), nameof(SelectedText), nameof(IsDirty), nameof(DirtyText) })
+        foreach (var property in new[] { nameof(InstalledCount), nameof(UpdateCount), nameof(IsDirty), nameof(DirtyText) })
             OnPropertyChanged(property);
         OnPropertyChanged(nameof(CanReviewUpdateBatch)); RefreshUpdateNotices(); RefreshVisible();
     }
@@ -130,13 +135,13 @@ public partial class MainViewModel : ObservableObject
         {
             Status = "Reading supported Windows installation registrations…";
             var result = await inventory.ScanAsync(token);
-            foreach (var app in Applications) app.Installations = result.Installations.Where(i => i.AppId == app.Definition.Id).ToArray();
+            ApplyInventory(result);
             Status = result.Warnings.Count == 0 ? "Inventory refreshed. Detected files have not been authenticated."
                 : string.Join(" ", result.Warnings);
         }
-        catch (OperationCanceledException) { Status = "Inventory scan cancelled."; }
+        catch (OperationCanceledException) { ApplyInventory(new([], ["Inventory scan cancelled."])); Status = "Inventory scan cancelled."; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException)
-        { Status = "Inventory could not be read. No system changes were made."; }
+        { ApplyInventory(new([], ["Inventory unavailable."])); Status = "Inventory could not be read. No system changes were made."; }
     }
     private Task CheckAsync(CancellationToken token) => CheckReleasesAsync(token, false);
     private async Task CheckReleasesAsync(CancellationToken token, bool automatic)
@@ -201,21 +206,35 @@ public partial class MainViewModel : ObservableObject
             await preferenceWriteGate.WaitAsync(token); entered = true;
             if (UseCustomAccent && (!AppearanceCatalog.ValidHex(Accent) || AccentRed is < 0 or > 255 || AccentGreen is < 0 or > 255 || AccentBlue is < 0 or > 255 || AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue) != Accent.ToUpperInvariant()))
                 throw new InvalidDataException("The RGB and hexadecimal accent must agree before saving.");
-            var next = new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
-                ThemeMode = ThemeMode, UseCustomAccent = UseCustomAccent, BodyFont = BodyFont, HeadingFont = HeadingFont, TextSize = TextSize,
-                Density = Density, RoundedCorners = RoundedCorners, AlwaysOnTop = AlwaysOnTop, NavigationWidth = NavigationWidth,
-                CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
-                AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
-                SkippedReleases = new(saved.SkippedReleases, StringComparer.Ordinal),
-                AcknowledgedUpdates = new(saved.AcknowledgedUpdates, StringComparer.Ordinal),
-                SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) }.Validate();
-            await store.SaveAsync(next, token); saved = next; Accent = next.Accent;
+            var next = CapturePreferences().Validate();
+            next = await store.UpdateAsync(saved, next, token); saved = next; Apply(next);
             SaveStatus = "Preferences saved."; ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         { SaveStatus = "Could not save preferences. Use a six-digit hexadecimal accent and a writable local settings folder."; }
         catch (OperationCanceledException) { SaveStatus = "Save cancelled."; }
         finally { if (entered) preferenceWriteGate.Release(); }
+    }
+    private Preferences CapturePreferences() => new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
+            ThemeMode = ThemeMode, UseCustomAccent = UseCustomAccent, BodyFont = BodyFont, HeadingFont = HeadingFont, TextSize = TextSize,
+            Density = Density, RoundedCorners = RoundedCorners, AlwaysOnTop = AlwaysOnTop, NavigationWidth = NavigationWidth,
+            CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
+            AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
+            SkippedReleases = new(saved.SkippedReleases, StringComparer.Ordinal),
+            AcknowledgedUpdates = new(saved.AcknowledgedUpdates, StringComparer.Ordinal), Animations = saved.Animations,
+            SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) };
+    private void RebasePreferences(Preferences latest)
+    {
+        var preview = PreferenceChanges.RebasePreview(saved, CapturePreferences(), latest);
+        var rgb = (AccentRed, AccentGreen, AccentBlue);
+        bool keepRgb = preview.UseCustomAccent == true && preview.Accent == Accent;
+        saved = latest; Apply(preview);
+        if (keepRgb)
+        {
+            syncingAccent = true;
+            try { AccentRed = rgb.AccentRed; AccentGreen = rgb.AccentGreen; AccentBlue = rgb.AccentBlue; }
+            finally { syncingAccent = false; }
+        }
     }
     private void Apply(Preferences value)
     {

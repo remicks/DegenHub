@@ -23,10 +23,10 @@ public partial class MainViewModel
         SelfUpdateCheckCommand = new AsyncRelayCommand(CheckSelfUpdateAsync);
         SelfUpdateDownloadCommand = new AsyncRelayCommand(DownloadSelfUpdateAsync, () => SelfUpdateDownloadAvailable);
     }
-    partial void OnAutomaticSelfUpdateChecksChanged(bool value) => ChangedAppearance();
+    partial void OnAutomaticSelfUpdateChecksChanged(bool value) => ChangedPreferences();
     partial void OnSelfUpdateChannelChanged(ReleaseChannel value)
     {
-        SelfUpdateDownloadAvailable = false; SelfUpdateLatest = "Not checked"; SelfUpdateStatus = "Channel changed. Check again to authenticate a release."; ChangedAppearance();
+        SelfUpdateDownloadAvailable = false; SelfUpdateLatest = "Not checked"; SelfUpdateStatus = "Channel changed. Check again to authenticate a release."; ChangedPreferences();
     }
     partial void OnSelfUpdateDownloadAvailableChanged(bool value) => SelfUpdateDownloadCommand?.NotifyCanExecuteChanged();
     private async Task CheckSelfUpdateAsync(CancellationToken token)

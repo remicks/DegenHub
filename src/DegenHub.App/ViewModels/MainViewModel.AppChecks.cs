@@ -13,8 +13,8 @@ public partial class MainViewModel
     public bool SavedAutomaticAppUpdateChecks => saved.AutomaticAppUpdateChecks;
     public int SavedAppCheckIntervalHours => saved.AppCheckIntervalHours;
     public bool SavedAppChannelsSelected => Applications.All(a => a.Channel == saved.Channels.GetValueOrDefault(a.Definition.Id));
-    partial void OnAutomaticAppUpdateChecksChanged(bool value) => ChangedAppearance();
-    partial void OnAppCheckIntervalHoursChanged(int value) => ChangedAppearance();
+    partial void OnAutomaticAppUpdateChecksChanged(bool value) => ChangedPreferences();
+    partial void OnAppCheckIntervalHoursChanged(int value) => ChangedPreferences();
     private bool AutomaticOptionsCurrent(Preferences options) => saved.AutomaticAppUpdateChecks && !OperationBusy && SavedAppChannelsSelected &&
         saved.AppCheckIntervalHours == options.AppCheckIntervalHours && BuiltInCatalog.Applications.All(a => saved.Channels.GetValueOrDefault(a.Id) == options.Channels.GetValueOrDefault(a.Id));
     private async Task CheckAutomaticAppsAsync(CancellationToken token)
@@ -25,8 +25,8 @@ public partial class MainViewModel
         {
             var result = await inventory.ScanAsync(token);
             if (!AutomaticOptionsCurrent(options)) return;
+            ApplyInventory(result);
             if (result.Warnings.Count > 0) { AutomaticAppCheckStatus = "Scheduled check paused because installation inventory is incomplete."; return; }
-            foreach (var app in Applications) app.Installations = result.Installations.Where(i => i.AppId == app.Definition.Id).ToArray();
             if (!Applications.Any(a => a.IsDetected)) { AutomaticAppCheckStatus = "No supported installed apps were found. No release request was sent."; return; }
             await CheckReleasesAsync(token, true);
         }

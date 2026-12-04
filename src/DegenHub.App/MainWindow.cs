@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private readonly Border saveFooter = new() { Classes = { "panel" }, Margin = new(0, 12, 0, 0) };
     private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<string, Bitmap> imageAssets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Button Button, StackPanel Label)> navigationButtons = new(StringComparer.Ordinal);
     private bool exitRequested;
     public bool IsTrayAvailable { get; set; }
     public void Reveal()
@@ -56,8 +57,14 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var titles = new StackPanel { Spacing = 6 }; titles.Children.Add(heading); titles.Children.Add(subheading);
         header.Children.Add(titles);
         var headerActions = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        headerActions.Children.Add(CommandButton("Refresh inventory", model.ScanCommand));
-        headerActions.Children.Add(CommandButton("Check for updates", model.CheckCommand, primary: true));
+        var refreshInventory = CommandButton("Refresh inventory", model.ScanCommand);
+        var checkUpdates = CommandButton("Check for updates", model.CheckCommand, primary: true);
+        Avalonia.Automation.AutomationProperties.SetName(refreshInventory, "Refresh inventory");
+        Avalonia.Automation.AutomationProperties.SetName(checkUpdates, "Check for updates");
+        ToolTip.SetTip(refreshInventory, "Refresh supported installation registrations");
+        ToolTip.SetTip(checkUpdates, "Check official releases for updates");
+        headerActions.Children.Add(refreshInventory);
+        headerActions.Children.Add(checkUpdates);
         headerActions.Children.Add(CommandButton("Cancel", model.CancelCommand));
         foreach (var action in headerActions.Children) action.Margin = new(0, 0, 8, 8);
         Grid.SetColumn(headerActions, 1); header.Children.Add(headerActions);
@@ -65,10 +72,13 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         header.SizeChanged += (_, e) => {
             bool narrow = e.NewSize.Width < 720;
             if (narrow == headerNarrow) return; headerNarrow = narrow;
+            refreshInventory.Content = narrow ? "Refresh" : "Refresh inventory";
+            checkUpdates.Content = narrow ? "Check updates" : "Check for updates";
             header.ColumnDefinitions = new(narrow ? "*" : "*,Auto"); header.RowDefinitions = new(narrow ? "Auto,Auto" : "Auto");
             Grid.SetColumn(headerActions, narrow ? 0 : 1); Grid.SetRow(headerActions, narrow ? 1 : 0); headerActions.Margin = new(0, narrow ? 12 : 0, 0, 0);
         };
         main.Children.Add(header);
+        SizeChanged += (_, e) => subheading.IsVisible = e.NewSize.Height >= 680;
         var noticeActions = new WrapPanel { Orientation = Orientation.Horizontal };
         var reviewUpdates = new Button { Content = "Review updates", Name = "ReviewUpdates" };
         reviewUpdates.Click += (_, _) => model.ReviewUpdates(); noticeActions.Children.Add(reviewUpdates);
@@ -80,7 +90,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Grid.SetRow(notice, 1); main.Children.Add(notice);
         var scroll = new ScrollViewer { Name = "PageScroll", Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 2); main.Children.Add(scroll);
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        var footer = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 8 };
         footer.Children.Add(CommandButton("Save settings", model.SaveCommand, true));
         footer.Children.Add(CommandButton("Discard preview", model.DiscardCommand));
         var dirty = BoundText(nameof(model.DirtyText), model); dirty.VerticalAlignment = VerticalAlignment.Center;
@@ -89,6 +99,8 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         saveBox.Children.Add(BoundText(nameof(model.SaveStatus), model, "muted")); saveFooter.Child = saveBox;
         Grid.SetRow(saveFooter, 3); main.Children.Add(saveFooter);
         var status = BoundText(nameof(model.Status), model, "muted"); status.Margin = new(0, 12, 0, 0);
+        status.MaxLines = 3; status.TextTrimming = TextTrimming.CharacterEllipsis;
+        var fullStatus = BoundText(nameof(model.Status), model); fullStatus.MaxWidth = 480; ToolTip.SetTip(status, fullStatus);
         status.Classes.Add("small"); Grid.SetRow(status, 4); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
@@ -122,10 +134,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(model.Page)) { BuildRail(); ShowPage(); }
+        if (e.PropertyName == nameof(model.Page)) { UpdateNavigationSelection(); ShowPage(); }
     }
     private void BuildRail()
     {
+        navigationButtons.Clear();
         var dock = new DockPanel { LastChildFill = true };
         var brand = new StackPanel { Spacing = 8, Margin = new(6, 12, 0, 22) };
         var brandRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -140,9 +153,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         DockPanel.SetDock(brand, Dock.Top); dock.Children.Add(brand);
         var bottom = new StackPanel { Spacing = 8 };
         var collapse = new Button { Content = model.CompactNavigation ? "›" : "Collapse navigation", HorizontalAlignment = HorizontalAlignment.Stretch };
+        Avalonia.Automation.AutomationProperties.SetName(collapse, "Toggle compact navigation");
         ToolTip.SetTip(collapse, "Toggle compact navigation"); collapse.Click += (_, _) => model.CompactNavigation = !model.CompactNavigation;
         bottom.Children.Add(collapse);
         var quit = new Button { Content = model.CompactNavigation ? "×" : "Quit DegenHub", HorizontalAlignment = HorizontalAlignment.Stretch };
+        Avalonia.Automation.AutomationProperties.SetName(quit, "Quit DegenHub");
         ToolTip.SetTip(quit, "Quit DegenHub"); quit.Click += (_, _) => RequestExit(); bottom.Children.Add(quit);
         if (!model.CompactNavigation) bottom.Children.Add(Text(DisplayVersion + " · Development", "muted"));
         DockPanel.SetDock(bottom, Dock.Bottom); dock.Children.Add(bottom);
@@ -160,8 +175,17 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             ToolTip.SetTip(button, page); Avalonia.Automation.AutomationProperties.SetName(button, page);
             button.Click += (_, _) => model.Page = page;
             navigation.Children.Add(button);
+            navigationButtons[page] = (button, label);
         }
         dock.Children.Add(new ScrollViewer { Content = navigation }); rail.Child = dock;
+    }
+    private void UpdateNavigationSelection()
+    {
+        foreach (var (page, entry) in navigationButtons)
+        {
+            entry.Button.Classes.Set("selected", page == model.Page);
+            foreach (var text in entry.Label.Children.OfType<TextBlock>()) text.Classes.Set("gold", page == model.Page);
+        }
     }
     private void ShowPage()
     {
@@ -257,13 +281,14 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         ToolTip.SetTip(channel, "Beta includes stable and prerelease versions. Changing channel requires a new check.");
         Avalonia.Automation.AutomationProperties.SetName(channel, app.Name + " release channel"); actions.Children.Add(channel);
         var action = new Button { Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "ManagePrimary" };
-        action.Click += async (_, _) => await model.ManageAsync(app, Enum.Parse<AppAction>(app.ActionText));
+        action.Bind(IsEnabledProperty, new Binding(nameof(app.CanManage)) { Source = app });
+        action.Click += async (_, _) => await model.ManageAsync(app, app.PrimaryAction);
         action.Bind(ContentControl.ContentProperty, new Binding(nameof(app.ActionText)) { Source = app }); actions.Children.Add(action);
         var maintenance = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var kind in new[] { AppAction.Launch, AppAction.Repair, AppAction.Uninstall })
         {
             var button = new Button { Content = kind.ToString(), Classes = { "small" }, Padding = new(8, 6), MinHeight = 32, Margin = new(0, 0, 4, 4) };
-            button.Bind(IsEnabledProperty, new Binding(nameof(app.IsDetected)) { Source = app });
+            button.Bind(IsEnabledProperty, new Binding(nameof(app.CanMaintain)) { Source = app });
             button.Click += async (_, _) => await model.ManageAsync(app, kind); maintenance.Children.Add(button);
         }
         actions.Children.Add(maintenance);
@@ -283,10 +308,13 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private async Task ShowDetailsAsync(AppCardViewModel app)
     {
         var details = Stack(Text(app.Name, "title"), Text(app.ChannelText + " channel", "gold"),
-            Text(app.DetectionDetails, "muted"), Text("Release notes", "heading"),
+            BoundText(nameof(app.HealthSummary), app, "gold"), Text(app.DetectionDetails, "muted"), Text("Repair readiness", "heading"),
+            BoundText(nameof(app.RepairReadiness), app, "muted"), Text("Release notes", "heading"),
             Text(app.Release?.Notes is { Length: > 0 } notes ? notes : "Check releases to load notes.", "muted"),
             Text("Manual operations require individual confirmation. Unattended package execution remains disabled.", "muted"));
         var repository = new Button { Content = "GitHub repository" }; repository.Click += (_, _) => OpenRepository(app); details.Children.Add(repository);
+        var health = new Button { Content = "Check exact-version repair readiness", Name = "CheckRepairReadiness" };
+        health.Click += async (_, _) => await model.CheckRepairReadinessAsync(app); details.Children.Add(health);
         details.Children.Add(BoundText(nameof(app.SkippedText), app, "muted"));
         var skip = new Button { Content = "Skip this update version" }; skip.Bind(IsEnabledProperty, new Binding(nameof(app.CanSkipRelease)) { Source = app });
         skip.Click += async (_, _) => await model.SetSkippedReleaseAsync(app, false); details.Children.Add(skip);
@@ -294,6 +322,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         clearSkip.Click += async (_, _) => await model.SetSkippedReleaseAsync(app, true); details.Children.Add(clearSkip);
         var dialog = new Window { Title = app.Name + " · DegenHub", Width = 680, Height = 600,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = details, Margin = new(24) } };
+        var close = new Button { Content = "Close", IsCancel = true, IsDefault = true }; close.Click += (_, _) => dialog.Close(); details.Children.Add(close);
         await dialog.ShowDialog(this);
     }
     private void OpenRepository(AppCardViewModel app)
@@ -418,6 +447,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             Text("Unattended installation and startup registration remain unavailable. Scheduled checks never download or run an installer.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
             Text("Manual app operations check official release metadata, size and SHA-256, then ask you before execution. Checksums do not independently authenticate an unsigned publisher. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
+        var diagnostics = new Button { Content = "Preview diagnostic report", Name = "PreviewDiagnostics" };
+        diagnostics.Click += async (_, _) => await ShowDiagnosticReportAsync();
+        stack.Children.Add(Panel(Stack(Text("Diagnostics", "heading"),
+            Text("Preview a report containing app versions, registration counts and operation outcomes. Paths, usernames, release notes, raw errors and credentials are excluded. Nothing is uploaded.", "muted"), diagnostics)));
         return stack;
     }
     private static Control HelpPage() => Stack(
@@ -429,7 +462,12 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Text("Copyright (C) 2026 remicks (Degenerates Inc.). Code is licensed under GPL-3.0, with no warranty. You may use, modify and share it under that license; read the included LICENSE file. Bundled third-party components and artwork retain their own terms.", "muted"),
         Text("An optional home for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications. Every application retains its own repository, release cycle and independent operation.", "muted"),
         Text("No telemetry. No embedded credentials. Interactive app management; unattended self-update execution stays disabled.", "muted")));
-    private Control LabelChoice(string label, string[] values, string property) => Stack(Text(label, "muted"), Choice(values, property, model));
+    private Control LabelChoice(string label, string[] values, string property)
+    {
+        var choice = Choice(values, property, model);
+        Avalonia.Automation.AutomationProperties.SetName(choice, label);
+        return Stack(Text(label, "muted"), choice);
+    }
     private Control BoundCheck(string label, string property)
     {
         var check = new CheckBox { Content = Text(label) };
@@ -468,9 +506,5 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var button = new Button { Content = label, Command = command };
         if (primary) button.Classes.Add("primary"); return button;
     }
-    private static Button DisabledButton(string label, string reason)
-    {
-        var button = new Button { Content = label, IsEnabled = false };
-        ToolTip.SetTip(button, reason); return button;
-    }
+
 }

@@ -19,7 +19,7 @@ public partial class MainViewModel
             if (clear) skips.Remove(app.Definition.Id); else skips[app.Definition.Id] = version!;
             // Persist only this explicit release preference. Unsaved appearance/channels stay in preview.
             var next = (saved with { SkippedReleases = skips }).Validate();
-            await store.SaveAsync(next, CancellationToken.None); saved = next;
+            RebasePreferences(await store.UpdateAsync(saved, next, CancellationToken.None));
             app.SkippedVersion = version;
             Status = clear ? "Skipped update cleared for " + app.Name + "." : $"Skipped {version} for {app.Name}. Newer versions will still be offered.";
             SaveStatus = "Release preference saved. Other unsaved settings remain in preview.";

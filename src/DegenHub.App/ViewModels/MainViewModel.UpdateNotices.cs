@@ -29,7 +29,7 @@ public partial class MainViewModel
             var acknowledged = new Dictionary<string, string>(saved.AcknowledgedUpdates, StringComparer.Ordinal);
             foreach (var version in versions) acknowledged[version.Key] = version.Value;
             var next = (saved with { AcknowledgedUpdates = acknowledged }).Validate();
-            await store.SaveAsync(next, CancellationToken.None); saved = next;
+            RebasePreferences(await store.UpdateAsync(saved, next, CancellationToken.None));
             RefreshUpdateNotices();
             Status = "Update notice dismissed. The updates remain available on the Updates page.";
         }

@@ -29,6 +29,8 @@ internal static class SelfUpdateChecks
             throw new InvalidOperationException("FAIL: " + name);
         }
         check(verifier.Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, null).Sequence == 2, "Valid pinned-key manifest authenticates");
+        check(verifier.Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now,
+            new(1, new string('a', 64), DateTimeOffset.MinValue.AddMinutes(1))).Sequence == 2, "Extreme old checkpoint timestamps do not overflow clock comparison");
         Reject(() => new UpdateManifestVerifier([]).Verify(raw, signature, manifest.Tag, current!, ReleaseChannel.Stable, now, null), "Missing trusted keys fail closed");
         Reject(() => verifier.Verify(raw.Concat(new byte[] { 32 }).ToArray(), signature, manifest.Tag, current!, ReleaseChannel.Stable, now, null), "Any manifest-byte tampering fails signature verification");
         using var unknown = RSA.Create(3072);

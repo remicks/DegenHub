@@ -62,6 +62,8 @@ Fix partial installer theme overrides using consistent native dark styling and a
 
 ## Following increments
 
+Unreleased reliability/support work now addresses the December 3 audit and adds diagnostic previews, read-only repair readiness and appearance-profile sharing. See [reliability and support](Reliability-and-Support.md) for behavior, validation limits and the remaining suggestion queue. This work does not publish another beta automatically.
+
 1. Explicit Windows VM validation of install/update/repair/uninstall, crash/reboot handling and native installer-child behavior; full desktop/idle measurements.
 2. Live network validation of server resume/fallback behavior; use findings to choose further transfer or lifecycle hardening.
 

@@ -20,7 +20,7 @@ public sealed class WindowsInventory : IInstallationInventory
                 if (app.Installer == InstallerFamily.MsiBootstrapper) ReadMsi(app, detected, cancellationToken);
                 else ReadUninstall(app, detected, cancellationToken);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or ArgumentException or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidDataException or ArgumentException or System.ComponentModel.Win32Exception)
             {
                 warnings.Add(app.Name + ": installation information was unavailable.");
             }
@@ -60,22 +60,35 @@ public sealed class WindowsInventory : IInstallationInventory
             using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, view);
             var name = app.Installer == InstallerFamily.InnoSetup ? app.InstallerIdentity + "_is1" : app.InstallerIdentity;
             using var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name, writable: false);
-            if (key?.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string location)
+            if (key is null) continue;
+            if (key.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string location)
                 Add(app, location, "Current user", "Matching uninstall registration; executable not authenticated.", result,
                     key.GetValue("DisplayVersion") as string, null, key.GetValue("UninstallString") as string);
+            else throw new InvalidDataException("Matching registration has no supported install location.");
         }
     }
     private static void Add(AppDefinition app, string folder, string scope, string evidence, List<DetectedInstallation> result,
         string? registeredVersion = null, string? productCode = null, string? uninstall = null)
     {
-        if (folder.Length > 32767 || !Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal)) return;
+        if (folder.Length > 32767 || !Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal)) throw new InvalidDataException("Matching registration uses an unsupported install path.");
         // Normalize before any filesystem probe: forward-slash UNC paths are network paths too.
         folder = Path.GetFullPath(folder);
-        if (folder.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(folder)!).DriveType == DriveType.Network) return;
+        if (folder.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(folder)!).DriveType == DriveType.Network) throw new InvalidDataException("Matching registration uses a network install path.");
         var executable = Path.GetFullPath(Path.Combine(folder, app.Executable));
+        var ancestors = new Stack<string>();
+        for (string? path = executable; path is not null; path = Path.GetDirectoryName(path)) ancestors.Push(path);
+        // Check parents first: do not probe a descendant through an unchecked junction.
+        foreach (var path in ancestors)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Matching registration uses a linked install path.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
         bool present = File.Exists(executable);
-        for (string? path = executable; path is not null; path = Path.GetDirectoryName(path))
-            if ((File.Exists(path) || Directory.Exists(path)) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
         var version = registeredVersion;
         if (present)
         {

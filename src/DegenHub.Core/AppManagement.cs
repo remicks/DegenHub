@@ -69,7 +69,7 @@ public static class PackagePolicy
         if (action == AppAction.Launch && !installed!.ExecutablePresent) throw new InvalidOperationException("Program files are missing. Use Repair.");
         if (action is AppAction.Install or AppAction.Update or AppAction.Repair)
         {
-            if (release is null) throw new InvalidOperationException("No installer is available in this channel. RMPCS and LootDrop currently require Beta.");
+            if (release is null) throw new InvalidOperationException("No installer is available in this channel. Review release availability and explicitly choose another channel if appropriate.");
             if (installed is not null)
             {
                 if (!TryInstalledVersion(installed.Version, out var current) || current is null) throw new InvalidOperationException("Installed version is unknown; no installer will be run.");

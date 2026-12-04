@@ -1,0 +1,112 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Input.Platform;
+using Avalonia.Platform.Storage;
+using DegenHub.Infrastructure;
+namespace DegenHub.App;
+
+public sealed partial class MainWindow
+{
+    private Task ShowDiagnosticReportAsync() => ShowExportPreviewAsync("Diagnostic report", model.BuildDiagnosticReport(), "DegenHub-diagnostics.json",
+        "Only the shown fields are included. Review before copying or saving. Nothing is uploaded automatically.");
+
+    private async Task ShowExportPreviewAsync(string title, string text, string suggestedName, string explanation)
+    {
+        var dialog = new Window { Title = title + " - DegenHub", Width = 720, Height = 640, MinWidth = 480, MinHeight = 400,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var preview = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Name = "ExportPreview" };
+        Avalonia.Automation.AutomationProperties.SetName(preview, title + " content");
+        var feedback = Text(explanation, "muted");
+        var copy = new Button { Content = "Copy JSON" };
+        copy.Click += async (_, _) =>
+        {
+            try
+            {
+                if (dialog.Clipboard is not { } clipboard) { feedback.Text = "Clipboard is unavailable. Save a file instead."; return; }
+                await clipboard.SetTextAsync(text); feedback.Text = "Copied. Review the report before sharing it.";
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException or System.Runtime.InteropServices.ExternalException)
+            { feedback.Text = "Could not copy the report. Save a file instead."; }
+        };
+        var save = new Button { Content = "Save JSON file", Classes = { "primary" } };
+        save.Click += async (_, _) =>
+        {
+            save.IsEnabled = false;
+            try
+            {
+                var file = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save " + title,
+                    SuggestedFileName = suggestedName, DefaultExtension = "json", ShowOverwritePrompt = true,
+                    FileTypeChoices = [new FilePickerFileType("JSON document") { Patterns = ["*.json"] }] });
+                if (file is null) return;
+                await using var output = await file.OpenWriteAsync();
+                if (output.CanSeek) output.SetLength(0);
+                await output.WriteAsync(Encoding.UTF8.GetBytes(text)); await output.FlushAsync();
+                feedback.Text = "Saved. Nothing was uploaded.";
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+            { feedback.Text = "The file could not be saved. Choose another writable location."; }
+            finally { save.IsEnabled = true; }
+        };
+        var close = new Button { Content = "Close", IsCancel = true, IsDefault = true }; close.Click += (_, _) => dialog.Close();
+        var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; buttons.Children.Add(copy); buttons.Children.Add(save); buttons.Children.Add(close);
+        var footer = Stack(feedback, buttons); Grid.SetRow(footer, 2);
+        var layout = new Grid { RowDefinitions = new("Auto,*,Auto"), RowSpacing = 12, Margin = new(24) };
+        layout.Children.Add(Text(title, "heading")); Grid.SetRow(preview, 1); layout.Children.Add(preview); layout.Children.Add(footer);
+        dialog.Content = layout; await dialog.ShowDialog(this);
+    }
+
+    private Control ProfileSharingControls()
+    {
+        var export = new Button { Content = "Export appearance profile", Name = "ExportAppearanceProfile" };
+        export.Click += async (_, _) =>
+        {
+            try
+            {
+                var bytes = AppearanceProfileFormat.Export(model.ExportAppearanceProfile());
+                await ShowExportPreviewAsync("Appearance profile", Encoding.UTF8.GetString(bytes), "DegenHub-appearance.json",
+                    "Includes this appearance preview only. App channels, notifications, scheduling, trust and installation data are excluded.");
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+            { model.SaveStatus = "Fix invalid appearance values before exporting."; }
+        };
+        var import = new Button { Content = "Import appearance profile", Name = "ImportAppearanceProfile" };
+        import.Click += async (_, _) =>
+        {
+            import.IsEnabled = false;
+            try
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose an appearance profile", AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("JSON appearance profile") { Patterns = ["*.json"] }] });
+                if (files.Count != 1) return;
+                await using var input = await files[0].OpenReadAsync(); using var buffer = new MemoryStream();
+                var block = new byte[4096]; int count;
+                while ((count = await input.ReadAsync(block)) != 0)
+                {
+                    if (buffer.Length + count > AppearanceProfileFormat.MaximumBytes) throw new InvalidDataException("Profile is too large.");
+                    buffer.Write(block, 0, count);
+                }
+                var profile = AppearanceProfileFormat.Import(buffer.ToArray());
+                var dialog = new Window { Title = "Review appearance profile - DegenHub", Width = 560, Height = 440, MinWidth = 440, MinHeight = 320,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                var cancel = new Button { Content = "Cancel", IsDefault = true, IsCancel = true }; cancel.Click += (_, _) => dialog.Close(false);
+                var apply = new Button { Content = "Preview this appearance", Classes = { "primary" } }; apply.Click += (_, _) => dialog.Close(true);
+                var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; buttons.Children.Add(cancel); buttons.Children.Add(apply);
+                var details = Stack(Text("Review appearance", "heading"), Text($"Palette: {profile.Theme}\nMode: {profile.ThemeMode}\nAccent: {profile.Accent} (custom: {profile.UseCustomAccent})\nFonts: {profile.BodyFont} / {profile.HeadingFont}\nText size: {profile.TextSize}\nSpacing: {profile.Density}\nRounded corners: {profile.RoundedCorners}\nNavigation: {profile.SidebarSide}, width {profile.NavigationWidth}\nCompact navigation: {profile.CompactNavigation}", "muted"),
+                    Text("This replaces the current appearance preview. Other settings are preserved. Save settings keeps it; Discard preview restores your saved choices.", "muted"));
+                var layout = new Grid { RowDefinitions = new("*,Auto"), RowSpacing = 12, Margin = new(24) };
+                layout.Children.Add(new ScrollViewer { Content = details }); Grid.SetRow(buttons, 1); layout.Children.Add(buttons); dialog.Content = layout;
+                if (await dialog.ShowDialog<bool>(this)) model.PreviewAppearanceProfile(profile);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+            { model.SaveStatus = "The profile could not be imported. Use a supported JSON appearance profile up to 16 KB with bundled fonts and valid colors."; }
+            finally { import.IsEnabled = true; }
+        };
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; actions.Children.Add(export); actions.Children.Add(import);
+        return Panel(Stack(Text("Share your appearance", "heading"), Text("Export a small profile or preview one from another PC. Profiles contain validated appearance choices and never install fonts or fetch external assets.", "muted"), actions));
+    }
+}

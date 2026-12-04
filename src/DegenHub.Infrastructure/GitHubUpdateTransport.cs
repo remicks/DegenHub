@@ -17,7 +17,7 @@ public sealed class GitHubUpdateTransport(HttpClient client)
         {
             if (!Allowed(current)) throw new InvalidDataException("Update source or redirect is not approved.");
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
-            request.Headers.UserAgent.ParseAdd("DegenHub/0.1.0");
+            request.Headers.UserAgent.ParseAdd("DegenHub");
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if ((int)response.StatusCode is >= 300 and < 400)
