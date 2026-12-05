@@ -21,6 +21,10 @@ internal static class WorkspaceUiChecks
         window.Hide(); window.RouteActivationAsync([]).GetAwaiter().GetResult(); Pump();
         check(window.IsVisible && model.Theme == "Forest Mist" && model.Search == "private search" && model.Page == "Themes" && preferences.Loads == 1,
             "Relaunch activation reveals the existing window without reloading preferences or losing the current preview");
+        window.WindowState = WindowState.Maximized; window.WindowState = WindowState.Minimized;
+        window.RouteActivationAsync([]).GetAwaiter().GetResult(); Pump();
+        check(window.WindowState == WindowState.Maximized, "Activating a minimized maximized window restores its maximized state");
+        window.WindowState = WindowState.Normal; Pump();
         model.OperationBusy = true;
         window.RouteActivationAsync(["lootdrop"]).GetAwaiter().GetResult(); Pump();
         check(window.OwnedWindows.Count == 0 && model.Page == "Downloads" && window.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "RetrySetupApps"),
@@ -33,6 +37,7 @@ internal static class WorkspaceUiChecks
         model.Page = "Settings"; model.Filter = "Not detected"; model.Sort = "Detected first";
         if (screenshots)
         {
+            Pump();
             var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "PageScroll"); scroll.Offset = new(0, 550); Pump();
             using var frame = window.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Remember-Workspace.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             scroll.Offset = default; Pump();

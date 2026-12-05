@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     public void Reveal()
     {
         if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = lastUnminimizedMaximized ? WindowState.Maximized : WindowState.Normal;
         Activate();
     }
     public void RequestExit()
