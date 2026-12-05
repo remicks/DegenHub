@@ -10,7 +10,7 @@
     <ProjectReference Include="../DegenHub.Windows/DegenHub.Windows.csproj"/>
     <PackageReference Include="Avalonia.Desktop" Version="12.1.5"/>
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.5"/>
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.5"/>
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1"/>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
     <AvaloniaResource Include="Assets/**"/>
   </ItemGroup>
