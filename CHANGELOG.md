@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.14 (unsigned testing prerelease)
+
+- Single-click the tray icon to toggle the hub window: hide when visible, show when hidden, or restore when minimized.
+- Preserve maximized state and unsaved previews; keep active app work and owned dialogs visible.
+- Keep right-click Open, Check for Updates, Exit and saved close-button behavior intact.
+
 ## 0.2.13 (unsigned testing prerelease)
 
 - Activate the existing hub on relaunch and route validated setup selections through a bounded same-user startup pipe.

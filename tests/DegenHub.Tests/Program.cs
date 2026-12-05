@@ -290,7 +290,23 @@ internal static class Program
         Check(!window.IsVisible && !host.Disposed, "Saved close-to-tray hides the window while retaining its tray host");
         host.Open(); Settle();
         Check(window.IsVisible, "Tray click restores the hidden window");
+        vm.Theme = "Forest Mist";
+        host.Open(); Settle();
+        Check(!window.IsVisible && !host.Disposed && vm.IsDirty, "Single tray click hides a visible hub without exiting or saving a preview");
+        host.Open(); Settle();
+        Check(window.IsVisible && vm.Theme == "Forest Mist" && vm.IsDirty, "A second single tray click restores the existing window and its unsaved preview");
+        window.WindowState = WindowState.Minimized; host.Open(); Settle();
+        Check(window.IsVisible && window.WindowState == WindowState.Normal, "Tray click restores a minimized window instead of hiding it");
+        window.WindowState = WindowState.Maximized; window.WindowState = WindowState.Minimized; host.Open(); Settle();
+        Check(window.IsVisible && window.WindowState == WindowState.Maximized, "Tray restore retains a maximized window's state");
+        window.WindowState = WindowState.Normal;
+        var dialog = new Window { Width = 320, Height = 200 }; var modal = dialog.ShowDialog(window); Settle();
+        host.Open(); Settle();
+        Check(window.IsVisible && dialog.IsVisible, "Tray toggle keeps an owned dialog and its hub visible");
+        dialog.Close(); Settle();
         vm.OperationBusy = true; controller.RefreshMenu(); window.RequestExit(); Settle();
+        host.Open(); Settle();
+        Check(window.IsVisible && vm.Status.Contains("before hiding"), "Active app work prevents hiding the hub through a tray click");
         Check(window.IsVisible && !host.Disposed && host.Menu.Items.OfType<NativeMenuItem>().Where(i => i.Header?.ToString() is "Exit" or "Check for Updates").All(i => !i.IsEnabled),
             "Active operation blocks tray exit and execution-related menu actions");
         vm.OperationBusy = false; window.Close(); Settle();
@@ -300,6 +316,10 @@ internal static class Program
         Check(!window.IsVisible, "Explicit Quit closes the hub instead of hiding it");
         var quitVm = MakeModel(); var quitWindow = new MainWindow(quitVm); quitWindow.Show(); Settle();
         var quitHost = new FixtureTray(); using var quitController = new TrayController(quitVm, quitWindow, () => quitHost);
+        quitVm.CloseToTray = true; quitVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        quitVm.CloseToTray = false; quitVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        quitHost.Open(); Settle(); Check(!quitWindow.IsVisible && !quitHost.Disposed, "Tray click can hide the hub independently of the close-button preference");
+        quitHost.Open(); Settle(); Check(quitWindow.IsVisible, "Tray click can restore the hub when close-to-tray is disabled");
         quitVm.CloseToTray = true; quitVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
         quitWindow.RequestExit(); Settle();
         Check(quitHost.Disposed && !quitWindow.IsVisible, "Explicit Quit bypasses saved close-to-tray and disposes its host");
