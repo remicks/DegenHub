@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.13 (unsigned testing prerelease)
+
+- Activate the existing hub on relaunch and route validated setup selections through a bounded same-user startup pipe.
+- Retain setup selections for later review during active work; prevent overlapping setup dialogs and repeated startup initialization on reveal.
+- Remember normal/maximized window placement and page/filter/sorting in a separate bounded state file; recover removed-monitor placement and omit search text.
+- Add a saved opt-out that clears workspace data while preserving unsaved theme/channel previews and corrupt-file evidence.
+- Add cross-process activation, geometry, persistence and rendered UI regressions plus an opt-in isolated native Win32 workspace smoke.
+
 ## 0.2.12 (unsigned testing prerelease)
 
 - Merge explicit settings edits across hub windows under a shared writer lease, preserving newer saved values and unsaved local previews.

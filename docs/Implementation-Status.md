@@ -62,6 +62,8 @@ Fix partial installer theme overrides using consistent native dark styling and a
 
 ## Following increments
 
+Version 0.2.13 adds same-user/session single-instance activation, validated setup handoff and separate remembered window/view state. See [single-instance and workspace behavior](Single-Instance-and-Workspace.md). An isolated real Win32 workspace smoke passed; the full native installer/DPI/elevation matrix remains pending. The next feature increment is saved app-install profiles and opt-in desktop notifications.
+
 Version 0.2.12 reliability/support work addresses the December 3 audit and adds diagnostic previews, read-only repair readiness and appearance-profile sharing. See [reliability and support](Reliability-and-Support.md) for behavior, validation limits and the remaining suggestion queue. The exact v0.2.12 tag retains unsigned testing prerelease status.
 
 1. Explicit Windows VM validation of install/update/repair/uninstall, crash/reboot handling and native installer-child behavior; full desktop/idle measurements.

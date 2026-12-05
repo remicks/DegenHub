@@ -7,11 +7,25 @@ namespace DegenHub.App;
 public sealed partial class MainWindow
 {
     private IReadOnlyList<string> setupAppSelection = [];
+    private bool setupReviewOpen;
     public async Task ShowSetupAppsAsync(IReadOnlyList<string> ids)
+    {
+        var selected = SetupAppRequest.ParseArguments(["--setup-apps", string.Join(",", ids)]);
+        setupAppSelection = setupAppSelection.Concat(selected).Distinct(StringComparer.Ordinal).ToArray();
+        if (model.OperationBusy || setupReviewOpen)
+        {
+            model.Status = "Setup choices were kept for later review in Downloads. Finish the current operation or setup review first.";
+            if (!setupReviewOpen) { model.Page = "Downloads"; ShowPage(); }
+            return;
+        }
+        setupReviewOpen = true;
+        try { await ShowSetupAppsCoreAsync(selected); }
+        finally { setupReviewOpen = false; }
+    }
+    private async Task ShowSetupAppsCoreAsync(IReadOnlyList<string> ids)
     {
         if (model.OperationBusy) { model.Status = "Finish the active operation before reviewing setup choices."; return; }
         var selected = SetupAppRequest.ParseArguments(["--setup-apps", string.Join(",", ids)]);
-        setupAppSelection = selected;
         using var checks = new CancellationTokenSource();
         var dialog = new Window { Title = "Choose your apps - DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };

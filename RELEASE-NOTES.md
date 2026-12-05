@@ -1,28 +1,26 @@
-# DegenHub v0.2.12
+# DegenHub v0.2.13
 
-- Fix settings overwrites between hub windows, incomplete installation detection, and narrow layouts with large text.
-- Guide optional-app setup with channel availability checks and explicit Beta choices before plan review.
-- Add diagnostic report previews, exact-version repair-readiness checks, and appearance-profile sharing.
+- Reopen the existing hub window instead of creating another copy, including validated installer-selection handoff.
+- Remember window placement, selected page, filters and sorting, with safe recovery when monitors change.
+- Keep workspace data separate from unsaved preferences, exclude search text, and add a saved opt-out that clears remembered state.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.12-x64.exe - per-user setup with optional app selection.
-- **Portable:** DegenHub-0.2.12-win-x64.zip - extract the complete ZIP and run DegenHub.App.exe.
-- Packages include .NET 10.0.15 for Windows 11 x64. No separate .NET installation is required.
-- SHA256SUMS.txt records package hashes; publish-locks.json records runtime-specific dependencies.
+- **Installer:** DegenHub-Setup-0.2.13-x64.exe - per-user setup with optional app selection.
+- **Portable:** DegenHub-0.2.13-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
+- Packages include .NET 10.0.15 for Windows 11 x64; no separate .NET installation is required.
+- SHA256SUMS.txt and publish-locks.json record hashes and runtime dependency locks.
 
-## Reliability and support
+## Startup and workspace
 
-Settings merge explicit edits under a shared writer lease, preserving newer saved choices and unsaved previews. Unsupported or linked installation registrations now block management with incomplete-inventory warnings. Responsive save controls retain usable scrolling space at large text sizes. Reused navigation controls reduce synthetic navigation allocations by approximately 32%; native startup/idle performance has not been measured.
+Single-instance activation is scoped to the current Windows user/session. Startup requests carry only curated app IDs and never run an installer directly. Requests during app work or an existing setup review are retained for later explicit review in Downloads. Use matching Windows account/elevation when reopening the hub. An unavailable or mismatched endpoint reports an error instead of creating another copy or requesting elevation.
 
-Settings provides a previewable diagnostic JSON report built from allowlisted app/version/outcome fields, excluding paths, usernames, raw errors and credentials. Nothing is uploaded automatically. App details offers a read-only exact-version repair-readiness check. Themes can export or import validated appearance profiles; imports require review and remain a preview until saved. App channels, scheduling and trust settings are excluded.
+Settings offers a saved Remember window/view option, enabled by default. Normal/maximized placement and page/filter/sorting are restored within current monitor work areas. Search text is never stored. Normal exit writes a separate bounded workspace file and cannot commit unsaved themes or channels. Saving the opt-out clears that file. Corrupt state is retained rather than automatically overwritten; turning remembering off and saving clears it explicitly.
 
-## Testing app management
+## Validation and testing status
 
-Choose Stable or Beta separately for each app. Setup checks availability and explains when an explicit Beta choice is needed; it never silently switches channels. Official installer size/SHA-256 checks, fresh inventory, individual execution consent, native setup ownership and downgrade guards remain intact. Repair requires the exact installed version. Portable-copy adoption is not supported.
+The local Release build and isolated/headless workspace checks passed. Local named-pipe access is denied even in a minimal independent .NET probe, so publication requires the complete cross-process checks on GitHub's Windows runner without the local skip option. An isolated smoke using real invisible Win32 fixture windows passed for removed-monitor recovery, normal close/reopen and search exclusion. These checks did not modify real user preferences, app installations or registry entries.
 
-This is an **unsigned testing prerelease**, using the exact tag v0.2.12. Checksums verify bytes relative to GitHub metadata; they do not independently authenticate a publisher. DegenHub's unattended self-update execution remains disabled, and no signing key is embedded. Windows may display an unknown-publisher warning; protections are not disabled or bypassed.
+Full visible native UI, DPI/accessibility, elevated/non-elevated launch combinations, installer lifecycle, crash/reboot and live transfer validation remain pending. The publishing workflow audits dependencies, runs all checks, smoke-tests the packaged host and compiles the installer before publishing.
 
-The Release build and all 512 isolated/headless checks passed before publication preparation. The publishing workflow repeats the dependency audit, build, tests, packaged-host smoke test and installer compilation. Real installer lifecycle, DPI/accessibility, clipboard and file-picker validation remain pending; automated fixtures do not establish those results.
-
-Report issues at https://github.com/remicks/DegenHub/issues with hub/app versions, Windows version, display scaling and reproduction steps. Preview diagnostic reports before sharing and remove private information from screenshots.
+This remains an unsigned testing prerelease. No signing keys or unattended execution were enabled. Existing app verification, individual execution consent, native-operation leases and interrupted-operation safeguards remain intact.

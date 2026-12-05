@@ -16,7 +16,7 @@ public partial class MainViewModel : ObservableObject
     public event Action? AppearanceChanged;
     public ObservableCollection<AppCardViewModel> Applications { get; } = [];
     public ObservableCollection<AppCardViewModel> VisibleApplications { get; } = [];
-    public static readonly string[] Pages = ["Home", "All Applications", "Installed", "Updates", "Downloads", "Settings", "Themes", "Help", "About"];
+    public static readonly string[] Pages = WorkspaceState.Pages;
     [ObservableProperty] private string page = "Home";
     [ObservableProperty] private string search = "";
     [ObservableProperty] private string filter = "All";
@@ -27,6 +27,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool compactNavigation;
     [ObservableProperty] private bool trayEnabled;
     [ObservableProperty] private bool closeToTray;
+    [ObservableProperty] private bool rememberWorkspace = true;
+    [ObservableProperty] private string workspaceStatus = "Window and view choices are remembered on normal exit. Search text is never stored.";
+    public bool SavedRememberWorkspace => saved.RememberWorkspace;
+    partial void OnRememberWorkspaceChanged(bool value) => ChangedPreferences();
     [ObservableProperty] private string trayStatus = "Tray is off. Save preferences to enable it.";
     public bool SavedTrayEnabled => saved.TrayEnabled;
     public bool SavedCloseToTray => saved.TrayEnabled && saved.CloseToTray;
@@ -46,7 +50,7 @@ public partial class MainViewModel : ObservableObject
     public bool IsDirty => AppearanceIsDirty || Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
         CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
         AutomaticAppUpdateChecks != saved.AutomaticAppUpdateChecks || AppCheckIntervalHours != saved.AppCheckIntervalHours ||
-        SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
+        RememberWorkspace != saved.RememberWorkspace || SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
     public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null, IAppManagement? management = null)
     {
@@ -218,7 +222,7 @@ public partial class MainViewModel : ObservableObject
     private Preferences CapturePreferences() => new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
             ThemeMode = ThemeMode, UseCustomAccent = UseCustomAccent, BodyFont = BodyFont, HeadingFont = HeadingFont, TextSize = TextSize,
             Density = Density, RoundedCorners = RoundedCorners, AlwaysOnTop = AlwaysOnTop, NavigationWidth = NavigationWidth,
-            CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
+            CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, RememberWorkspace = RememberWorkspace, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
             AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
             SkippedReleases = new(saved.SkippedReleases, StringComparer.Ordinal),
             AcknowledgedUpdates = new(saved.AcknowledgedUpdates, StringComparer.Ordinal), Animations = saved.Animations,
@@ -243,7 +247,7 @@ public partial class MainViewModel : ObservableObject
         {
             Theme = value.Theme; Accent = value.Accent; SidebarSide = value.SidebarSide; CompactNavigation = value.CompactNavigation;
             ApplyAppearancePreferences(value);
-            TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray;
+            TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray; RememberWorkspace = value.RememberWorkspace;
             AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
             AutomaticAppUpdateChecks = value.AutomaticAppUpdateChecks; AppCheckIntervalHours = value.AppCheckIntervalHours;
             foreach (var app in Applications) { app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id); app.SkippedVersion = value.SkippedReleases.GetValueOrDefault(app.Definition.Id); }

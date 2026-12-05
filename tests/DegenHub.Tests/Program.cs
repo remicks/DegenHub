@@ -19,8 +19,11 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--instance-fixture") return InstanceChecks.Child(args);
+        if (args.Length == 1 && args[0] == "--native-workspace-smoke") return NativeWorkspaceSmoke.Run();
         try
         {
+            if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -36,6 +39,9 @@ internal static class Program
             SetupAppChecks.RunAsync(Check).GetAwaiter().GetResult();
             AuditRegressionChecks.RunAsync(Check).GetAwaiter().GetResult();
             SupportFeatureChecks.RunAsync(Check).GetAwaiter().GetResult();
+            WorkspaceChecks.RunAsync(Check).GetAwaiter().GetResult();
+            if (!args.Contains("--skip-native-ipc")) InstanceChecks.RunAsync(Check).GetAwaiter().GetResult();
+            else Console.WriteLine("SKIP: Native named-pipe checks explicitly omitted in this host; normal CI must run them without this option.");
             RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
@@ -248,6 +254,7 @@ internal static class Program
         RunTrayUi();
         AppearanceChecks.RunUi(Check, screenshots);
         SetupAvailabilityUiChecks.Run(Check, screenshots);
+        WorkspaceUiChecks.Run(Check, screenshots);
         var cacheModel = MakeModel(); var cacheWindow = new MainWindow(cacheModel); cacheWindow.Show(); Settle();
         var images = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (int cycle = 0; cycle < 2; cycle++)
