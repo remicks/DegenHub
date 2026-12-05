@@ -33,7 +33,9 @@ internal static class WorkspaceUiChecks
         model.Page = "Settings"; model.Filter = "Not detected"; model.Sort = "Detected first";
         if (screenshots)
         {
+            var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "PageScroll"); scroll.Offset = new(0, 550); Pump();
             using var frame = window.CaptureRenderedFrame(); frame!.Save("artifacts/previews/Remember-Workspace.png", new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            scroll.Offset = default; Pump();
         }
         window.RequestExit(); Pump();
         check(!window.IsVisible && state.Saves == 1 && state.Value?.Page == "Settings" && state.Value.Filter == "Not detected" && state.Value.Sort == "Detected first",
@@ -41,7 +43,9 @@ internal static class WorkspaceUiChecks
         check(preferences.Writes == 0 && preferences.Value.Theme == "Degenerates Gold", "Workspace persistence cannot commit unsaved theme or app preferences");
         var restored = Model(preferences); var reopened = new MainWindow(restored, workspace: state); reopened.Show(); Pump();
         check(restored.Page == "Settings" && restored.Search.Length == 0 && restored.Theme == "Degenerates Gold", "A later window restores only persisted workspace and saved settings");
-        restored.RememberWorkspace = false;
+        var remember = reopened.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content is TextBlock text && text.Text == "Remember window position, size, page, filters and sorting");
+        check(remember.IsChecked == true, "The rendered workspace option reflects the saved enabled preference");
+        remember.IsChecked = false; Pump();
         check(restored.SavedRememberWorkspace && restored.IsDirty && state.Clears == 0, "Disabling remembered state in preview has no persistence effect until Save");
         restored.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Pump();
         check(!restored.SavedRememberWorkspace && state.Clears > 0 && state.Value is null, "Saving the opt-out clears remembered data independently of other preferences");

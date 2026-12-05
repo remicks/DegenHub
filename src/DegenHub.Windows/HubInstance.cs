@@ -62,11 +62,15 @@ public sealed class HubInstance : IDisposable
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); deadline.CancelAfter(TimeSpan.FromSeconds(2));
                     var header = new byte[1]; await server.ReadExactlyAsync(header, deadline.Token).ConfigureAwait(false);
                     if (header[0] > 64) throw new InvalidDataException("Activation request exceeds its limit.");
-                    var bytes = new byte[header[0]]; await server.ReadExactlyAsync(bytes, deadline.Token).ConfigureAwait(false);
+                    var bytes = new byte[header[0]];
+                    if (bytes.Length > 0) await server.ReadExactlyAsync(bytes, deadline.Token).ConfigureAwait(false);
                     string payload = new UTF8Encoding(false, true).GetString(bytes);
                     var ids = payload.Length == 0 ? Array.Empty<string>() : SetupAppRequest.ParseArguments(["--setup-apps", payload]);
                     bool accepted = requests.Writer.TryWrite(ids);
                     await server.WriteAsync(new byte[] { accepted ? (byte)1 : (byte)0 }, deadline.Token).ConfigureAwait(false); await server.FlushAsync(deadline.Token).ConfigureAwait(false);
+                    // Disconnect can discard unread pipe bytes. Hold the connection until the client consumed the reply.
+                    var confirmation = new byte[1]; await server.ReadExactlyAsync(confirmation, deadline.Token).ConfigureAwait(false);
+                    if (confirmation[0] != 0xA5) throw new InvalidDataException("Invalid activation acknowledgement.");
                 }
                 catch (OperationCanceledException) when (!stop.IsCancellationRequested) { }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or DecoderFallbackException) { }
@@ -84,8 +88,10 @@ public sealed class HubInstance : IDisposable
         await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
         await client.ConnectAsync(deadline.Token);
         await client.WriteAsync(new[] { checked((byte)bytes.Length) }, deadline.Token);
-        await client.WriteAsync(bytes, deadline.Token); await client.FlushAsync(deadline.Token);
+        if (bytes.Length > 0) await client.WriteAsync(bytes, deadline.Token);
+        await client.FlushAsync(deadline.Token);
         var reply = new byte[1]; await client.ReadExactlyAsync(reply, deadline.Token);
+        await client.WriteAsync(new byte[] { 0xA5 }, deadline.Token); await client.FlushAsync(deadline.Token);
         if (reply[0] != 1) throw new IOException("The running hub is busy receiving startup requests.");
     }
     public void Dispose()

@@ -10,6 +10,8 @@ Both ends use .NET's CurrentUserOnly pipe option. The client checks server owner
 
 Requests are limited to 64 UTF-8 bytes with strict decoding and an eight-request pending queue. Reads and forwarding have bounded deadlines. Invalid, duplicated and command-like requests are rejected. Acknowledgement means the request was queued, not that an installer ran or a setup plan succeeded. Routed requests wait for startup readiness. Revealing a hidden window never repeats initialization or discards unsaved previews.
 
+The client confirms receipt of the reply before the server disconnects, so unread acknowledgement bytes are not discarded. Empty activation requests send only their length header, without a zero-byte pipe write. Older hub builds without this protocol cannot participate; close pre-0.2.13 copies before using a new portable copy.
+
 Only one setup review opens at a time. Requests arriving during a review or app work retain their curated selection for later explicit review from Downloads. Existing installed-app skipping, channel availability checks, fresh preparation and individual execution consent are unchanged. Closing the primary releases its pipe; a later process can become primary. Process exit also releases ownership without a stale lock file.
 
 ## Workspace data
