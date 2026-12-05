@@ -56,7 +56,19 @@ public sealed class TrayController : IDisposable
         window.Closed += WindowClosed; ApplySavedPreferences();
     }
     private void WindowClosed(object? sender, EventArgs e) => Dispose();
-    private void Clicked(object? sender, EventArgs e) => window.Reveal();
+    private void Clicked(object? sender, EventArgs e)
+    {
+        if (disposed || host?.IsAvailable != true) return;
+        if (model.OperationBusy || window.OwnedWindows.Any(w => w.IsVisible))
+        {
+            window.Reveal();
+            window.OwnedWindows.LastOrDefault(w => w.IsVisible)?.Activate();
+            if (model.OperationBusy) model.Status = "Finish or cancel the current operation before hiding DegenHub.";
+            return;
+        }
+        if (window.IsVisible && window.WindowState != WindowState.Minimized) window.Hide();
+        else window.Reveal();
+    }
     private void MenuNeedsUpdate(object? sender, EventArgs e) => RefreshMenu();
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -79,7 +91,7 @@ public sealed class TrayController : IDisposable
             if (host is null) { host = createHost(); host.Clicked += Clicked; host.Menu.NeedsUpdate += MenuNeedsUpdate; }
             window.IsTrayAvailable = host.IsAvailable;
             if (!host.IsAvailable) { if (!window.IsVisible) window.Reveal(); model.TrayStatus = "A tray icon is unavailable in this session. Closing the window will exit normally."; return; }
-            model.TrayStatus = model.SavedCloseToTray ? "Tray enabled. Closing the window keeps DegenHub running; use Quit or tray Exit to stop it." : "Tray enabled. Closing the window still exits DegenHub.";
+            model.TrayStatus = model.SavedCloseToTray ? "Tray enabled. Single-click the icon to show or hide the window. Closing the window keeps DegenHub running; use Quit or tray Exit to stop it." : "Tray enabled. Single-click the icon to show or hide the window. Closing the window still exits DegenHub.";
             RefreshMenu(); ModelChanged(this, new(nameof(model.UpdateCount)));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or System.ComponentModel.Win32Exception or NotSupportedException)

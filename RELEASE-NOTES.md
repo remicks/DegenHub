@@ -1,26 +1,21 @@
-# DegenHub v0.2.13
+# DegenHub v0.2.14
 
-- Reopen the existing hub window instead of creating another copy, including validated installer-selection handoff.
-- Remember window placement, selected page, filters and sorting, with safe recovery when monitors change.
-- Keep workspace data separate from unsaved preferences, exclude search text, and add a saved opt-out that clears remembered state.
+- Single-click the tray icon to show or hide the existing hub window.
+- Restore minimized/maximized windows and preserve unsaved preferences when toggling.
+- Keep active app operations and open dialogs visible, with existing right-click and Exit behavior preserved.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.13-x64.exe - per-user setup with optional app selection.
-- **Portable:** DegenHub-0.2.13-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
-- Packages include .NET 10.0.15 for Windows 11 x64; no separate .NET installation is required.
-- SHA256SUMS.txt and publish-locks.json record hashes and runtime dependency locks.
+- **Installer:** DegenHub-Setup-0.2.14-x64.exe - per-user Windows 11 x64 setup.
+- **Portable:** DegenHub-0.2.14-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
+- Packages include .NET 10.0.15. Checksums and runtime dependency locks accompany both downloads.
 
-## Startup and workspace
+## Tray behavior
 
-Single-instance activation is scoped to the current Windows user/session. Startup requests carry only curated app IDs and never run an installer directly. Requests during app work or an existing setup review are retained for later explicit review in Downloads. Use matching Windows account/elevation when reopening the hub. An unavailable or mismatched endpoint reports an error instead of creating another copy or requesting elevation.
+Enable the system tray in Settings and Save. A single left click hides a visible hub, shows a hidden hub, or restores a minimized hub with its previous maximized state. Hiding keeps the hub running and does not commit unsaved settings. The close-button preference remains separate; tray Exit and sidebar Quit still exit the application.
 
-Settings offers a saved Remember window/view option, enabled by default. Normal/maximized placement and page/filter/sorting are restored within current monitor work areas. Search text is never stored. Normal exit writes a separate bounded workspace file and cannot commit unsaved themes or channels. Saving the opt-out clears that file. Corrupt state is retained rather than automatically overwritten; turning remembering off and saving clears it explicitly.
+During an active app operation or while an owned dialog is open, the click keeps the hub/dialog accessible rather than hiding it. Right-click Open DegenHub always shows the hub; Check for Updates remains directly above Exit.
 
-## Validation and testing status
+The local build and isolated tray checks passed. Full Windows CI repeats the dependency audit, build and tests before publication, followed by packaged-host smoke and installer compilation. Tray tests use an injected host; actual Explorer click delivery, overflow-area behavior and the full native installer/DPI/accessibility matrix remain pending. The pinned Avalonia Windows adapter was inspected and maps a single left-button release to its Clicked callback.
 
-The local Release build and isolated/headless workspace checks passed. Local named-pipe access is denied even in a minimal independent .NET probe, so publication requires the complete cross-process checks on GitHub's Windows runner without the local skip option. An isolated smoke using real invisible Win32 fixture windows passed for removed-monitor recovery, normal close/reopen and search exclusion. These checks did not modify real user preferences, app installations or registry entries.
-
-Full visible native UI, DPI/accessibility, elevated/non-elevated launch combinations, installer lifecycle, crash/reboot and live transfer validation remain pending. The publishing workflow audits dependencies, runs all checks, smoke-tests the packaged host and compiles the installer before publishing.
-
-This remains an unsigned testing prerelease. No signing keys or unattended execution were enabled. Existing app verification, individual execution consent, native-operation leases and interrupted-operation safeguards remain intact.
+This is an unsigned testing prerelease. No signing keys, startup registrations or unattended installation were added, and real user settings or app installations were not modified during checks.
