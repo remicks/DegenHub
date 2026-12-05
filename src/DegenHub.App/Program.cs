@@ -1,7 +1,9 @@
 using Avalonia;
+using DegenHub.Windows;
 namespace DegenHub.App;
 internal static class Program
 {
+    internal static HubInstance? Instance { get; private set; }
     [STAThread]
     public static int Main(string[] args)
     {
@@ -16,7 +18,19 @@ internal static class Program
         }
         try { DegenHub.Core.SetupAppRequest.ParseArguments(args); }
         catch (InvalidDataException) { return 2; }
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); return 0;
+        try
+        {
+            using var instance = HubInstance.TryCreate(HubInstance.InstanceName);
+            if (instance is null) { HubInstance.ForwardAsync(HubInstance.InstanceName, args, CancellationToken.None).GetAwaiter().GetResult(); return 0; }
+            Instance = instance;
+            try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); return 0; }
+            finally { Instance = null; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.Security.SecurityException)
+        {
+            StartupMessage.Show("DegenHub could not contact or start its window. If another copy is running, reopen it from the tray or close it and try again. Use the same Windows account and permission level. A startup handoff never launches an installer directly.");
+            return 3;
+        }
     }
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
 }

@@ -35,8 +35,9 @@ public partial class App : Application
             var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
             timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };
             model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };
-            var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []));
+            var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []), new WorkspaceStore(directory));
             desktop.MainWindow = window;
+            Program.Instance?.StartRouting(ids => Dispatcher.UIThread.InvokeAsync(() => window.RouteActivationAsync(ids)));
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             var tray = new TrayController(model, window, () => new AvaloniaTrayHost(this));
             var appChecks = new InstalledUpdateScheduler(model, new DispatcherAppCheckTimer());

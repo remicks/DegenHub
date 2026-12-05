@@ -34,6 +34,7 @@ public static class PreferenceChanges
             Animations = Edit(baseline.Animations, desired.Animations, current.Animations),
             TrayEnabled = trayEdited ? desired.TrayEnabled : current.TrayEnabled,
             CloseToTray = trayEdited ? desired.CloseToTray : current.CloseToTray,
+            RememberWorkspace = Edit(baseline.RememberWorkspace, desired.RememberWorkspace, current.RememberWorkspace),
             AutomaticSelfUpdateChecks = Edit(baseline.AutomaticSelfUpdateChecks, desired.AutomaticSelfUpdateChecks, current.AutomaticSelfUpdateChecks),
             SelfUpdateChannel = Edit(baseline.SelfUpdateChannel, desired.SelfUpdateChannel, current.SelfUpdateChannel),
             AutomaticAppUpdateChecks = Edit(baseline.AutomaticAppUpdateChecks, desired.AutomaticAppUpdateChecks, current.AutomaticAppUpdateChecks),

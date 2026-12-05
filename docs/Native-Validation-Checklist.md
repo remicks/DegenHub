@@ -1,6 +1,6 @@
 # Native Windows validation: pending
 
-Target hub build: [v0.2.12](https://github.com/remicks/DegenHub/releases/tag/v0.2.12). Automated fixture/UI checks and package smoke checks do not establish real native-installer behavior. None of the cases below is marked passed yet. Desktop-control connection was unavailable on December 2, 2026.
+Target hub build: [v0.2.13](https://github.com/remicks/DegenHub/releases/tag/v0.2.13). Automated fixture/UI checks and package smoke checks do not establish real native-installer behavior. None of the cases below is marked passed yet. Desktop-control connection was unavailable on December 2, 2026.
 
 Use an explicitly selected disposable Windows 11 x64 VM with a clean snapshot. Record the Windows build, hub package hash, exact app versions/channels and snapshot name. Keep the host's real installations and personal data outside the test. Obtain installers only through the curated official repositories and check the published package hashes. Signing remains unavailable for these testing betas.
 
@@ -28,7 +28,7 @@ Run these cases separately for Rusty's PC Toolkit, LootDrop and RustyLlama. Star
 | N11 | Review Update All, then cancel | Fresh metadata/plan summary; no installer downloaded or started |
 | N12 | Approve a plan and decline its second app | First outcome retained; second stops; later apps remain Not started |
 | N13 | Required restart | Accurate per-app restart status; later apps not started; no automatic replay after reboot |
-| N14 | Open two hub instances | Existing per-user native-operation lease blocks overlapping execution |
+| N14 | Relaunch the hub and pass setup IDs | Existing same-user/session window is activated; handoff is reviewed explicitly; mismatched elevation fails closed. Legacy or separate-session copies still cannot overlap native execution because of the per-user operation lease |
 | N15 | Interrupted hub in a disposable snapshot | Native setup is never force-terminated by the hub; unfinished journal blocks new execution after restart |
 | N16 | Review unfinished work while setup/app is running | Review blocked; only after setup finishes can acknowledgement close the record, without claiming success or replaying it |
 | N17 | Corrupt or unwritable history | Original evidence retained; execution blocked with a recoverable message |

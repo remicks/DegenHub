@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private readonly Dictionary<string, Bitmap> imageAssets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (Button Button, StackPanel Label)> navigationButtons = new(StringComparer.Ordinal);
     private bool exitRequested;
+    private bool startupStarted;
     public bool IsTrayAvailable { get; set; }
     public void Reveal()
     {
@@ -41,8 +42,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         if (model.OperationBusy) { Reveal(); model.Status = "Finish or cancel the current operation before exiting DegenHub."; return; }
         exitRequested = true; Close();
     }
-    public MainWindow(MainViewModel model, IReadOnlyList<string>? setupApps = null)
+    public MainWindow(MainViewModel model, IReadOnlyList<string>? setupApps = null, IWorkspaceStore? workspace = null)
     {
+        workspaceStore = workspace;
         this.model = model; DataContext = model;
         var setupIds = setupApps is { Count: > 0 } ? SetupAppRequest.ParseArguments(["--setup-apps", string.Join(",", setupApps)]) : [];
         model.ManagementConsent = this;
@@ -78,7 +80,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             Grid.SetColumn(headerActions, narrow ? 0 : 1); Grid.SetRow(headerActions, narrow ? 1 : 0); headerActions.Margin = new(0, narrow ? 12 : 0, 0, 0);
         };
         main.Children.Add(header);
-        SizeChanged += (_, e) => subheading.IsVisible = e.NewSize.Height >= 680;
+        SizeChanged += (_, e) => { subheading.IsVisible = e.NewSize.Height >= 680; TrackNormalPlacement(); };
+        PositionChanged += (_, _) => TrackNormalPlacement();
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty && WindowState != WindowState.Minimized) lastUnminimizedMaximized = WindowState == WindowState.Maximized; };
+        model.PreferencesSaved += WorkspacePreferencesSaved;
         var noticeActions = new WrapPanel { Orientation = Orientation.Horizontal };
         var reviewUpdates = new Button { Content = "Review updates", Name = "ReviewUpdates" };
         reviewUpdates.Click += (_, _) => model.ReviewUpdates(); noticeActions.Children.Add(reviewUpdates);
@@ -109,14 +114,17 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             if (e.CloseReason == WindowCloseReason.OSShutdown) return;
             if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; return; }
             if (!exitRequested && e.CloseReason != WindowCloseReason.ApplicationShutdown && model.SavedCloseToTray && IsTrayAvailable) { e.Cancel = true; Hide(); }
+            if (!e.Cancel && workspaceStore is not null && !workspaceSaved) { e.Cancel = true; _ = PersistWorkspaceAndCloseAsync(); }
         };
         Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
+            model.PreferencesSaved -= WorkspacePreferencesSaved; startupReady.TrySetCanceled();
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
             foreach (var bitmap in imageAssets.Values) bitmap.Dispose(); imageAssets.Clear();
             lifetime.Dispose(); };
         Opened += async (_, _) =>
         {
+            if (startupStarted) return; startupStarted = true;
             var screen = Screens.ScreenFromWindow(this);
             if (screen is not null)
             {
@@ -125,10 +133,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
                 MinWidth = Math.Min(MinWidth, width); MinHeight = Math.Min(MinHeight, height);
                 Width = Math.Min(Width, width); Height = Math.Min(Height, height);
             }
-            try { await model.InitializeAsync(lifetime.Token); if (setupIds.Count > 0) await ShowSetupAppsAsync(setupIds); }
+            try { await model.InitializeAsync(lifetime.Token); await RestoreWorkspaceAsync(); startupReady.TrySetResult(); if (setupIds.Count > 0) await ShowSetupAppsAsync(setupIds); }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             { model.Status = "Startup preferences or inventory could not be read. Defaults remain available."; }
+            finally { startupReady.TrySetResult(); }
         };
         ApplyAppearance(); ShowPage();
     }
@@ -231,9 +240,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var search = new TextBox { PlaceholderText = "Search applications", Name = "ApplicationSearch" };
         search.Bind(TextBox.TextProperty, new Binding(nameof(model.Search)) { Source = model, Mode = BindingMode.TwoWay });
         toolbar.Children.Add(search);
-        var filter = Choice(["All", "Detected", "Not detected", "Updates"], nameof(model.Filter), model);
+        var filter = Choice(WorkspaceState.Filters, nameof(model.Filter), model);
         Grid.SetColumn(filter, 1); toolbar.Children.Add(filter);
-        var sort = Choice(["Name", "Detected first", "Updates first"], nameof(model.Sort), model);
+        var sort = Choice(WorkspaceState.Sorts, nameof(model.Sort), model);
         Grid.SetColumn(sort, 2); toolbar.Children.Add(sort); stack.Children.Add(toolbar);
         bool toolbarNarrow = false;
         toolbar.SizeChanged += (_, e) => {
@@ -425,6 +434,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
             Text("Automatic checks are off by default. Saving enables checks only. Downloaded packages are staged; installation remains disabled.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Window & navigation", "heading"),
+            BoundCheck("Remember window position, size, page, filters and sorting", nameof(model.RememberWorkspace)),
+            BoundText(nameof(model.WorkspaceStatus), model, "muted"),
+            Text("Save applies this option. Turning it off clears remembered window/view data. Search text and unsaved settings are never included.", "muted"),
             LabelChoice("Sidebar placement", ["Left", "Right"], nameof(model.SidebarSide)),
             BoundCheck("Compact navigation", nameof(model.CompactNavigation)),
             Text("Appearance previews immediately. Save settings keeps your choices.", "muted"))));

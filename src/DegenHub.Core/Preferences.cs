@@ -23,6 +23,7 @@ public sealed record Preferences
     public static readonly int[] AppCheckIntervals = [1, 6, 12, 24];
     public bool TrayEnabled { get; init; }
     public bool CloseToTray { get; init; }
+    public bool RememberWorkspace { get; init; } = true;
     public ReleaseChannel SelfUpdateChannel { get; init; } = ReleaseChannel.Stable;
     public Dictionary<string, ReleaseChannel> Channels { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> SkippedReleases { get; init; } = new(StringComparer.Ordinal);
