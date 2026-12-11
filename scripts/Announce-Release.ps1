@@ -21,7 +21,8 @@ $version = $Tag.Substring(1)
 $download = "https://github.com/$Repository/releases/download/$Tag"
 $installer = "DegenHub-Setup-$version-x64.exe"
 $portable = "DegenHub-$version-win-x64.zip"
-foreach ($name in @($installer, $portable, 'SHA256SUMS.txt')) {
+# Only signed releases are announced: the in-app updater needs the manifest and its offline signature.
+foreach ($name in @($installer, $portable, 'SHA256SUMS.txt', 'update-manifest.json', 'update-manifest.sig.json')) {
     $assets = @($release.assets | Where-Object { $_.name -ceq $name })
     if ($assets.Count -ne 1 -or $assets[0].state -ne 'uploaded' -or $assets[0].size -le 0 -or $assets[0].browser_download_url -cne "$download/$name") { throw 'Release files are missing or still uploading. No Discord announcement was sent.' }
 }

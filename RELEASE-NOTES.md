@@ -1,21 +1,21 @@
-# DegenHub v0.2.14
+# DegenHub v0.2.15
 
-- Single-click the tray icon to show or hide the existing hub window.
-- Restore minimized/maximized windows and preserve unsaved preferences when toggling.
-- Keep active app operations and open dialogs visible, with existing right-click and Exit behavior preserved.
+- Install updates in one click: DegenHub downloads the update, checks its publisher signature and SHA-256, swaps its files and restarts.
+- Restore previous version puts the last version back, and a failed update rolls back on its own.
+- Updates are signed offline: DegenHub only installs releases signed with the DegenHub publisher key.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.14-x64.exe - per-user Windows 11 x64 setup.
-- **Portable:** DegenHub-0.2.14-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
-- Packages include .NET 10.0.15. Checksums and runtime dependency locks accompany both downloads.
+- **Installer:** DegenHub-Setup-0.2.15-x64.exe - per-user Windows 11 x64 setup.
+- **Portable:** DegenHub-0.2.15-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
+- Packages include .NET 10.0.15. Checksums, runtime dependency locks and the signed update manifest accompany both downloads.
 
-## Tray behavior
+## One-click updates
 
-Enable the system tray in Settings and Save. A single left click hides a visible hub, shows a hidden hub, or restores a minimized hub with its previous maximized state. Hiding keeps the hub running and does not commit unsaved settings. The close-button preference remains separate; tray Exit and sidebar Quit still exit the application.
+When Check for updates finds a newer signed release in your channel, Install update asks once, then downloads the portable package, checks it against the signed manifest, replaces DegenHub's program files and restarts into the new version. Settings, history and managed apps are untouched. The replaced files are kept in `_previous-version`, so Restore previous version can put them back, and DegenHub rolls back on its own if the swap fails or the new copy can't start. Updates install only into a local, writable installed or portable folder.
 
-During an active app operation or while an owned dialog is open, the click keeps the hub/dialog accessible rather than hiding it. Right-click Open DegenHub always shows the hub; Check for Updates remains directly above Exit.
+## Signed updates
 
-The local build and isolated tray checks passed. Full Windows CI repeats the dependency audit, build and tests before publication, followed by packaged-host smoke and installer compilation. Tray tests use an injected host; actual Explorer click delivery, overflow-area behavior and the full native installer/DPI/accessibility matrix remain pending. The pinned Avalonia Windows adapter was inspected and maps a single left-button release to its Clicked callback.
+Each release's `update-manifest.json` names the exact package, its size and SHA-256, the source commit and an expiry date. It is signed with an RSA 3072 key kept offline on the maintainer's PC and never uploaded to GitHub; the signature is `update-manifest.sig.json`. DegenHub checks that signature against the key built into the app before downloading anything. Versions before 0.2.15 don't have the key, so the first update that can be installed this way is 0.2.15 to the next release.
 
-This is an unsigned testing prerelease. No signing keys, startup registrations or unattended installation were added, and real user settings or app installations were not modified during checks.
+DegenHub's programs are still not code-signed, so Windows may show "Unknown publisher".

@@ -1,1 +1,8 @@
-{"Keys":[]}
+{
+  "Keys": [
+    {
+      "Id": "48a26a072af16da63b609634e664547dd7b80f48045e93887fcd92d6cbd00d81",
+      "PublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAzsJ/Ezf0eJ2LP0tgQFg0\nESQxQWpZhbfpgDryVBjBM8tp9HLrDXhKTIBeHi8/N6wno3weWr5D8s+lZgGyJu6B\nbfw/JsCxDCGPCvTy63p92k6hsuWTH83gtNtYHUHKHL+RGQfMFiGokr2PdAI+PG9J\nQDhKSAPJYlsGHLgnUC7rHpNUSw5ii+yakvwDJyndmXwENwK++udj0ovDzOPH4brS\no0jqJ8mKfz/URHT7lWlOuQXxo+db50SG2F3C8bgpJBJT+viYFZc+yA+x3tKscR/V\nYKBtsSQ5cEyf2I6R02BS4sdeWAT8IlkWl8oeDhLz5cI8KkvkKOEyL3UajaUIzxwz\nigioEVqT1NamAc78ZzlgDYDIjcAaZLxRdvQEFyhMrmNOVIt5JVcnnmsrDI53q/sP\nt5e4zbdOEGwJJ0duwuRMIhcUkntPPQugEzUnrJvcUBsRpmHkBCzULZCpYfMPUZuP\nJ+trL3aRflqtF8DMR8mP3SKNQGSATvHXZCMhFvfUNnvZAgMBAAE=\n-----END PUBLIC KEY-----\n"
+    }
+  ]
+}
