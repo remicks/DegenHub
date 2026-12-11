@@ -23,7 +23,7 @@ The rest of this document describes the trust boundary that gates the flow above
 - Exact manifest bytes are verified using RSA-PSS/SHA-256 against embedded SPKI public-key fingerprints.
 - The signed manifest binds app, repository, version/tag, channel, Windows x64 architecture, asset name, byte count, SHA-256, source commit, monotonically increasing sequence and issuance/expiry.
 - Unknown keys, invalid signatures, expired metadata, wrong identities, non-newer versions, sequence rollback/reuse, and a backward clock beyond five minutes are rejected.
-- A separate atomic checkpoint remembers the highest authenticated sequence and manifest hash. Invalid state blocks checks instead of silently resetting it.
+- A separate atomic checkpoint per channel remembers the highest authenticated sequence and manifest hash, so checking Beta never blocks a lower-numbered Stable release. Beta continues from the shared checkpoint used before 0.2.16; Stable starts its own, and the "newer than installed" version check still refuses downgrades. The checkpoint records the manifest's signed issue time rather than the local clock, so a clock that once ran fast cannot lock out later updates. Invalid state blocks checks instead of silently resetting it.
 - Only a verified manifest enables a download. Sources and each redirect are allowlisted, response sizes/deadlines bounded, and bytes streamed to a unique partial file with cancellation.
 - Completed downloads must match signed size/hash. Metadata freshness and checkpoint are checked again after download before committing a uniquely named cache ZIP.
 - Extraction and self-replacement happen only after the user confirms an authenticated update, as described above. There is no installer launch, elevation or unattended execution.
@@ -47,7 +47,7 @@ This is an exact-byte signed-target verifier, NOT a TUF client or a complete upd
 
 Same-user attackers can alter per-user state/cache/assemblies, and administrator compromise is outside this boundary. Local clocks and per-user checkpoints are not tamperproof. A signature does not certify source safety or reproducibility. Staged cache files must never be trusted for future execution without re-authentication.
 
-State: %LOCALAPPDATA%/DegenHub/update-checkpoint.json. Cache: %LOCALAPPDATA%/DegenHub/Updates. No private signing key is stored by the application.
+State: %LOCALAPPDATA%/DegenHub/update-checkpoint-stable.json and update-checkpoint-beta.json (update-checkpoint.json is the pre-0.2.16 file Beta continues from). Cache: %LOCALAPPDATA%/DegenHub/Updates; downloads left over from a closed session are removed after a day. Symbolic links and junctions in these paths are refused; other reparse points such as OneDrive Files On-Demand folders are allowed. No private signing key is stored by the application.
 
 A production key is pinned from 0.2.15. Releases published before 0.2.15 carry no signed manifest and are never installed in-app.
 

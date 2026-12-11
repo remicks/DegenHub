@@ -1,21 +1,24 @@
-# DegenHub v0.2.15
+# DegenHub v0.2.16
 
-- Install updates in one click: DegenHub downloads the update, checks its publisher signature and SHA-256, swaps its files and restarts.
-- Restore previous version puts the last version back, and a failed update rolls back on its own.
-- Updates are signed offline: DegenHub only installs releases signed with the DegenHub publisher key.
+- DegenHub's own update now shows in the update banner and the tray menu, with an Install button, instead of only on the Settings page.
+- Saying No at the Windows permission prompt, or cancelling LootDrop's setup early, now counts as a cancel rather than an operation that needs review.
+- A registry problem with one app no longer blocks managing the others, and RMPCS launches without a forced admin prompt (it still asks for one itself).
+- Beta and Stable keep separate update checkpoints, so trying Beta never blocks a later Stable update. A clock that once ran fast can no longer lock out updates.
+- Settings in a OneDrive-synced folder work again. Only real symbolic links and junctions are refused.
+- Faster page switching and theme previews, keyboard shortcuts, clearer screen-reader labels, and tidier dialogs and wording.
 
 ## Downloads
 
-- **Installer:** DegenHub-Setup-0.2.15-x64.exe - per-user Windows 11 x64 setup.
-- **Portable:** DegenHub-0.2.15-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
+- **Installer:** DegenHub-Setup-0.2.16-x64.exe - per-user Windows 11 x64 setup.
+- **Portable:** DegenHub-0.2.16-win-x64.zip - extract the entire ZIP and run DegenHub.App.exe.
 - Packages include .NET 10.0.15. Checksums, runtime dependency locks and the signed update manifest accompany both downloads.
 
-## One-click updates
+## Updating
 
-When Check for updates finds a newer signed release in your channel, Install update asks once, then downloads the portable package, checks it against the signed manifest, replaces DegenHub's program files and restarts into the new version. Settings, history and managed apps are untouched. The replaced files are kept in `_previous-version`, so Restore previous version can put them back, and DegenHub rolls back on its own if the swap fails or the new copy can't start. Updates install only into a local, writable installed or portable folder.
+If you're on 0.2.15, open Settings or the update banner and choose Install update. DegenHub checks the publisher signature and SHA-256, swaps its files and restarts. Restore previous version puts 0.2.15 back if you need it.
 
-## Signed updates
+## Keyboard shortcuts
 
-Each release's `update-manifest.json` names the exact package, its size and SHA-256, the source commit and an expiry date. It is signed with an RSA 3072 key kept offline on the maintainer's PC and never uploaded to GitHub; the signature is `update-manifest.sig.json`. DegenHub checks that signature against the key built into the app before downloading anything. Versions before 0.2.15 don't have the key, so the first update that can be installed this way is 0.2.15 to the next release.
+F5 checks for updates, Ctrl+R refreshes inventory, Ctrl+F searches applications, Ctrl+S saves settings, and Ctrl+1 to Ctrl+9 open pages in navigation order.
 
 DegenHub's programs are still not code-signed, so Windows may show "Unknown publisher".

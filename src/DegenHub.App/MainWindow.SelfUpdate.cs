@@ -18,7 +18,7 @@ public sealed partial class MainWindow : ISelfUpdateHost
     {
         Reveal();
         // Same shape as the other consent dialogs: scrolling body, fixed footer, Cancel first and default.
-        var dialog = new Window { Title = "DegenHub update — DegenHub", Width = 560, Height = 300, MinWidth = 420, MinHeight = 240, CanResize = true,
+        var dialog = new Window { Title = "Update — DegenHub", Width = 560, Height = 300, MinWidth = 420, MinHeight = 240, CanResize = true,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true }; cancel.Click += (_, _) => dialog.Close(false);
         var proceed = new Button { Content = action, Classes = { "primary" } }; proceed.Click += (_, _) => dialog.Close(true);

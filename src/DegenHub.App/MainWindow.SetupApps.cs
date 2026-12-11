@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         if (model.OperationBusy) { model.Status = "Finish the active operation before reviewing setup choices."; return; }
         var selected = SetupAppRequest.ParseArguments(["--setup-apps", string.Join(",", ids)]);
         using var checks = new CancellationTokenSource();
-        var dialog = new Window { Title = "Choose your apps - DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
+        var dialog = new Window { Title = "Choose your apps — DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var body = Stack(Text("Your software, together", "title"), Text("Review the apps selected during DegenHub setup. Installed apps will be left in place. Choose a release channel for each new app; Beta includes stable releases too.", "muted"));
         var rows = new List<(string Id, CheckBox Selected, ComboBox Channel, TextBlock Status)>();

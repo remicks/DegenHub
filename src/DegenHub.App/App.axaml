@@ -42,6 +42,6 @@
   <Style Selector="ComboBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
   <Style Selector="ComboBoxItem:selected"><Setter Property="Background" Value="{DynamicResource Gold}"/><Setter Property="Foreground" Value="{DynamicResource OnGold}"/></Style>
   <Style Selector="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
-  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
+  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.6"/></Style>
  </Application.Styles>
 </Application>

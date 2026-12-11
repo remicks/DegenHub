@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.16 (unsigned testing prerelease)
+
+- Show a verified DegenHub update in the update banner and tray menu with an Install button; refresh the tray menu and tooltip whenever updates or busy state change.
+- Treat a declined UAC prompt (1223) and Inno Setup's early-cancel code (2) as cancels; report download timeouts as failures, not user cancels; record no exit code for launches; never let a failed history write hide the original error.
+- Scan only the target app's registration before managing it, read HKCU once per app, and stop forcing an admin prompt when launching RMPCS.
+- Keep separate Beta and Stable update checkpoints, record the signed manifest issue time instead of the local clock, remove stale update downloads after a day, and re-check the final request address.
+- Refuse only real symbolic links and junctions, so OneDrive Files On-Demand folders work; share the link, bounded-read and atomic-write helpers across stores.
+- Cache built pages and rebuild the navigation rail only when compact mode changes; hide the filter on the already-filtered Installed and Updates pages; hide the duplicate Launch button; merge duplicate Settings panels.
+- Add keyboard shortcuts (F5, Ctrl+R, Ctrl+F, Ctrl+S, Ctrl+1–9), app-specific screen-reader names on card buttons, a Cancel button that is only enabled while work is running, consistent "— DegenHub" dialog titles and clearer disabled buttons.
+- Replace outdated "development preview" and "self-update disabled" wording.
+- Release: guard manual Discord runs to main, check the release-notes heading, retire the framework-dependent draft workflow, pin the bundled .NET runtime in one place, clean beta output and time-limit the smoke test. Shrink bundled logos (about 2.5 MB smaller) and stop shipping the unused font provenance file. Archive old audit documents.
 ## 0.2.15 (unsigned testing prerelease)
 
 - One-click DegenHub self-update, modelled on RustyLlama: Install update asks once, then downloads, checks the publisher signature and SHA-256, swaps the program files, and restarts into the new version. Settings, history and managed apps are untouched.

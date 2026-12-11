@@ -39,6 +39,9 @@ public partial class AppCardViewModel(AppDefinition definition, Action changed) 
     public string SkippedText => SkippedVersion is null ? "No update version is skipped." : "Skipped update version: " + SkippedVersion;
     public AppAction PrimaryAction => IsDetected ? (HasUpdate ? AppAction.Update : Installations.Any(i => !i.ExecutablePresent) ? AppAction.Repair : AppAction.Launch) : AppAction.Install;
     public string ActionText => PrimaryAction.ToString();
+    /// <summary>The small Launch button is hidden when the main button already says Launch.</summary>
+    public bool ShowLaunchShortcut => CanMaintain && PrimaryAction != AppAction.Launch;
+    public string ActionAccessibleName => PrimaryAction + " " + Name;
     public string DetectionDetails => IsDetected
         ? string.Join("\n\n", Installations.Select(i => $"{i.Scope}\n{i.Path}\n{i.Evidence}"))
         : "No matching installation found in the supported registry/MSI locations. Portable and custom-location discovery will follow.";
@@ -55,7 +58,7 @@ public partial class AppCardViewModel(AppDefinition definition, Action changed) 
     {
         foreach (var property in new[] { nameof(IsDetected), nameof(InstalledText), nameof(LatestText),
             nameof(StatusText), nameof(SizeText), nameof(HasUpdate), nameof(ActionText), nameof(PrimaryAction), nameof(DetectionDetails), nameof(HasNewerRelease),
-            nameof(HasSkippedRelease), nameof(IsCurrentReleaseSkipped), nameof(CanSkipRelease), nameof(SkippedText), nameof(HealthSummary), nameof(CanManage), nameof(CanMaintain) })
+            nameof(HasSkippedRelease), nameof(IsCurrentReleaseSkipped), nameof(CanSkipRelease), nameof(SkippedText), nameof(HealthSummary), nameof(CanManage), nameof(CanMaintain), nameof(ShowLaunchShortcut), nameof(ActionAccessibleName) })
             OnPropertyChanged(property);
     }
 }

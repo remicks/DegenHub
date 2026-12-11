@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 
     private async Task ShowExportPreviewAsync(string title, string text, string suggestedName, string explanation)
     {
-        var dialog = new Window { Title = title + " - DegenHub", Width = 720, Height = 640, MinWidth = 480, MinHeight = 400,
+        var dialog = new Window { Title = title + " — DegenHub", Width = 720, Height = 640, MinWidth = 480, MinHeight = 400,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var preview = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Name = "ExportPreview" };
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                     buffer.Write(block, 0, count);
                 }
                 var profile = AppearanceProfileFormat.Import(buffer.ToArray());
-                var dialog = new Window { Title = "Review appearance profile - DegenHub", Width = 560, Height = 440, MinWidth = 440, MinHeight = 320,
+                var dialog = new Window { Title = "Review appearance profile — DegenHub", Width = 560, Height = 440, MinWidth = 440, MinHeight = 320,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner };
                 var cancel = new Button { Content = "Cancel", IsDefault = true, IsCancel = true }; cancel.Click += (_, _) => dialog.Close(false);
                 var apply = new Button { Content = "Preview this appearance", Classes = { "primary" } }; apply.Click += (_, _) => dialog.Close(true);

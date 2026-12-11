@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     private Task<bool> ConfirmUpdateBatchOnUiAsync(IReadOnlyList<UpdateBatchStep> steps)
     {
         bool install = steps.Any(s => s.Plan.Action == AppAction.Install);
-        var dialog = new Window { Title = install ? "Review app setup - DegenHub" : "Review update plan - DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
+        var dialog = new Window { Title = install ? "Review app setup — DegenHub" : "Review update plan — DegenHub", Width = 720, Height = 620, MinWidth = 480, MinHeight = 400,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = true };
         var body = Stack(Text(install ? "Review selected app setup" : "Review updates", "title"), Text("Apps are set up one at a time. Each installer still requires its own trust confirmation. Cancelling, an unconfirmed outcome or a required restart stops the remaining plan. Completed changes are not rolled back together.", "muted"));
         foreach (var step in steps)
