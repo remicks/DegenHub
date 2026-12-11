@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             layout.ColumnDefinitions = new(right ? "*," + width : width + ",*");
             Grid.SetColumn(rail, right ? 1 : 0);
             if (layout.Children.Count > 1) Grid.SetColumn(layout.Children[1], right ? 0 : 1);
-            BuildRail();
+            BuildRail(); // Rebuilds only when compact navigation changed.
         }
         finally { applyingAppearance = false; }
     }

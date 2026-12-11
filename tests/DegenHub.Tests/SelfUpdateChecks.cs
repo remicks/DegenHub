@@ -67,6 +67,19 @@ internal static class SelfUpdateChecks
             var result = await service.CheckAsync(ReleaseChannel.Stable, default);
             check(result.Authenticated && result.DownloadAvailable, "Self-update check verifies signature and persists checkpoint");
             check((await checkpoint.LoadAsync(default))?.Sequence == 2, "Verified high-water checkpoint survives reload");
+            check((await checkpoint.LoadAsync(default))!.LastVerifiedUtc <= manifest.IssuedUtc, "Checkpoint records the signed issue time, so a fast local clock cannot lock out later updates");
+            var channels = Path.Combine(temp, "channels");
+            await UpdateCheckpointStore.ForBeta(channels).SaveAsync(new(9_000_000_000, new string('c', 64), now), default);
+            check(await UpdateCheckpointStore.ForStable(channels).LoadAsync(default) is null, "A Beta checkpoint never blocks a lower-numbered Stable release");
+            await new UpdateCheckpointStore(Path.Combine(temp, "legacy")).SaveAsync(new(5, new string('d', 64), now), default);
+            check((await UpdateCheckpointStore.ForBeta(Path.Combine(temp, "legacy")).LoadAsync(default))?.Sequence == 5, "Beta continues from the pre-0.2.16 shared checkpoint");
+            var linkTarget = Directory.CreateDirectory(Path.Combine(temp, "real")).FullName;
+            var link = Path.Combine(temp, "junction");
+            // A junction needs no admin rights, unlike a symbolic link.
+            using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/d", "/c", "mklink", "/J", link, linkTarget]) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
+                mklink.WaitForExit();
+            check(SafeFiles.IsLink(link) && !SafeFiles.IsLink(linkTarget), "Only real links are refused; ordinary and cloud-synced folders stay usable");
+            Directory.Delete(link);
             var output = await service.DownloadAsync(default);
             check(File.ReadAllBytes(output.Path).SequenceEqual(package) && output.Version == "0.2.0" && output.Sha256 == manifest.Sha256, "Download stages exact authenticated bytes with their signed identity");
             check(!Directory.EnumerateFiles(Path.Combine(temp, "cache"), "*.partial").Any(), "Successful staging leaves no partial files");

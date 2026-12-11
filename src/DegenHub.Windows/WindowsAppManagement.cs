@@ -9,12 +9,17 @@ public sealed record NativeCommand(string Path, IReadOnlyList<string> Arguments,
 public interface INativeRunner { Task<int> RunAsync(NativeCommand command, bool wait); bool IsRunning(string executable); }
 public sealed class NativeRunner : INativeRunner
 {
+    /// <summary>Returned when the user answers No at the Windows permission (UAC) prompt, so nothing started.</summary>
+    public const int ElevationDeclined = 1223;
     public async Task<int> RunAsync(NativeCommand command, bool wait)
     {
         var start = new ProcessStartInfo(command.Path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(command.Path)! };
         if (command.Elevate) start.Verb = "runas";
         foreach (var argument in command.Arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new IOException("Windows did not start the program.");
+        Process? started;
+        try { started = Process.Start(start); }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == ElevationDeclined) { return ElevationDeclined; }
+        using var process = started ?? throw new IOException("Windows did not start the program.");
         if (!wait) return 0;
         // Native setup owns cancellation and rollback. Never terminate a running installer.
         await process.WaitForExitAsync().ConfigureAwait(false); return process.ExitCode;
@@ -27,7 +32,7 @@ public sealed class NativeRunner : INativeRunner
     }
 }
 
-/// <summary>Interactive management is separate from the disabled unattended self-updater.</summary>
+/// <summary>Interactive, user-confirmed management of the family apps. Nothing here runs unattended.</summary>
 public sealed class WindowsAppManagement(IInstallationInventory inventory, IReleaseLookup releases,
     ManagedPackageDownload downloads, INativeRunner runner, IOperationHistoryStore history) : IAppManagement, IManagementActivity
 {
@@ -68,6 +73,13 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             entry = entry! with { Stage = stage, NativeFileName = nativeName ?? entry!.NativeFileName, ExitCode = exitCode ?? entry.ExitCode,
                 RestartRequired = restart ?? entry.RestartRequired, UpdatedUtc = DateTimeOffset.UtcNow < entry.UpdatedUtc ? entry.UpdatedUtc : DateTimeOffset.UtcNow };
             await history.SaveAsync(entry, cancellation).ConfigureAwait(false);
+        }
+        // Recording a failure must never replace the original error, for example when the history file is locked.
+        async Task RecordFailureAsync(OperationStage stage)
+        {
+            if (!recorded) return;
+            try { await StageAsync(stage, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException) { }
         }
         async Task<ManagementResult> FinishAsync(ManagementResult result, OperationStage stage, int? exit = null)
         { await StageAsync(stage, CancellationToken.None, exitCode: exit, restart: result.RestartRequired).ConfigureAwait(false); return result; }
@@ -110,8 +122,10 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             nativeMayHaveStarted = true;
             progress.Report(new(plan.App.Name, plan.Action == AppAction.Launch ? "Launching application" : "Native setup is open — use its window to continue or cancel"));
             int code = await runner.RunAsync(command, plan.Action != AppAction.Launch).ConfigureAwait(false);
-            if (plan.Action == AppAction.Launch) return await FinishAsync(new(true, false, plan.App.Name + " launched."), OperationStage.Completed, code).ConfigureAwait(false);
-            if (code == 1602) return await FinishAsync(new(false, false, "Native setup was cancelled."), OperationStage.Cancelled, code).ConfigureAwait(false);
+            if (code == NativeRunner.ElevationDeclined) return await FinishAsync(new(false, false, "Windows permission was declined, so nothing ran."), OperationStage.Cancelled, code).ConfigureAwait(false);
+            // A launched app is not waited for, so there is no exit code to record.
+            if (plan.Action == AppAction.Launch) return await FinishAsync(new(true, false, plan.App.Name + " launched."), OperationStage.Completed).ConfigureAwait(false);
+            if (IsCancelCode(plan.App, code)) return await FinishAsync(new(false, false, "Native setup was cancelled."), OperationStage.Cancelled, code).ConfigureAwait(false);
             if (code is not (0 or 3010 or 1641)) return await FinishAsync(new(false, false, $"Native setup returned code {code}. Review native setup and the unfinished operation in Downloads."), OperationStage.NeedsReview, code).ConfigureAwait(false);
             await StageAsync(OperationStage.Verifying, CancellationToken.None, exitCode: code, restart: code is 3010 or 1641).ConfigureAwait(false);
             var current = await FindAsync(plan.App, CancellationToken.None).ConfigureAwait(false);
@@ -120,14 +134,20 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 PackagePolicy.TryInstalledVersion(plan.Release?.Version.ToString() ?? plan.Installation?.Version, out var expected) && actual.CompareTo(expected) == 0;
             return await FinishAsync(new(success, code is 3010 or 1641, success ? $"{plan.App.Name}: {plan.Action} completed." + (code is 3010 or 1641 ? " Windows restart required." : "") : "Setup closed, but the expected installation state was not confirmed. Review the operation in Downloads."), success ? OperationStage.Completed : OperationStage.NeedsReview, code).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (recorded) await StageAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Cancelled, CancellationToken.None).ConfigureAwait(false);
+            await RecordFailureAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Cancelled).ConfigureAwait(false);
             throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            // Not the user: a download or network deadline expired.
+            await RecordFailureAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Failed).ConfigureAwait(false);
+            throw new IOException("The installer download timed out. Check your connection and try again.", ex);
         }
         catch
         {
-            if (recorded) await StageAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Failed, CancellationToken.None).ConfigureAwait(false);
+            await RecordFailureAsync(nativeMayHaveStarted ? OperationStage.NeedsReview : OperationStage.Failed).ConfigureAwait(false);
             throw;
         }
         finally
@@ -152,15 +172,14 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             if (entry.NativeFileName is not null && runner.IsRunning(entry.NativeFileName) ||
                 runner.IsRunning(app.Executable) || app.Installer == InstallerFamily.MsiBootstrapper && runner.IsRunning("msiexec.exe"))
                 throw new InvalidOperationException("The application or its native setup is still running. Finish setup and close the app before marking this operation reviewed.");
-            await FindAsync(app, token).ConfigureAwait(false);
             await history.SaveAsync(entry with { Stage = OperationStage.Reviewed, UpdatedUtc = DateTimeOffset.UtcNow < entry.UpdatedUtc ? entry.UpdatedUtc : DateTimeOffset.UtcNow }, token).ConfigureAwait(false);
         }
         finally { gate.Release(); }
     }
     private async Task<DetectedInstallation?> FindAsync(AppDefinition app, CancellationToken token)
     {
-        var result = await inventory.ScanAsync(token).ConfigureAwait(false);
-        if (result.Warnings.Count > 0) throw new IOException("Inventory is incomplete. Resolve the inventory warning before changing applications.");
+        var result = await inventory.ScanAsync(app, token).ConfigureAwait(false);
+        if (result.Warnings.Count > 0) throw new IOException(app.Name + "'s installation information is incomplete. Check it in Windows Settings before changing it.");
         var matches = result.Installations.Where(i => i.AppId == app.Id).ToArray();
         if (matches.Length > 1) throw new InvalidOperationException("Multiple installations found. Resolve them in Windows Settings before continuing.");
         return matches.SingleOrDefault();
@@ -174,7 +193,8 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
     {
         if (plan.Release is not null) return new(package ?? throw new InvalidDataException("Installer missing."), []);
         var installed = plan.Installation ?? throw new InvalidDataException("Installation missing.");
-        if (plan.Action == AppAction.Launch) return new(installed.Path, [], plan.App.Id == "rmpcs");
+        // Launch as the user. An app that needs admin rights (RMPCS) asks for them through its own manifest.
+        if (plan.Action == AppAction.Launch) return new(installed.Path, []);
         if (plan.Action == AppAction.Uninstall && plan.App.Installer == InstallerFamily.MsiBootstrapper && Guid.TryParseExact(installed.ProductCode, "B", out var product))
             return new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
                 ["/x", product.ToString("B"), "/norestart"], true);
@@ -187,6 +207,8 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         if (plan.Action == AppAction.Uninstall && plan.App.Id == "rustyllama") return new(installed.Path, ["--uninstall"]);
         throw new InvalidOperationException("The registered uninstall or repair command could not be validated. Use Windows Settings.");
     }
+    /// <summary>MSI reports a user cancel as 1602. Inno Setup returns 2 when setup is cancelled before it changes anything.</summary>
+    public static bool IsCancelCode(AppDefinition app, int code) => code == 1602 || app.Installer == InstallerFamily.InnoSetup && code == 2;
     private static void CheckPath(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || !File.Exists(path)) throw new IOException("Program file is missing or its location is unsupported.");

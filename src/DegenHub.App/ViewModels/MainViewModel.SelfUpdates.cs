@@ -45,7 +45,12 @@ public partial class MainViewModel
     {
         SelfUpdateInstallAvailable = false; SelfUpdateLatest = "Not checked"; SelfUpdateStatus = "Channel changed. Check again to find updates in this channel."; ChangedPreferences();
     }
-    partial void OnSelfUpdateInstallAvailableChanged(bool value) => SelfUpdateInstallCommand?.NotifyCanExecuteChanged();
+    partial void OnSelfUpdateInstallAvailableChanged(bool value)
+    {
+        SelfUpdateInstallCommand?.NotifyCanExecuteChanged();
+        if (value) selfUpdateNoticeDismissed = false;
+        RefreshUpdateNotices();
+    }
     partial void OnSelfUpdateRollbackAvailableChanged(bool value) => SelfUpdateRollbackCommand?.NotifyCanExecuteChanged();
     /// <summary>Shown once after the app restarts into an update or a restored version.</summary>
     public void ShowSelfUpdateResult(string previousVersion)

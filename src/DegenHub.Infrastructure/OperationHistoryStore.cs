@@ -41,7 +41,6 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
     public async Task SaveAsync(OperationEntry entry, CancellationToken token)
     {
         entry.Validate(); await gate.WaitAsync(token).ConfigureAwait(false);
-        string? temporary = null; bool owned = false;
         try
         {
             var entries = (await ReadCoreAsync(token).ConfigureAwait(false)).ToList();
@@ -56,17 +55,8 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
             entries = active.Concat(entries.Where(e => e.IsFinal).OrderByDescending(e => e.StartedUtc).Take(MaximumEntries - active.Length)).OrderByDescending(e => e.StartedUtc).ToList();
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(1, entries.ToArray()), StrictJson.Options);
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("Operation history exceeds its size limit.");
-            UpdateCheckpointStore.SafePath(root); Directory.CreateDirectory(root); UpdateCheckpointStore.SafePath(root);
-            var target = Path.Combine(root, "operations.json"); UpdateCheckpointStore.SafePath(target);
-            temporary = Path.Combine(root, "operations-" + Guid.NewGuid().ToString("N") + ".tmp");
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
-            { owned = true; await output.WriteAsync(bytes, token).ConfigureAwait(false); await output.FlushAsync(token).ConfigureAwait(false); output.Flush(true); }
-            token.ThrowIfCancellationRequested(); UpdateCheckpointStore.SafePath(target); File.Move(temporary, target, true); temporary = null;
+            await SafeFiles.WriteAtomicAsync(Path.Combine(root, "operations.json"), bytes, "Linked update state/cache paths are not allowed.", token).ConfigureAwait(false);
         }
-        finally
-        {
-            if (owned && temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-            gate.Release();
-        }
+        finally { gate.Release(); }
     }
 }

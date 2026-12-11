@@ -72,11 +72,13 @@ public sealed class TrayController : IDisposable
     private void MenuNeedsUpdate(object? sender, EventArgs e) => RefreshMenu();
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (host is not null && e.PropertyName is nameof(model.OperationBusy) or nameof(model.UpdateCount) or nameof(model.OperationName))
-        {
-            var text = model.OperationBusy ? "DegenHub — " + model.OperationName : $"DegenHub — {model.UpdateCount} available update(s)";
-            host.ToolTip = text[..Math.Min(120, text.Length)];
-        }
+        if (host is null || e.PropertyName is not (nameof(model.OperationBusy) or nameof(model.UpdateCount) or nameof(model.OperationName) or nameof(model.SelfUpdateInstallAvailable) or nameof(model.InstalledCount))) return;
+        var text = model.OperationBusy ? "DegenHub — " + model.OperationName
+            : model.SelfUpdateInstallAvailable ? $"DegenHub — version {model.SelfUpdateLatest} is ready to install"
+            : model.UpdateCount == "1" ? "DegenHub — 1 app update available" : $"DegenHub — {model.UpdateCount} app updates available";
+        host.ToolTip = text[..Math.Min(120, text.Length)];
+        // Windows does not ask for menu updates before showing it, so rebuild whenever its contents change.
+        RefreshMenu();
     }
     private void ApplySavedPreferences()
     {
@@ -106,12 +108,14 @@ public sealed class TrayController : IDisposable
         NativeMenuItem Item(string text, EventHandler action, bool enabled = true)
         { var item = new NativeMenuItem(text) { IsEnabled = enabled }; item.Click += action; menu.Items.Add(item); return item; }
         Item("Open DegenHub", (_, _) => window.Reveal());
-        Item(model.OperationBusy ? "Active: " + model.OperationName : $"Available updates: {model.UpdateCount}", (_, _) => { window.Reveal(); model.Page = "Updates"; }, false);
+        Item(model.OperationBusy ? "Active: " + model.OperationName : $"Available app updates: {model.UpdateCount}", (_, _) => { window.Reveal(); model.Page = "Updates"; }, false);
+        if (model.SelfUpdateInstallAvailable)
+            Item("Install DegenHub " + model.SelfUpdateLatest, async (_, _) => { window.Reveal(); await model.SelfUpdateInstallCommand.ExecuteAsync(null); }, !model.OperationBusy);
         menu.Items.Add(new NativeMenuItemSeparator());
         foreach (var app in model.Applications.Where(a => a.Installations.Count == 1 && a.Installations[0].ExecutablePresent))
             Item("Launch " + app.Name, async (_, _) => { window.Reveal(); await model.ManageAsync(app, AppAction.Launch); }, !model.OperationBusy);
         menu.Items.Add(new NativeMenuItemSeparator());
-        Item("Check for Updates", async (_, _) => {
+        Item("Check for updates", async (_, _) => {
             if (!model.CheckCommand.IsRunning) await model.CheckCommand.ExecuteAsync(null);
             if (!model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null);
         }, !model.OperationBusy);

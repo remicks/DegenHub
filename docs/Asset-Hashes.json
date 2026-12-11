@@ -1,8 +1,8 @@
 [
   {
     "name": "degenerates-inc.png",
-    "sha256": "c744c5bbb4fa8a73e998c04a9a65efdfe1542740bcb9df9578bd59e5409543c4",
-    "bytes": 1209259
+    "sha256": "b37f09cee164d40ea6ed995955a71297697c12cfb494248cb90f75ca6caf97df",
+    "bytes": 441459
   },
   {
     "name": "degenhub.ico",
@@ -21,13 +21,13 @@
   },
   {
     "name": "rmpcs.png",
-    "sha256": "5640710de2a9c477a46b3221aea3a8b280751a614866c5d5247f36acadde015c",
-    "bytes": 1219279
+    "sha256": "e50a3946a5606bcc4da299e25e90d25c74bdc717222b79b7ff7901ba5f318fd8",
+    "bytes": 49808
   },
   {
     "name": "rustyllama.png",
-    "sha256": "78e1ef5ab45a33337f76dfd25bd3a38d9278098662add89df045a45981e26017",
-    "bytes": 761390
+    "sha256": "4c8a8ee16bbd33d9b27e3d2d8a6f0904af21121bedcec013d02b450a4a226ec9",
+    "bytes": 43297
   },
   {
     "name": "Fonts/AtkinsonHyperlegible-Bold.ttf",

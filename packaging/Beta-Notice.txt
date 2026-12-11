@@ -11,7 +11,7 @@ Available: application browsing, installation detection, release checks, themes,
 
 Optional RMPCS, LootDrop and RustyLlama selections open a review in DegenHub after this setup finishes. Choose each app's release channel, review the plan, and approve each native installer separately. Already installed apps are left in place. Silent DegenHub setup never launches this workflow.
 
-Installer downloads must match official release size and SHA-256 metadata. These checks verify integrity, not independent publisher identity. Unattended app installation and DegenHub self-update execution remain disabled; authenticated self-update downloads still require a configured publisher key.
+Installer downloads must match official release size and SHA-256 metadata. These checks verify integrity, not independent publisher identity. Unattended app installation remains disabled. DegenHub updates itself only after you confirm, and only from releases signed with its publisher key.
 
 Startup and telemetry are not enabled. Uninstalling DegenHub does not uninstall other applications or delete their data. Each app's own native installer controls its options and elevation prompts.
 

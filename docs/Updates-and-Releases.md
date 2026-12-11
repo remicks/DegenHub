@@ -8,8 +8,6 @@ Build and checks runs on main pushes and pull requests. It restores locked depen
 
 Dependabot proposes weekly NuGet and Actions updates. Pull requests still require review; they are not automatically merged.
 
-Prepare draft release is a manually dispatched workflow on main. The requested tag must exactly match Directory.Build.props. It repeats the audit, build and checks, packages a framework-dependent Windows preview, records SHA-256/size/source commit, and creates a draft prerelease. It does not publish that draft, overwrite assets or send announcements.
-
 Publish unsigned beta runs on version changes on main or manual dispatch, using audited checks and self-contained installer/portable packages. All assets and the unsigned update manifest upload to a draft; the maintainer signs the manifest offline and publishes with `scripts/Sign-Release.ps1`. The reusable Discord workflow follows successful publication and requires delivery acknowledgement. See [incremental beta publication](Beta-Publishing.md).
 
 ## Auto-update foundation

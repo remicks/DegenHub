@@ -3,13 +3,23 @@ using DegenHub.Core;
 
 namespace DegenHub.Infrastructure;
 
-public sealed class UpdateCheckpointStore(string directory) : IUpdateCheckpointStore
+/// <summary>
+/// Remembers the highest authenticated manifest sequence. Each release channel keeps its own file, so checking Beta
+/// never blocks a lower-numbered Stable release.
+/// </summary>
+public sealed class UpdateCheckpointStore(string directory, string fileName = UpdateCheckpointStore.LegacyFile, string? seedFileName = null) : IUpdateCheckpointStore
 {
+    /// <summary>The single shared checkpoint used before 0.2.16. Beta continues from it; Stable starts its own.</summary>
+    public const string LegacyFile = "update-checkpoint.json";
+    private const string LinkMessage = "Linked update state/cache paths are not allowed.";
     private readonly string root = Path.GetFullPath(directory);
+    public static UpdateCheckpointStore ForStable(string directory) => new(directory, "update-checkpoint-stable.json");
+    public static UpdateCheckpointStore ForBeta(string directory) => new(directory, "update-checkpoint-beta.json", LegacyFile);
     public async Task<UpdateCheckpoint?> LoadAsync(CancellationToken token)
     {
         SafePath(root);
-        var path = Path.Combine(root, "update-checkpoint.json");
+        var path = Path.Combine(root, fileName);
+        if (!File.Exists(path) && seedFileName is not null) path = Path.Combine(root, seedFileName);
         if (!File.Exists(path)) return null;
         SafePath(path);
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -21,28 +31,7 @@ public sealed class UpdateCheckpointStore(string directory) : IUpdateCheckpointS
             throw new InvalidDataException("Update checkpoint is invalid. Automatic trust reset is not allowed.");
         return value;
     }
-    public async Task SaveAsync(UpdateCheckpoint checkpoint, CancellationToken token)
-    {
-        SafePath(root); Directory.CreateDirectory(root); SafePath(root);
-        var destination = Path.Combine(root, "update-checkpoint.json"); SafePath(destination);
-        var temporary = Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp");
-        bool owned = false;
-        try
-        {
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
-            {
-                owned = true; await JsonSerializer.SerializeAsync(output, checkpoint, cancellationToken: token);
-                await output.FlushAsync(token); output.Flush(true);
-            }
-            token.ThrowIfCancellationRequested(); SafePath(destination);
-            File.Move(temporary, destination, true);
-        }
-        finally { if (owned) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
-    }
-    public static void SafePath(string path)
-    {
-        for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
-            if (Path.Exists(current) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Linked update state/cache paths are not allowed.");
-    }
+    public Task SaveAsync(UpdateCheckpoint checkpoint, CancellationToken token) =>
+        SafeFiles.WriteAtomicAsync(Path.Combine(root, fileName), JsonSerializer.SerializeToUtf8Bytes(checkpoint), LinkMessage, token);
+    public static void SafePath(string path) => SafeFiles.RejectLinks(path, LinkMessage);
 }

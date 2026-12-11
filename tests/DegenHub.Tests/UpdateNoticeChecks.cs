@@ -20,6 +20,17 @@ internal static class UpdateNoticeChecks
         check(model.HasUpdateNotices && model.UpdateNoticeText.Contains("1.0.0") && !model.UpdateNoticeText.Contains(model.Applications[1].Name), "Update notices include only detected apps with newer versions");
         model.Search = "no match"; model.Filter = "Not detected"; model.ReviewUpdates();
         check(model.Page == "Updates" && model.Search == "" && model.Filter == "All" && model.VisibleApplications.Count == 1, "Review opens actual available updates and clears stale filters");
+        model.Filter = "Not detected";
+        check(!model.ShowCatalogFilter && model.VisibleApplications.Count == 1, "The Updates page ignores a saved filter instead of showing a contradictory empty list");
+        model.Filter = "All";
+        check(!model.CanCancel && !model.CancelCommand.CanExecute(null), "Cancel is disabled when nothing is running");
+        check(model.Applications[0].PrimaryAction == AppAction.Update && model.Applications[0].ShowLaunchShortcut && model.Applications[0].ActionAccessibleName == "Update " + model.Applications[0].Name,
+            "Launch stays available beside Update, and card actions name their app for screen readers");
+        var selfModel = new MainViewModel(new Inventory(), new Releases(), new Store(), new SelfUpdates()); await selfModel.InitializeAsync(default);
+        await selfModel.SelfUpdateCheckCommand.ExecuteAsync(null);
+        check(selfModel.HasSelfUpdateNotice && selfModel.HasUpdateNotices && selfModel.UpdateNoticeText.Contains("DegenHub 9.9.9"), "A verified DegenHub update appears in the update banner");
+        await selfModel.DismissUpdateNoticesAsync();
+        check(!selfModel.HasSelfUpdateNotice && selfModel.SelfUpdateInstallAvailable, "Hiding the banner keeps the DegenHub update installable from Settings");
         model.Theme = "Forest Mist"; model.Applications[0].Channel = ReleaseChannel.Beta; await model.CheckCommand.ExecuteAsync(null);
         await model.DismissUpdateNoticesAsync();
         check(!model.HasUpdateNotices && model.UpdateCount == "1" && model.Applications[0].HasUpdate, "Dismissing a notice leaves the update recommendation and actions intact");
@@ -70,6 +81,11 @@ internal static class UpdateNoticeChecks
         public string Latest = "1.0.0"; public bool Fail;
         public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken token) => Fail ? throw new InvalidDataException("Fixture") :
             Task.FromResult(new ReleaseResult(new("v" + Latest, V(Latest), false, DateTimeOffset.UnixEpoch, 1, "Fixture"), "Fixture"));
+    }
+    private sealed class SelfUpdates : ISelfUpdateService
+    {
+        public Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken token) => Task.FromResult(new SelfUpdateResult("Fixture", "9.9.9", true, true));
+        public Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken token) => throw new InvalidOperationException("Fixture never downloads.");
     }
     private sealed class Store : IPreferencesStore
     {

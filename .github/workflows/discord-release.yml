@@ -27,7 +27,8 @@ permissions:
   contents: read
 jobs:
   announce:
-    if: github.repository == 'remicks/DegenHub'
+    # Manual runs use the webhook secret, so only main's announcement script may run them.
+    if: github.repository == 'remicks/DegenHub' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
     runs-on: windows-latest
     timeout-minutes: 5
     steps:

@@ -45,7 +45,12 @@ public partial class MainViewModel : ObservableObject
     public string InstalledCount => Applications.Count(a => a.IsDetected).ToString();
     public string UpdateCount => Applications.Count(a => a.HasUpdate).ToString();
     
-    public string ResultsText => $"{VisibleApplications.Count} applications";
+    /// <summary>True while there is something for Cancel to stop.</summary>
+    public bool CanCancel => OperationBusy || ScanCommand.IsRunning || CheckCommand.IsRunning || AutomaticAppCheckCommand.IsRunning || SelfUpdateCheckCommand.IsRunning;
+    private void CancellableWorkChanged() { OnPropertyChanged(nameof(CanCancel)); CancelCommand.NotifyCanExecuteChanged(); }
+    /// <summary>The Installed and Updates pages are already filtered, so the filter box only appears on Home and All Applications.</summary>
+    public bool ShowCatalogFilter => Page is "Home" or "All Applications";
+    public string ResultsText => VisibleApplications.Count == 1 ? "1 application" : $"{VisibleApplications.Count} applications";
     public bool EmptyResults => VisibleApplications.Count == 0;
     public bool IsDirty => AppearanceIsDirty || Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
         CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
@@ -63,7 +68,9 @@ public partial class MainViewModel : ObservableObject
         AutomaticAppCheckCommand = new AsyncRelayCommand(CheckAutomaticAppsAsync);
         SaveCommand = new AsyncRelayCommand(SaveAsync);
         DiscardCommand = new RelayCommand(() => Apply(saved));
-        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); AutomaticAppCheckCommand.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateInstallCommand.Cancel(); });
+        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); AutomaticAppCheckCommand.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateInstallCommand.Cancel(); }, () => CanCancel);
+        foreach (var command in new[] { ScanCommand, CheckCommand, AutomaticAppCheckCommand, SelfUpdateCheckCommand })
+            command.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IAsyncRelayCommand.IsRunning)) CancellableWorkChanged(); };
         RefreshVisible();
     }
     public async Task InitializeAsync(CancellationToken token)
@@ -77,7 +84,7 @@ public partial class MainViewModel : ObservableObject
         if (saved.AutomaticSelfUpdateChecks) await SelfUpdateCheckCommand.ExecuteAsync(null);
         if (saved.AutomaticAppUpdateChecks) await AutomaticAppCheckCommand.ExecuteAsync(null);
     }
-    partial void OnPageChanged(string value) => RefreshVisible();
+    partial void OnPageChanged(string value) { OnPropertyChanged(nameof(ShowCatalogFilter)); RefreshVisible(); }
     partial void OnSearchChanged(string value) => RefreshVisible();
     partial void OnFilterChanged(string value) => RefreshVisible();
     partial void OnSortChanged(string value) => RefreshVisible();
@@ -119,9 +126,11 @@ public partial class MainViewModel : ObservableObject
     public void RefreshVisible()
     {
         IEnumerable<AppCardViewModel> items = Applications;
-        if (Page == "Installed" || Filter == "Detected") items = items.Where(a => a.IsDetected);
-        if (Page == "Updates" || Filter == "Updates") items = items.Where(a => a.HasUpdate);
-        if (Filter == "Not detected") items = items.Where(a => !a.IsDetected);
+        // The Installed and Updates pages ignore the saved filter so they never show a contradictory empty list.
+        var filter = ShowCatalogFilter ? Filter : "All";
+        if (Page == "Installed" || filter == "Detected") items = items.Where(a => a.IsDetected);
+        if (Page == "Updates" || filter == "Updates") items = items.Where(a => a.HasUpdate);
+        if (filter == "Not detected") items = items.Where(a => !a.IsDetected);
         if (!string.IsNullOrWhiteSpace(Search))
             items = items.Where(a => (a.Name + " " + a.Description).Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
         items = Sort == "Updates first" ? items.OrderByDescending(a => a.HasUpdate).ThenBy(a => a.Name) :

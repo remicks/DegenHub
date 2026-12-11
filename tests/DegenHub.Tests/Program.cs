@@ -287,7 +287,7 @@ internal static class Program
         vm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
         Check(created == 1 && window.IsTrayAvailable, "Saved opt-in creates an available injected tray host");
         var headers = host.Menu.Items.OfType<NativeMenuItem>().Select(i => i.Header?.ToString()).ToArray();
-        Check(headers[^2] == "Check for Updates" && headers[^1] == "Exit", "Tray Check for Updates sits immediately above Exit");
+        Check(headers[^2] == "Check for updates" && headers[^1] == "Exit", "Tray Check for updates sits immediately above Exit");
         Check(headers.Contains("Launch Rusty's PC Toolkit"), "Tray offers detected installed-app shortcut");
         window.Close(); Settle();
         Check(!window.IsVisible && !host.Disposed, "Saved close-to-tray hides the window while retaining its tray host");
@@ -310,7 +310,7 @@ internal static class Program
         vm.OperationBusy = true; controller.RefreshMenu(); window.RequestExit(); Settle();
         host.Open(); Settle();
         Check(window.IsVisible && vm.Status.Contains("before hiding"), "Active app work prevents hiding the hub through a tray click");
-        Check(window.IsVisible && !host.Disposed && host.Menu.Items.OfType<NativeMenuItem>().Where(i => i.Header?.ToString() is "Exit" or "Check for Updates").All(i => !i.IsEnabled),
+        Check(window.IsVisible && !host.Disposed && host.Menu.Items.OfType<NativeMenuItem>().Where(i => i.Header?.ToString() is "Exit" or "Check for updates").All(i => !i.IsEnabled),
             "Active operation blocks tray exit and execution-related menu actions");
         vm.OperationBusy = false; window.Close(); Settle();
         vm.TrayEnabled = false; vm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
