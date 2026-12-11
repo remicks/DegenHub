@@ -53,23 +53,23 @@ jobs:
       - name: Build installer and portable beta
         shell: pwsh
         run: ./scripts/Package-Beta.ps1 -Version $env:VERSION
-      - name: Upload complete draft then publish prerelease
+      - name: Describe the portable package in an unsigned update manifest
+        shell: pwsh
+        run: |
+          # The sequence only ever grows with the version, so a signed manifest can never be replayed over a newer one.
+          if ($env:VERSION -notmatch '^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-beta\.([1-9][0-9]*))?$') { throw 'Unsupported version.' }
+          if ([long]$Matches[2] -gt 999 -or [long]$Matches[3] -gt 999 -or ($Matches[4] -and [long]$Matches[4] -gt 998)) { throw 'Version part too large for the update sequence.' }
+          $sequence = [long]$Matches[1] * 1000000000 + [long]$Matches[2] * 1000000 + [long]$Matches[3] * 1000 + $(if ($Matches[4]) { [long]$Matches[4] } else { 999 })
+          dotnet src/DegenHub.ReleaseTools/bin/Release/net10.0/DegenHub.ReleaseTools.dll manifest-beta "artifacts/beta/DegenHub-$env:VERSION-win-x64.zip" $env:VERSION $sequence $env:GITHUB_SHA artifacts/beta/update-manifest.json
+          if ($LASTEXITCODE) { throw 'Update manifest creation failed.' }
+      - name: Upload the complete draft for offline signing
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = @("artifacts/beta/DegenHub-$env:VERSION-win-x64.zip","artifacts/beta/DegenHub-Setup-$env:VERSION-x64.exe",'artifacts/beta/SHA256SUMS.txt','artifacts/beta/publish-locks.json')
+          $assets = @("artifacts/beta/DegenHub-$env:VERSION-win-x64.zip","artifacts/beta/DegenHub-Setup-$env:VERSION-x64.exe",'artifacts/beta/SHA256SUMS.txt','artifacts/beta/publish-locks.json','artifacts/beta/update-manifest.json')
           gh release create $env:TAG @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "DegenHub $env:TAG (Unsigned Beta)" --notes-file RELEASE-NOTES.md --draft --prerelease
           if ($LASTEXITCODE) { throw 'Draft creation failed. Inspect GitHub before retrying; assets are never overwritten.' }
-          gh release edit $env:TAG --repo $env:GITHUB_REPOSITORY --draft=false --prerelease
-          if ($LASTEXITCODE) { throw 'Publishing failed. Inspect the draft before retrying.' }
-  announce:
-    needs: beta
-    permissions:
-      contents: read
-    uses: ./.github/workflows/discord-release.yml
-    with:
-      release_tag: ${{ needs.beta.outputs.tag }}
-      announce: true
-    secrets:
-      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          # Publishing is done offline: ./scripts/Sign-Release.ps1 -Version <version> signs update-manifest.json with the
+          # maintainer's key, uploads update-manifest.sig.json and publishes, which starts the Discord announcement.
+          "::notice::Draft $env:TAG is ready. Run ./scripts/Sign-Release.ps1 -Version $env:VERSION on the maintainer's PC to sign and publish it."

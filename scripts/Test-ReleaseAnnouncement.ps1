@@ -16,7 +16,9 @@ $global:DegenHubTestRelease = [pscustomobject]@{
   assets=@(
     [pscustomobject]@{name="DegenHub-Setup-$Version-x64.exe";state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/DegenHub-Setup-$Version-x64.exe"},
     [pscustomobject]@{name="DegenHub-$Version-win-x64.zip";state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/DegenHub-$Version-win-x64.zip"},
-    [pscustomobject]@{name='SHA256SUMS.txt';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/SHA256SUMS.txt"}
+    [pscustomobject]@{name='SHA256SUMS.txt';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/SHA256SUMS.txt"},
+    [pscustomobject]@{name='update-manifest.json';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/update-manifest.json"},
+    [pscustomobject]@{name='update-manifest.sig.json';state='uploaded';size=100;browser_download_url="https://github.com/remicks/DegenHub/releases/download/$tag/update-manifest.sig.json"}
   )
 }
 function Invoke-RestMethod {

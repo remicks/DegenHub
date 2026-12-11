@@ -21,11 +21,14 @@ internal static class Program
     {
         if (args.Length > 0 && args[0] == "--instance-fixture") return InstanceChecks.Child(args);
         if (args.Length == 1 && args[0] == "--native-workspace-smoke") return NativeWorkspaceSmoke.Run();
+        if (args.Length == 4 && args[0] == "--verify-release") return ReleaseSigningChecks.VerifyRelease(args[1], args[2], args[3]);
         try
         {
             if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
+            SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
+            ReleaseSigningChecks.Run(Check);
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
             ScheduledCheckTests.RunAsync(Check).GetAwaiter().GetResult();

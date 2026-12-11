@@ -63,7 +63,7 @@ public partial class MainViewModel : ObservableObject
         AutomaticAppCheckCommand = new AsyncRelayCommand(CheckAutomaticAppsAsync);
         SaveCommand = new AsyncRelayCommand(SaveAsync);
         DiscardCommand = new RelayCommand(() => Apply(saved));
-        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); AutomaticAppCheckCommand.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateDownloadCommand.Cancel(); });
+        CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); AutomaticAppCheckCommand.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateInstallCommand.Cancel(); });
         RefreshVisible();
     }
     public async Task InitializeAsync(CancellationToken token)

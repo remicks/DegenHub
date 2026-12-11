@@ -9,7 +9,7 @@ try
         var file = new FileInfo(args[1]);
         if (!AppVersion.TryParse(args[2], out var version) || version is null || !long.TryParse(args[3], out var sequence)) throw new InvalidDataException("Version or sequence is invalid.");
         using var input = file.OpenRead(); var now = DateTimeOffset.UtcNow;
-        var manifest = new UpdateManifest(1, "degenhub", UpdateManifestVerifier.Repository, "v" + version, version.ToString(), sequence, now, now.AddDays(14),
+        var manifest = new UpdateManifest(1, "degenhub", UpdateManifestVerifier.Repository, "v" + version, version.ToString(), sequence, now, now.AddDays(30),
             args[0] == "manifest-beta" || version.Prerelease.Length > 0 ? "beta" : "stable", "win-x64", file.Name, file.Length,
             Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant(), args[4]);
         UpdateManifestVerifier.ValidateFields(manifest, now);

@@ -5,10 +5,12 @@ public sealed record UpdateManifest(int SchemaVersion, string AppId, string Repo
     string Architecture, string Asset, long SizeBytes, string Sha256, string SourceCommit);
 public sealed record UpdateCheckpoint(long Sequence, string ManifestSha256, DateTimeOffset LastVerifiedUtc);
 public sealed record SelfUpdateResult(string Status, string LatestVersion, bool Authenticated, bool DownloadAvailable);
+/// <summary>A downloaded package whose bytes matched the signed manifest's size and SHA-256.</summary>
+public sealed record VerifiedUpdatePackage(string Path, string Version, long SizeBytes, string Sha256);
 public interface ISelfUpdateService
 {
     Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken cancellationToken);
-    Task<string> DownloadAsync(CancellationToken cancellationToken);
+    Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken cancellationToken);
 }
 public interface IUpdateCheckpointStore
 {

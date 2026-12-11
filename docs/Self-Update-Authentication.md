@@ -1,6 +1,19 @@
 # DegenHub self-update authentication - development stage
 
-This change adds manual self-update discovery, opt-in launch/six-hour checks while the hub is open, and experimental authenticated package staging. Automatic installation and the updater helper remain disabled.
+DegenHub discovers its own releases (manually, or at launch and every six hours when opted in) and installs a signed update with one confirmation, the same way RustyLlama does. Nothing installs without the user's click.
+
+## Install flow
+
+1. **Check DegenHub updates** finds the newest release in the chosen channel and verifies its signed manifest. Only then does **Install update** appear.
+2. **Install update** asks once. On confirmation DegenHub re-verifies the manifest, downloads the package, and checks its exact size and SHA-256 against the signed values.
+3. The package is hashed again immediately before extraction, then inspected: no path traversal, links, reserved folder names, oversized entries, or missing `DegenHub.App.exe`.
+4. Each file the package replaces moves to `_previous-version` in the app folder. A journal records each step before it happens (written atomically) and is marked complete only after the last file, with `DegenHub.App.dll` and `DegenHub.App.exe` swapped last. Files outside the package are never touched. Any failure restores the backup, and restoring can safely be repeated after a partial failure. If an install is cut off (crash, power loss), the next start restores the previous files before any UI loads.
+5. DegenHub starts the new executable with `--after-update <pid> --previous-version <version>` and exits. The new copy waits for the old process, clears `_update-trash`, and shows "Updated from X to Y". If the new copy cannot start, the previous files are restored.
+6. **Restore previous version** puts the journaled files back and restarts. Uninstalling removes both update folders.
+
+Installation is refused for network or linked app folders, development build output, and folders the user cannot write. `ExecutionPolicy.CanExecutePackage` stays false: there is still no unattended installation. A per-user Inno install keeps its original version in Apps & features until the next full installer run.
+
+The rest of this document describes the trust boundary that gates the flow above.
 
 ## Implemented boundary
 
@@ -13,34 +26,22 @@ This change adds manual self-update discovery, opt-in launch/six-hour checks whi
 - A separate atomic checkpoint remembers the highest authenticated sequence and manifest hash. Invalid state blocks checks instead of silently resetting it.
 - Only a verified manifest enables a download. Sources and each redirect are allowlisted, response sizes/deadlines bounded, and bytes streamed to a unique partial file with cancellation.
 - Completed downloads must match signed size/hash. Metadata freshness and checkpoint are checked again after download before committing a uniquely named cache ZIP.
-- There is no archive extraction, installer launch, process termination, self-replacement or elevation.
+- Extraction and self-replacement happen only after the user confirms an authenticated update, as described above. There is no installer launch, elevation or unattended execution.
 
-The shipped Assets/update-trust.json contains an EMPTY key list. Consequently real downloads stay disabled until a publisher key is explicitly pinned in a reviewed build. All successful signature/download tests use throwaway in-memory keys and synthetic bytes.
+Since 0.2.15, Assets/update-trust.json pins one publisher key: RSA 3072, id `48a26a072af16da63b609634e664547dd7b80f48045e93887fcd92d6cbd00d81` (SHA-256 of its SubjectPublicKeyInfo). Its private half is kept offline on the maintainer's PC, encrypted with DPAPI for the maintainer's Windows account, with a backup kept off the PC. Automated tests use throwaway in-memory keys and synthetic bytes, and check that their signatures are refused by the shipped key.
 
 ## Offline signing workflow
 
-The draft-release workflow takes a version tag and monotonically increasing sequence. It builds/tests/audits the exact source, packages it, and attaches an UNSIGNED update-manifest.json. It creates only a draft prerelease. A beta manifest is generated because that draft is marked prerelease.
+1. Bump `Directory.Build.props` on `main` (through a reviewed pull request). "Publish unsigned beta" audits, builds and tests that exact commit, packages the installer and the self-contained portable ZIP, and attaches an UNSIGNED `update-manifest.json` for the ZIP (beta channel, 30-day expiry). Its sequence is derived from the version (major×10⁹ + minor×10⁶ + patch×10³ + beta number, or 999 for a final version), so it only grows. The workflow stops at a draft prerelease.
+2. On the maintainer's PC, from a clean checkout of that `main` commit, run `./scripts/Sign-Release.ps1 -Version <version>`. It checks that the draft was built from this commit, that the installer, ZIP and lock record match `SHA256SUMS.txt`, and that the manifest names exactly this version, package size and hash, source commit and channel, with at least two days left before it expires.
+3. The script signs the exact manifest bytes with RSA-PSS SHA-256, verifies the signature, uploads `update-manifest.sig.json` and publishes the release (it stays a prerelease). Publishing starts the Discord announcement, which waits for both manifest files. It then downloads the public manifest and signature without credentials and verifies them again.
+4. A signed manifest can be checked independently: `dotnet tests/DegenHub.Tests/bin/Release/net10.0-windows/DegenHub.Tests.dll --verify-release <tag> update-manifest.json update-manifest.sig.json` verifies it against the shipped trust list.
 
-1. Select an offline signing key and its custodian/recovery arrangements. No production key has been generated by this task. Use an approved RSA 3072- or 4096-bit key. Keep the private key off GitHub, out of this repository and out of chat.
-2. Export only its SPKI public PEM. Use ReleaseTools key-id to compute its SHA-256 fingerprint.
-3. Pin the reviewed public PEM and fingerprint in src/DegenHub.App/Assets/update-trust.json as an entry with Id and PublicKeyPem. Trust changes are build-time reviewed changes, never accepted from release metadata.
-4. Run the draft workflow with a never-reused sequence and version matching Directory.Build.props.
-5. Obtain the package and manifest on the signing machine. Independently review the package/source/build evidence, verify the package hash/size and manifest identities, and review the expiry. The signing command validates metadata fields but cannot establish that the program is safe.
-6. Sign the exact manifest bytes offline with ReleaseTools. Attach update-manifest.sig.json to the existing draft after checking it corresponds to the package. Do not edit or reserialize manifest bytes after signing.
-7. Verify using a client built with the pinned public key and exercise failure cases. Publishing a binary release remains a separate explicit decision.
+`./scripts/Sign-Release.ps1 -NewKey` creates the key once and refuses to replace an existing one; `-Restore <backup.pem>` loads the backup on a rebuilt PC and refuses a key that doesn't match the pinned id. Never copy the private key into the repository, GitHub secrets, logs or chat. Replacing the key needs a reviewed release that pins both the old and new keys first.
 
-Commands (operator-run, paths are examples):
+ReleaseTools still offers `key-id` and PEM-based `sign` for manual use; the script signs from the DPAPI-protected key without writing a PEM to disk.
 
-```powershell
-dotnet run --project src/DegenHub.ReleaseTools -- key-id public-key.pem
-dotnet run --project src/DegenHub.ReleaseTools -- sign update-manifest.json private-key.pem update-manifest.sig.json
-```
-
-The sign tool reads an operator-supplied private key locally, never generates one, never prints it and never uploads it. Output files must not already exist. A hardware/managed signing adapter can replace PEM-based signing later. Do not run PEM signing on an untrusted machine.
-
-For an explicitly approved stable release, generate and sign a stable-channel manifest using the manifest command. Changing signed channel/expiry/identity requires fresh signed bytes and a new sequence after any prior acceptance.
-
-## Limits before installation can ship
+## Known limits
 
 This is an exact-byte signed-target verifier, NOT a TUF client or a complete update trust system. It does not implement root thresholds, delegated roles, authenticated snapshot/timestamp metadata, key rotation/revocation, protected bootstrap, an execution helper, or recovery/rollback installation transactions. The original TUF-based trust-lifecycle design remains required before executing update packages.
 
@@ -48,6 +49,6 @@ Same-user attackers can alter per-user state/cache/assemblies, and administrator
 
 State: %LOCALAPPDATA%/DegenHub/update-checkpoint.json. Cache: %LOCALAPPDATA%/DegenHub/Updates. No private signing key is stored by the application.
 
-The updater is still in development: no production key or signed public release has been created.
+A production key is pinned from 0.2.15. Releases published before 0.2.15 carry no signed manifest and are never installed in-app.
 
 Local validation: the complete isolated runner passed 96 checks, including the existing foundation tests and new signature, freshness, identity, rollback, package-tampering, checkpoint and opt-in preference cases. Test keys were generated in memory and discarded. Headless Settings rendering was reviewed. Cached-package compilation passed with no warnings; current advisory auditing is performed again by CI because local network access remains unavailable.

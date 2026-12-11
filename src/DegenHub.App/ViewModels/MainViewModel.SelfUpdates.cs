@@ -2,18 +2,34 @@ using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DegenHub.Core;
+using DegenHub.Infrastructure;
 namespace DegenHub.App.ViewModels;
+
+/// <summary>What the desktop shell provides so a verified self-update can ask once, then restart into the new files.</summary>
+public interface ISelfUpdateHost
+{
+    string AppDirectory { get; }
+    string CurrentVersion { get; }
+    Task<bool> ConfirmSelfUpdateAsync(string title, string message, string action);
+    /// <summary>Starts the installed executable and exits this process. Throws if the new process cannot start.</summary>
+    void RestartIntoInstalled(string previousVersion);
+}
 
 public partial class MainViewModel
 {
     private ISelfUpdateService? selfUpdateService;
-    [ObservableProperty] private string selfUpdateStatus = "Not checked. Publisher trust is not configured in this build.";
+    private ISelfUpdateHost? selfUpdateHost;
+    public ISelfUpdateHost? SelfUpdateHost { get => selfUpdateHost; set { selfUpdateHost = value; RefreshRollbackState(); } }
+    [ObservableProperty] private string selfUpdateStatus = "Not checked yet.";
     [ObservableProperty] private string selfUpdateLatest = "Not checked";
-    [ObservableProperty] private bool selfUpdateDownloadAvailable;
+    [ObservableProperty] private bool selfUpdateInstallAvailable;
+    [ObservableProperty] private bool selfUpdateRollbackAvailable;
+    [ObservableProperty] private string selfUpdateRollbackLabel = "Restore previous version";
     [ObservableProperty] private bool automaticSelfUpdateChecks;
     [ObservableProperty] private ReleaseChannel selfUpdateChannel = ReleaseChannel.Stable;
     public IAsyncRelayCommand SelfUpdateCheckCommand { get; private set; } = null!;
-    public IAsyncRelayCommand SelfUpdateDownloadCommand { get; private set; } = null!;
+    public IAsyncRelayCommand SelfUpdateInstallCommand { get; private set; } = null!;
+    public IAsyncRelayCommand SelfUpdateRollbackCommand { get; private set; } = null!;
     public event Action? PreferencesSaved;
     public bool SavedAutomaticSelfUpdateChecks => saved.AutomaticSelfUpdateChecks;
     public bool SavedSelfUpdateChannelIsSelected => SelfUpdateChannel == saved.SelfUpdateChannel;
@@ -21,40 +37,109 @@ public partial class MainViewModel
     {
         selfUpdateService = service;
         SelfUpdateCheckCommand = new AsyncRelayCommand(CheckSelfUpdateAsync);
-        SelfUpdateDownloadCommand = new AsyncRelayCommand(DownloadSelfUpdateAsync, () => SelfUpdateDownloadAvailable);
+        SelfUpdateInstallCommand = new AsyncRelayCommand(InstallSelfUpdateAsync, () => SelfUpdateInstallAvailable);
+        SelfUpdateRollbackCommand = new AsyncRelayCommand(RollbackSelfUpdateAsync, () => SelfUpdateRollbackAvailable);
     }
     partial void OnAutomaticSelfUpdateChecksChanged(bool value) => ChangedPreferences();
     partial void OnSelfUpdateChannelChanged(ReleaseChannel value)
     {
-        SelfUpdateDownloadAvailable = false; SelfUpdateLatest = "Not checked"; SelfUpdateStatus = "Channel changed. Check again to authenticate a release."; ChangedPreferences();
+        SelfUpdateInstallAvailable = false; SelfUpdateLatest = "Not checked"; SelfUpdateStatus = "Channel changed. Check again to find updates in this channel."; ChangedPreferences();
     }
-    partial void OnSelfUpdateDownloadAvailableChanged(bool value) => SelfUpdateDownloadCommand?.NotifyCanExecuteChanged();
+    partial void OnSelfUpdateInstallAvailableChanged(bool value) => SelfUpdateInstallCommand?.NotifyCanExecuteChanged();
+    partial void OnSelfUpdateRollbackAvailableChanged(bool value) => SelfUpdateRollbackCommand?.NotifyCanExecuteChanged();
+    /// <summary>Shown once after the app restarts into an update or a restored version.</summary>
+    public void ShowSelfUpdateResult(string previousVersion)
+    {
+        RefreshRollbackState();
+        if (SelfUpdateHost is { } host) SelfUpdateStatus = "Updated from " + previousVersion + " to " + host.CurrentVersion + ".";
+    }
+    private void RefreshRollbackState()
+    {
+        var journal = SelfUpdateHost is { } host ? SelfUpdateInstaller.ReadJournal(host.AppDirectory) : null;
+        SelfUpdateRollbackAvailable = journal is not null && journal.ToVersion == SelfUpdateHost!.CurrentVersion;
+        SelfUpdateRollbackLabel = journal is null ? "Restore previous version" : "Restore " + journal.FromVersion;
+    }
     private async Task CheckSelfUpdateAsync(CancellationToken token)
     {
-        SelfUpdateDownloadAvailable = false;
+        SelfUpdateInstallAvailable = false;
         if (selfUpdateService is null) { SelfUpdateStatus = "Self-update service is unavailable in this session."; return; }
-        SelfUpdateStatus = "Checking DegenHub releases and publisher authentication..."; var channel = SelfUpdateChannel;
+        SelfUpdateStatus = "Checking DegenHub releases and publisher signature..."; var channel = SelfUpdateChannel;
         try
         {
             var result = await selfUpdateService.CheckAsync(channel, token);
             if (channel != SelfUpdateChannel) return;
-            SelfUpdateLatest = result.LatestVersion; SelfUpdateStatus = result.Status; SelfUpdateDownloadAvailable = result.Authenticated && result.DownloadAvailable;
+            SelfUpdateLatest = result.LatestVersion; SelfUpdateStatus = result.Status; SelfUpdateInstallAvailable = result.Authenticated && result.DownloadAvailable;
         }
         catch (OperationCanceledException) { SelfUpdateStatus = token.IsCancellationRequested ? "Update check cancelled." : "Update check timed out."; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException)
-        { SelfUpdateStatus = "Update could not be authenticated or reached. Downloads and installation remain blocked."; }
+        { SelfUpdateStatus = "The update could not be reached or its signature could not be verified. Nothing was downloaded."; }
     }
-    private async Task DownloadSelfUpdateAsync(CancellationToken token)
+    private async Task InstallSelfUpdateAsync(CancellationToken token)
     {
-        if (!SelfUpdateDownloadAvailable || selfUpdateService is null) return;
-        SelfUpdateDownloadAvailable = false; SelfUpdateStatus = "Downloading and verifying the signed package...";
+        if (!SelfUpdateInstallAvailable || selfUpdateService is null) return;
+        if (SelfUpdateHost is not { } host) { SelfUpdateStatus = "Installing updates is unavailable in this session."; return; }
+        if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before updating DegenHub."; return; }
+        var version = SelfUpdateLatest;
+        if (!await host.ConfirmSelfUpdateAsync("Install DegenHub " + version + " now?",
+            "DegenHub will download the update, check its publisher signature and file hash, replace its program files and restart. " +
+            "Your settings, history and managed apps are not changed. The current version is kept so you can restore it.", "Install and restart")) return;
+        if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before updating DegenHub."; return; }
+        SelfUpdateInstallAvailable = false; OperationBusy = true; OperationName = "DegenHub update"; DownloadIndeterminate = true;
+        string? extracted = null; VerifiedUpdatePackage? package = null; bool restarting = false;
         try
         {
-            await selfUpdateService.DownloadAsync(token);
-            SelfUpdateStatus = "Verified package staged in the local update cache. Installation remains disabled pending the updater helper and full trust lifecycle.";
+            SelfUpdateInstaller.EnsureInstallable(host.AppDirectory);
+            SelfUpdateStatus = "Downloading DegenHub " + version + " and checking its signature and hash...";
+            package = await selfUpdateService.DownloadAsync(token);
+            SelfUpdateStatus = "Unpacking the verified update...";
+            extracted = Path.Combine(Path.GetDirectoryName(package.Path)!, "extracted-" + Guid.NewGuid().ToString("N"));
+            await Task.Run(() => SelfUpdateInstaller.Extract(package, extracted), token);
+            token.ThrowIfCancellationRequested();
+            SelfUpdateStatus = "Installing DegenHub " + package.Version + "...";
+            await Task.Run(() => SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version), CancellationToken.None);
+            SelfUpdateStatus = "Restarting into DegenHub " + package.Version + "...";
+            OperationBusy = false; restarting = true;
+            Restart(host, host.CurrentVersion);
         }
-        catch (OperationCanceledException) { SelfUpdateStatus = token.IsCancellationRequested ? "Download cancelled." : "Download timed out."; }
+        catch (OperationCanceledException) { SelfUpdateStatus = "Update cancelled. Nothing was installed."; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
-        { SelfUpdateStatus = "Download failed verification or could not complete. Check again before retrying; nothing was installed."; }
+        { SelfUpdateStatus = "Update not installed: " + ex.Message; }
+        finally
+        {
+            if (extracted is not null) TryDelete(() => Directory.Delete(extracted, true));
+            if (package is not null) TryDelete(() => File.Delete(package.Path));
+            DownloadIndeterminate = false;
+            if (!restarting) { OperationBusy = false; RefreshRollbackState(); }
+        }
+    }
+    // Mirror self-update progress to the Downloads page and the status line, not only the Settings panel.
+    partial void OnSelfUpdateStatusChanged(string value)
+    {
+        if (OperationBusy && OperationName == "DegenHub update") OperationStatus = value;
+        Status = value;
+    }
+    private async Task RollbackSelfUpdateAsync(CancellationToken token)
+    {
+        if (SelfUpdateHost is not { } host || OperationBusy || SelfUpdateInstaller.ReadJournal(host.AppDirectory) is not { } journal) { RefreshRollbackState(); return; }
+        if (!await host.ConfirmSelfUpdateAsync("Restore DegenHub " + journal.FromVersion + "?",
+            "DegenHub will put back the program files of version " + journal.FromVersion + " and restart. Your settings and managed apps are not changed.", "Restore and restart")) return;
+        try { SelfUpdateInstaller.RestorePrevious(host.AppDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { SelfUpdateStatus = "Restore failed: " + ex.Message; RefreshRollbackState(); return; }
+        Restart(host, host.CurrentVersion);
+    }
+    private void Restart(ISelfUpdateHost host, string previousVersion)
+    {
+        try { host.RestartIntoInstalled(previousVersion); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            // The new files could not be launched: put the old ones back so this install keeps working.
+            try { SelfUpdateInstaller.RestorePrevious(host.AppDirectory); } catch (Exception restore) when (restore is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+            SelfUpdateStatus = "The updated app could not be started, so the previous version was restored. " + ex.Message;
+            OperationBusy = false; RefreshRollbackState();
+        }
+    }
+    private static void TryDelete(Action delete)
+    {
+        try { delete(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

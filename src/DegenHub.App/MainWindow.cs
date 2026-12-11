@@ -116,7 +116,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             if (!exitRequested && e.CloseReason != WindowCloseReason.ApplicationShutdown && model.SavedCloseToTray && IsTrayAvailable) { e.Cancel = true; Hide(); }
             if (!e.Cancel && workspaceStore is not null && !workspaceSaved) { e.Cancel = true; _ = PersistWorkspaceAndCloseAsync(); }
         };
-        Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateDownloadCommand.Cancel();
+        Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateInstallCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
             model.PreferencesSaved -= WorkspacePreferencesSaved; startupReady.TrySetCanceled();
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
@@ -428,11 +428,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             LabeledValue("Latest: ", nameof(model.SelfUpdateLatest), model),
             Text("Release channel", "muted"), selfChannel,
             BoundCheck("Check for DegenHub updates at launch and every six hours while open", nameof(model.AutomaticSelfUpdateChecks)),
-            CommandButton("Check DegenHub updates", model.SelfUpdateCheckCommand, true),
-            CommandButton("Download verified update", model.SelfUpdateDownloadCommand),
-            manualDownloads,
+            SelfUpdateActions(manualDownloads),
             BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
-            Text("Automatic checks are off by default. Saving enables checks only. Downloaded packages are staged; installation remains disabled.", "muted"))));
+            Text("Install update downloads the release, checks its publisher signature and hash, and restarts DegenHub. Your settings and apps stay as they are, and the previous version is kept so you can restore it.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Window & navigation", "heading"),
             BoundCheck("Remember window position, size, page, filters and sorting", nameof(model.RememberWorkspace)),
             BoundText(nameof(model.WorkspaceStatus), model, "muted"),
