@@ -25,7 +25,6 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
-          dotnet-version: 10.0.x
       - name: Validate beta identity and announcement configuration
         id: identity
         shell: pwsh
@@ -36,6 +35,7 @@ jobs:
           $version = [string]$props.Project.PropertyGroup.Version
           if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]*)?$') { throw 'Only explicitly versioned unsigned testing builds may publish here.' }
           if ([string]::IsNullOrWhiteSpace($env:DISCORD_WEBHOOK_URL)) { throw 'Add DISCORD_WEBHOOK_URL before publishing.' }
+          if ((Get-Content RELEASE-NOTES.md -TotalCount 1) -ne "# DegenHub v$version") { throw "RELEASE-NOTES.md must start with '# DegenHub v$version'." }
           "VERSION=$version" >> $env:GITHUB_ENV
           "TAG=v$version" >> $env:GITHUB_ENV
           "tag=v$version" >> $env:GITHUB_OUTPUT

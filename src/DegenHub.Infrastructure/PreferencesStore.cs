@@ -35,35 +35,14 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, true);
         if (stream.Length > MaximumBytes) throw new InvalidDataException("Preferences exceed the size limit.");
-        using var buffer = new MemoryStream();
-        var bytes = new byte[4096];
-        int count;
-        while ((count = await stream.ReadAsync(bytes, token)) != 0)
-        {
-            if (buffer.Length + count > MaximumBytes) throw new InvalidDataException("Preferences exceed the size limit.");
-            buffer.Write(bytes, 0, count);
-        }
+        var bytes = await SafeFiles.ReadBoundedAsync(stream, MaximumBytes, "Preferences exceed the size limit.", token);
         try
         {
-            using var document = JsonDocument.Parse(buffer.ToArray(), new() { MaxDepth = 8 });
-            RejectDuplicates(document.RootElement);
-            return (JsonSerializer.Deserialize<Preferences>(buffer.ToArray(), Json) ?? throw new InvalidDataException("Empty preferences.")).Validate();
+            using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 8 });
+            StrictJson.RejectDuplicateFields(document.RootElement);
+            return (JsonSerializer.Deserialize<Preferences>(bytes, Json) ?? throw new InvalidDataException("Empty preferences.")).Validate();
         }
         catch (JsonException ex) { throw new InvalidDataException("Saved preferences are invalid; the original file was retained.", ex); }
-    }
-    private static void RejectDuplicates(JsonElement element)
-    {
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var property in element.EnumerateObject())
-            {
-                if (!names.Add(property.Name)) throw new InvalidDataException("Duplicate preference field.");
-                RejectDuplicates(property.Value);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-            foreach (var item in element.EnumerateArray()) RejectDuplicates(item);
     }
     public async Task SaveAsync(Preferences preferences, CancellationToken cancellationToken)
         => await WriteAsync(null, preferences, cancellationToken);
@@ -73,8 +52,6 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
     {
         preferences = preferences.Validate();
         await gate.WaitAsync(cancellationToken);
-        string? temporary = null;
-        bool owned = false;
         try
         {
             CheckPath(root); Directory.CreateDirectory(root); CheckPath(root);
@@ -86,24 +63,10 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
                 preferences = PreferenceChanges.Merge(baseline, preferences, File.Exists(target) ? await ReadAsync(target, cancellationToken) : new Preferences());
             var bytes = JsonSerializer.SerializeToUtf8Bytes(preferences, Json);
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("Preferences exceed the size limit.");
-            temporary = Path.Combine(root, "settings-" + Guid.NewGuid().ToString("N") + ".tmp");
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
-            {
-                owned = true;
-                await output.WriteAsync(bytes, cancellationToken);
-                await output.FlushAsync(cancellationToken); output.Flush(true);
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            CheckPath(target);
-            File.Move(temporary, target, overwrite: true);
-            temporary = null;
+            await SafeFiles.WriteAtomicAsync(target, bytes, LinkMessage, cancellationToken);
             return preferences;
         }
-        finally
-        {
-            if (owned && temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-            gate.Release();
-        }
+        finally { gate.Release(); }
     }
     private async Task<FileStream> AcquireWriterAsync(CancellationToken token)
     {
@@ -115,10 +78,6 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
             catch (IOException) when (attempt < 40) { await Task.Delay(50, token); }
         }
     }
-    private static void CheckPath(string path)
-    {
-        for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
-            if (Path.Exists(current) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Linked settings paths are not supported.");
-    }
+    private const string LinkMessage = "Linked settings paths are not supported.";
+    private static void CheckPath(string path) => SafeFiles.RejectLinks(path, LinkMessage);
 }

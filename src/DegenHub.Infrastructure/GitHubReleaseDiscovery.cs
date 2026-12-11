@@ -30,13 +30,7 @@ public sealed class GitHubReleaseDiscovery(HttpClient client) : IReleaseLookup
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaximumResponseBytes) throw new InvalidDataException("Release response is too large.");
         await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-        using var buffer = new MemoryStream(); byte[] bytes = new byte[16384]; int count;
-        while ((count = await stream.ReadAsync(bytes, deadline.Token).ConfigureAwait(false)) != 0)
-        {
-            if (buffer.Length + count > MaximumResponseBytes) throw new InvalidDataException("Release response is too large.");
-            buffer.Write(bytes, 0, count);
-        }
-        var raw = buffer.ToArray();
+        var raw = await SafeFiles.ReadBoundedAsync(stream, MaximumResponseBytes, "Release response is too large.", deadline.Token).ConfigureAwait(false);
         if (exactTag is not null) raw = "["u8.ToArray().Concat(raw).Concat("]"u8.ToArray()).ToArray();
         return Parse(raw, app, channel, exactTag);
     }

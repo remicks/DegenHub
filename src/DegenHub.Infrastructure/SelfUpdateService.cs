@@ -2,9 +2,17 @@ using System.Security.Cryptography;
 using DegenHub.Core;
 namespace DegenHub.Infrastructure;
 
+/// <summary>
+/// Checks, authenticates and downloads DegenHub updates. <paramref name="betaCheckpoints"/> keeps Beta's rollback
+/// sequence apart from Stable's, so trying Beta never blocks a later Stable release.
+/// </summary>
 public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateManifestVerifier verifier,
-    IUpdateCheckpointStore checkpoints, AppVersion currentVersion, string cacheDirectory, TimeProvider? clock = null) : ISelfUpdateService
+    IUpdateCheckpointStore checkpoints, AppVersion currentVersion, string cacheDirectory, TimeProvider? clock = null,
+    IUpdateCheckpointStore? betaCheckpoints = null) : ISelfUpdateService
 {
+    /// <summary>Downloads left behind by a closed or crashed session are removed after this long.</summary>
+    public static readonly TimeSpan StaleDownloadAge = TimeSpan.FromDays(1);
+    private IUpdateCheckpointStore Store(ReleaseChannel channel) => channel == ReleaseChannel.Beta && betaCheckpoints is not null ? betaCheckpoints : checkpoints;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly string cache = Path.GetFullPath(cacheDirectory);
@@ -18,6 +26,7 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
         try
         {
             manifestBytes = null; signatureBytes = null; tag = null;
+            RemoveStaleDownloads();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(45));
             var json = await transport.GetBytesAsync(new("https://api.github.com/repos/remicks/DegenHub/releases?per_page=100"), 4 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
@@ -29,9 +38,11 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             var raw = await transport.GetBytesAsync(AssetUri(release.Tag, "update-manifest.json"), UpdateManifestVerifier.MaximumManifestBytes, deadline.Token).ConfigureAwait(false);
             var signature = await transport.GetBytesAsync(AssetUri(release.Tag, "update-manifest.sig.json"), 2048, deadline.Token).ConfigureAwait(false);
             var now = time.GetUtcNow();
-            var manifest = verifier.Verify(raw, signature, release.Tag, currentVersion, channel, now, await checkpoints.LoadAsync(deadline.Token).ConfigureAwait(false));
+            var store = Store(channel);
+            var manifest = verifier.Verify(raw, signature, release.Tag, currentVersion, channel, now, await store.LoadAsync(deadline.Token).ConfigureAwait(false));
             if (manifest.Version != release.Version.ToString() || release.Prerelease && manifest.Channel != "beta") throw new InvalidDataException("Signed and discovered release identity disagree.");
-            await checkpoints.SaveAsync(new(manifest.Sequence, Hash(raw), now), deadline.Token).ConfigureAwait(false);
+            // Record the signed issue time, never a later local time: a clock that ran fast once must not lock out every later update.
+            await store.SaveAsync(new(manifest.Sequence, Hash(raw), manifest.IssuedUtc < now ? manifest.IssuedUtc : now), deadline.Token).ConfigureAwait(false);
             manifestBytes = raw; signatureBytes = signature; tag = release.Tag; checkedChannel = channel;
             return new("DegenHub " + manifest.Version + " is available and its publisher signature is verified.", manifest.Version, true, true);
         }
@@ -45,7 +56,7 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             if (manifestBytes is null || signatureBytes is null || tag is null) throw new InvalidOperationException("Authenticate an update before downloading.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromMinutes(15));
-            var manifest = verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await checkpoints.LoadAsync(deadline.Token).ConfigureAwait(false));
+            var manifest = verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await Store(checkedChannel).LoadAsync(deadline.Token).ConfigureAwait(false));
             UpdateCheckpointStore.SafePath(cache); Directory.CreateDirectory(cache); UpdateCheckpointStore.SafePath(cache);
             if (new DriveInfo(Path.GetPathRoot(cache)!).AvailableFreeSpace < manifest.SizeBytes + 64L * 1024 * 1024) throw new IOException("Insufficient free space.");
             temporary = Path.Combine(cache, "update-" + Guid.NewGuid().ToString("N") + ".partial");
@@ -64,7 +75,7 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
                 if (total != manifest.SizeBytes || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != manifest.Sha256) throw new InvalidDataException("Package hash or length mismatch.");
                 await output.FlushAsync(deadline.Token).ConfigureAwait(false); output.Flush(true);
             }
-            verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await checkpoints.LoadAsync(deadline.Token).ConfigureAwait(false));
+            verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await Store(checkedChannel).LoadAsync(deadline.Token).ConfigureAwait(false));
             deadline.Token.ThrowIfCancellationRequested(); UpdateCheckpointStore.SafePath(cache);
             var target = Path.Combine(cache, "verified-" + Guid.NewGuid().ToString("N") + ".zip");
             File.Move(temporary, target); temporary = null;
@@ -82,6 +93,20 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             filename.Contains('/') || filename.Contains('\\') || filename.Contains("..") ||
             filename.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-'))) throw new InvalidDataException("Unexpected asset identity.");
         return new($"https://github.com/remicks/DegenHub/releases/download/{tag}/{filename}");
+    }
+    private void RemoveStaleDownloads()
+    {
+        try
+        {
+            if (!Directory.Exists(cache)) return;
+            UpdateCheckpointStore.SafePath(cache);
+            var cutoff = time.GetUtcNow().UtcDateTime - StaleDownloadAge;
+            foreach (var pattern in new[] { "update-*.partial", "verified-*.zip" })
+                foreach (var file in Directory.EnumerateFiles(cache, pattern, SearchOption.TopDirectoryOnly))
+                    if (File.GetLastWriteTimeUtc(file) < cutoff) { try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 }

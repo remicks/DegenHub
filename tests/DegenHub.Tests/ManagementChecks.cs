@@ -95,6 +95,14 @@ internal static class ManagementChecks
             var launch = await service.PrepareAsync(app, AppAction.Launch, ReleaseChannel.Stable, progress, default);
             result = await service.ExecuteAsync(launch, new Consent(true), progress, default);
             check(result.Completed && !runner.LastWait, "Launch starts validated local executable without waiting for app exit");
+            check(!WindowsAppManagement.Command(launch, null).Elevate, "Launch runs as the user and leaves elevation to the app's own manifest");
+            runner.ExitCode = NativeRunner.ElevationDeclined;
+            result = await service.ExecuteAsync(launch, new Consent(true), progress, default);
+            check(!result.Completed && (await service.ReadActivityAsync(default)).All(e => e.IsFinal), "Declining the Windows permission prompt cancels cleanly without blocking later operations");
+            runner.ExitCode = 0;
+            var inno = BuiltInCatalog.Applications.Single(a => a.Installer == InstallerFamily.InnoSetup);
+            check(WindowsAppManagement.IsCancelCode(inno, 2) && !WindowsAppManagement.IsCancelCode(inno, 5) && !WindowsAppManagement.IsCancelCode(app with { Installer = InstallerFamily.MsiBootstrapper }, 2) &&
+                WindowsAppManagement.IsCancelCode(app, 1602), "Inno Setup's early-cancel code is treated as a cancel, not a failure needing review");
             var remove = await service.PrepareAsync(app, AppAction.Uninstall, ReleaseChannel.Stable, progress, default);
             runner.OnRun = () => inventory.Value = [];
             result = await service.ExecuteAsync(remove, new Consent(true), progress, default);

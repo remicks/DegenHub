@@ -20,6 +20,9 @@ public sealed class GitHubUpdateTransport(HttpClient client)
             request.Headers.UserAgent.ParseAdd("DegenHub");
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            // Defense in depth: if a handler ever followed a redirect itself, the final address must still be approved.
+            if (response.RequestMessage?.RequestUri is { } final && !Allowed(final))
+            { response.Dispose(); throw new InvalidDataException("Update source or redirect is not approved."); }
             if ((int)response.StatusCode is >= 300 and < 400)
             {
                 var location = response.Headers.Location;
@@ -40,14 +43,6 @@ public sealed class GitHubUpdateTransport(HttpClient client)
         using var response = await OpenAsync(uri, token).ConfigureAwait(false);
         if (response.Content.Headers.ContentLength > maximum) throw new InvalidDataException("Update metadata exceeds its size limit.");
         await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        byte[] buffer = new byte[8192];
-        int count;
-        while ((count = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
-        {
-            if (output.Length + count > maximum) throw new InvalidDataException("Update metadata exceeds its size limit.");
-            output.Write(buffer, 0, count);
-        }
-        return output.ToArray();
+        return await SafeFiles.ReadBoundedAsync(input, maximum, "Update metadata exceeds its size limit.", token).ConfigureAwait(false);
     }
 }

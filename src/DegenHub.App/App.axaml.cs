@@ -27,7 +27,8 @@ public partial class App : Application
             var current = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)!.InformationalVersion.Split('+')[0];
             if (!DegenHub.Core.AppVersion.TryParse(current, out var version)) throw new InvalidDataException("Application version is invalid.");
             var selfUpdates = new SelfUpdateService(new GitHubUpdateTransport(http), new UpdateManifestVerifier(keys.Keys),
-                new UpdateCheckpointStore(directory), version!, Path.Combine(directory, "Updates"));
+                UpdateCheckpointStore.ForStable(directory), version!, Path.Combine(directory, "Updates"),
+                betaCheckpoints: UpdateCheckpointStore.ForBeta(directory));
             var inventory = new WindowsInventory();
             var releases = new GitHubReleaseDiscovery(http);
             var management = new WindowsAppManagement(inventory, releases, new ManagedPackageDownload(http, Path.Combine(directory, "Packages")), new NativeRunner(), new OperationHistoryStore(directory));

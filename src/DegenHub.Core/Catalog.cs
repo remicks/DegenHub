@@ -32,6 +32,12 @@ public sealed record ReleaseResult(ReleaseInfo? Release, string Status);
 public interface IInstallationInventory
 {
     Task<InventoryResult> ScanAsync(CancellationToken cancellationToken);
+    /// <summary>Scans one app only, so another app's registry problem never blocks it.</summary>
+    async Task<InventoryResult> ScanAsync(AppDefinition app, CancellationToken cancellationToken)
+    {
+        var all = await ScanAsync(cancellationToken).ConfigureAwait(false);
+        return new(all.Installations.Where(i => i.AppId == app.Id).ToArray(), all.Warnings.Where(w => w.StartsWith(app.Name + ":", StringComparison.Ordinal)).ToArray());
+    }
 }
 public interface IReleaseDiscovery
 {
@@ -39,7 +45,7 @@ public interface IReleaseDiscovery
 }
 public static class ExecutionPolicy
 {
-    public const string BlockReason = "Unattended installation and DegenHub self-update execution require authenticated release metadata. Publisher signing is not configured.";
+    public const string BlockReason = "DegenHub never installs anything unattended. Each app operation asks first, and DegenHub updates itself only after you confirm a release signed with its publisher key.";
     // Never accept a caller-supplied "verified" flag as authority.
     public static bool CanExecutePackage => false;
 }

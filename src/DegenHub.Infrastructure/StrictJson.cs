@@ -14,12 +14,13 @@ public static class StrictJson
         try
         {
             using var document = JsonDocument.Parse(bytes.ToArray(), new() { MaxDepth = 8 });
-            CheckDuplicates(document.RootElement);
+            RejectDuplicateFields(document.RootElement);
             return JsonSerializer.Deserialize<T>(bytes, Options) ?? throw new InvalidDataException("Empty metadata.");
         }
         catch (JsonException ex) { throw new InvalidDataException("Metadata format is invalid.", ex); }
     }
-    private static void CheckDuplicates(JsonElement value)
+    /// <summary>Rejects JSON objects that repeat a field name, at any depth.</summary>
+    public static void RejectDuplicateFields(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Object)
         {
@@ -27,10 +28,10 @@ public static class StrictJson
             foreach (var item in value.EnumerateObject())
             {
                 if (!names.Add(item.Name)) throw new InvalidDataException("Duplicate metadata field.");
-                CheckDuplicates(item.Value);
+                RejectDuplicateFields(item.Value);
             }
         }
         else if (value.ValueKind == JsonValueKind.Array)
-            foreach (var item in value.EnumerateArray()) CheckDuplicates(item);
+            foreach (var item in value.EnumerateArray()) RejectDuplicateFields(item);
     }
 }

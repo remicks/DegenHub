@@ -8,11 +8,13 @@ namespace DegenHub.Windows;
 
 public sealed class WindowsInventory : IInstallationInventory
 {
-    public Task<InventoryResult> ScanAsync(CancellationToken cancellationToken) => Task.Run(() =>
+    public Task<InventoryResult> ScanAsync(CancellationToken cancellationToken) => Scan(BuiltInCatalog.Applications, cancellationToken);
+    public Task<InventoryResult> ScanAsync(AppDefinition app, CancellationToken cancellationToken) => Scan([app], cancellationToken);
+    private static Task<InventoryResult> Scan(IReadOnlyList<AppDefinition> apps, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var detected = new List<DetectedInstallation>();
         var warnings = new List<string>();
-        foreach (var app in BuiltInCatalog.Applications)
+        foreach (var app in apps)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -54,18 +56,16 @@ public sealed class WindowsInventory : IInstallationInventory
     }
     private static void ReadUninstall(AppDefinition app, List<DetectedInstallation> result, CancellationToken token)
     {
-        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-        {
-            token.ThrowIfCancellationRequested();
-            using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, view);
-            var name = app.Installer == InstallerFamily.InnoSetup ? app.InstallerIdentity + "_is1" : app.InstallerIdentity;
-            using var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name, writable: false);
-            if (key is null) continue;
-            if (key.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string location)
-                Add(app, location, "Current user", "Matching uninstall registration; executable not authenticated.", result,
-                    key.GetValue("DisplayVersion") as string, null, key.GetValue("UninstallString") as string);
-            else throw new InvalidDataException("Matching registration has no supported install location.");
-        }
+        // HKCU\Software is shared between the 64-bit and 32-bit registry views, so one read covers both.
+        token.ThrowIfCancellationRequested();
+        using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default);
+        var name = app.Installer == InstallerFamily.InnoSetup ? app.InstallerIdentity + "_is1" : app.InstallerIdentity;
+        using var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name, writable: false);
+        if (key is null) return;
+        if (key.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string location)
+            Add(app, location, "Current user", "Matching uninstall registration; executable not authenticated.", result,
+                key.GetValue("DisplayVersion") as string, null, key.GetValue("UninstallString") as string);
+        else throw new InvalidDataException("Matching registration has no supported install location.");
     }
     private static void Add(AppDefinition app, string folder, string scope, string evidence, List<DetectedInstallation> result,
         string? registeredVersion = null, string? productCode = null, string? uninstall = null)
@@ -82,7 +82,7 @@ public sealed class WindowsInventory : IInstallationInventory
         {
             try
             {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                if (DegenHub.Infrastructure.SafeFiles.IsLink(path))
                     throw new InvalidDataException("Matching registration uses a linked install path.");
             }
             catch (FileNotFoundException) { }
