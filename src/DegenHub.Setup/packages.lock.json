@@ -200,14 +200,14 @@
       "degenhub.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "DegenHub.Core": "[0.2.17, )"
+          "DegenHub.Core": "[0.2.18, )"
         }
       },
       "degenhub.windows": {
         "type": "Project",
         "dependencies": {
-          "DegenHub.Core": "[0.2.17, )",
-          "DegenHub.Infrastructure": "[0.2.17, )"
+          "DegenHub.Core": "[0.2.18, )",
+          "DegenHub.Infrastructure": "[0.2.18, )"
         }
       }
     }

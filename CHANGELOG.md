@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.18 (unsigned testing prerelease)
 
 - Replace the Inno Setup installer with DegenHub-Setup, a custom setup program in the app's own look, modelled on RustyLlama's: brand panel, Welcome, Where and how, Your apps, live progress and All set. It installs per user with no administrator rights.
 - Setup updates an existing install with the same journaled file swap as in-app updates, moves installs from the old Inno installer over to one Installed apps entry, and refuses unsafe or occupied folders on the page.
