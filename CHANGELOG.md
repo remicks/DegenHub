@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.20 (unsigned testing prerelease)
+
+- Require each family-app installer to match a checksum list signed with that app's pinned offline key, and label never-signed older releases in the confirmation.
+- Default DegenHub's own updates to the Beta channel, and explain when the Stable channel has only betas.
+- Hold an install lock during self-update swaps so startup recovery can't race a live update, and write the update journal once per plan.
+- Log unexpected UI errors to `errors.log` and keep running; let unreadable settings, history and update-checkpoint files be set aside from the app.
+- Fit Setup to the screen's work area with scrolling, Enter and Esc; declare PerMonitorV2 and long paths in both manifests.
+
 ## 0.2.19 (unsigned testing prerelease)
 
 - Detect LootDrop 0.8.4's new setup under `HKCU\...\Uninstall\LootDrop`, falling back to the old Inno `_is1` registration for LootDrop 0.8.3 and older.
