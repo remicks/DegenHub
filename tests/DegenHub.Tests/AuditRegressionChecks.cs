@@ -55,7 +55,7 @@ internal static class AuditRegressionChecks
         foreach (var path in new[] { @"\\invalid.invalid\fixture", "//invalid.invalid/fixture", "relative", "" })
         {
             var records = new List<DetectedInstallation>();
-            try { add.Invoke(null, [BuiltInCatalog.Applications[1], path, "Fixture", "Fixture", records, "1.0.0", null, null]); check(false, "Rejected registration"); }
+            try { add.Invoke(null, [BuiltInCatalog.Applications[1], path, "Fixture", "Fixture", records, "1.0.0", null, null, false]); check(false, "Rejected registration"); }
             catch (TargetInvocationException error) when (error.InnerException is InvalidDataException)
             { check(records.Count == 0, "Unsupported registration paths raise a blocking inventory error rather than disappearing"); }
         }

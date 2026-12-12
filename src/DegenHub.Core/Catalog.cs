@@ -2,9 +2,13 @@ namespace DegenHub.Core;
 
 public enum ReleaseChannel { Stable, Beta }
 public enum InstallerFamily { MsiBootstrapper, InnoSetup, Custom }
+/// <param name="LegacyInnoAppId">An Inno Setup AppId the app used before its current installer. Installs that still have
+/// only that registration are detected and uninstalled through their validated uninsNNN.exe.</param>
 public sealed record AppDefinition(string Id, string Name, string Description, string Repository,
-    string Executable, InstallerFamily Installer, string InstallerIdentity, string IconFile)
+    string Executable, InstallerFamily Installer, string InstallerIdentity, string IconFile, string? LegacyInnoAppId = null)
 {
+    /// <summary>True when an uninsNNN.exe uninstaller is valid for this app (Inno today or before).</summary>
+    public bool AcceptsInnoUninstaller => Installer == InstallerFamily.InnoSetup || LegacyInnoAppId is not null;
     public Uri RepositoryUri => new("https://github.com/" + Repository);
 }
 public static class BuiltInCatalog
@@ -15,8 +19,8 @@ public static class BuiltInCatalog
             "remicks/RMPCS-Windows", "RMPCS.exe", InstallerFamily.MsiBootstrapper,
             "{C19B49F3-55BC-4427-AE35-3E1E27B732A5}", "rmpcs.png"),
         new AppDefinition("lootdrop", "LootDrop", "Your free game radar. Discover offers and build your collection.",
-            "remicks/LootDrop-Windows", "LootDrop.exe", InstallerFamily.InnoSetup,
-            "{ED3AB605-01BD-4EE3-8BDD-5BEE14226B1F}", "lootdrop.png"),
+            "remicks/LootDrop-Windows", "LootDrop.exe", InstallerFamily.Custom,
+            "LootDrop", "lootdrop.png", LegacyInnoAppId: "{ED3AB605-01BD-4EE3-8BDD-5BEE14226B1F}"),
         new AppDefinition("rustyllama", "RustyLlama", "Local and cloud AI management, all in one place.",
             "remicks/RustyLlama", "RustyLlama.exe", InstallerFamily.Custom,
             "RustyLlama", "rustyllama.png")

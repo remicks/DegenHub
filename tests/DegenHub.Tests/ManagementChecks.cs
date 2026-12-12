@@ -100,9 +100,18 @@ internal static class ManagementChecks
             result = await service.ExecuteAsync(launch, new Consent(true), progress, default);
             check(!result.Completed && (await service.ReadActivityAsync(default)).All(e => e.IsFinal), "Declining the Windows permission prompt cancels cleanly without blocking later operations");
             runner.ExitCode = 0;
-            var inno = BuiltInCatalog.Applications.Single(a => a.Installer == InstallerFamily.InnoSetup);
-            check(WindowsAppManagement.IsCancelCode(inno, 2) && !WindowsAppManagement.IsCancelCode(inno, 5) && !WindowsAppManagement.IsCancelCode(app with { Installer = InstallerFamily.MsiBootstrapper }, 2) &&
-                WindowsAppManagement.IsCancelCode(app, 1602), "Inno Setup's early-cancel code is treated as a cancel, not a failure needing review");
+            var inno = BuiltInCatalog.Applications.Single(a => a.Id == "lootdrop");
+            check(WindowsAppManagement.IsCancelCode(inno, 2) && WindowsAppManagement.IsCancelCode(inno, 1602) && !WindowsAppManagement.IsCancelCode(inno, 5) && !WindowsAppManagement.IsCancelCode(app with { Installer = InstallerFamily.MsiBootstrapper }, 2) &&
+                WindowsAppManagement.IsCancelCode(app, 1602), "Inno Setup's early-cancel code and the custom setups' 1602 are treated as cancels, not failures needing review");
+            var lootFolder = Path.Combine(root, "LootDrop");
+            var loot = new DetectedInstallation("lootdrop", "0.8.4", Path.Combine(lootFolder, "LootDrop.exe"), "Current user", "Fixture");
+            command = WindowsAppManagement.Command(new(inno, AppAction.Uninstall, loot, null, "Fixture"), null);
+            check(inno.Installer == InstallerFamily.Custom && inno.InstallerIdentity == "LootDrop" && command.Path == loot.Path && command.Arguments.SequenceEqual(new[] { "--uninstall" }) && !command.Elevate,
+                "LootDrop installed by its new setup uninstalls through LootDrop.exe --uninstall");
+            command = WindowsAppManagement.Command(new(inno, AppAction.Uninstall, loot with { Version = "0.8.3", Uninstaller = Path.Combine(lootFolder, "unins000.exe") }, null, "Fixture"), null);
+            check(command.Path == Path.Combine(lootFolder, "unins000.exe") && command.Arguments.Count == 0, "LootDrop still installed by Inno Setup uninstalls through its validated uninsNNN.exe");
+            try { WindowsAppManagement.Command(new(inno, AppAction.Uninstall, loot with { Uninstaller = Path.Combine(root, "elsewhere", "unins000.exe") }, null, "Fixture"), null); check(false, "Foreign Inno uninstaller"); }
+            catch (InvalidDataException) { check(true, "An Inno uninstaller outside LootDrop's folder is refused"); }
             var remove = await service.PrepareAsync(app, AppAction.Uninstall, ReleaseChannel.Stable, progress, default);
             runner.OnRun = () => inventory.Value = [];
             result = await service.ExecuteAsync(remove, new Consent(true), progress, default);

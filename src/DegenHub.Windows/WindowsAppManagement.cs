@@ -198,17 +198,18 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         if (plan.Action == AppAction.Uninstall && plan.App.Installer == InstallerFamily.MsiBootstrapper && Guid.TryParseExact(installed.ProductCode, "B", out var product))
             return new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
                 ["/x", product.ToString("B"), "/norestart"], true);
-        if (plan.Action == AppAction.Uninstall && plan.App.Installer == InstallerFamily.InnoSetup && installed.Uninstaller is not null)
+        if (plan.Action == AppAction.Uninstall && plan.App.AcceptsInnoUninstaller && installed.Uninstaller is not null)
         {
             if (!Path.GetDirectoryName(installed.Uninstaller)!.Equals(Path.GetDirectoryName(installed.Path), StringComparison.OrdinalIgnoreCase) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(installed.Uninstaller), @"\Aunins[0-9]{3}\.exe\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) throw new InvalidDataException("Invalid uninstall path.");
             return new(installed.Uninstaller, []);
         }
-        if (plan.Action == AppAction.Uninstall && plan.App.Id == "rustyllama") return new(installed.Path, ["--uninstall"]);
+        // RustyLlama and LootDrop setups register "<app>.exe --uninstall", which asks before it removes anything.
+        if (plan.Action == AppAction.Uninstall && plan.App.Installer == InstallerFamily.Custom && plan.App.Id is "rustyllama" or "lootdrop") return new(installed.Path, ["--uninstall"]);
         throw new InvalidOperationException("The registered uninstall or repair command could not be validated. Use Windows Settings.");
     }
-    /// <summary>MSI reports a user cancel as 1602. Inno Setup returns 2 when setup is cancelled before it changes anything.</summary>
-    public static bool IsCancelCode(AppDefinition app, int code) => code == 1602 || app.Installer == InstallerFamily.InnoSetup && code == 2;
+    /// <summary>MSI and the custom setups report a user cancel as 1602. Inno Setup returns 2 when it is cancelled before it changes anything.</summary>
+    public static bool IsCancelCode(AppDefinition app, int code) => code == 1602 || app.AcceptsInnoUninstaller && code == 2;
     private static void CheckPath(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || !File.Exists(path)) throw new IOException("Program file is missing or its location is unsupported.");

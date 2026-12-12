@@ -59,16 +59,21 @@ public sealed class WindowsInventory : IInstallationInventory
         // HKCU\Software is shared between the 64-bit and 32-bit registry views, so one read covers both.
         token.ThrowIfCancellationRequested();
         using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default);
+        const string root = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
         var name = app.Installer == InstallerFamily.InnoSetup ? app.InstallerIdentity + "_is1" : app.InstallerIdentity;
-        using var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name, writable: false);
+        var key = hive.OpenSubKey(root + name, writable: false);
+        bool legacy = false;
+        // The current registration wins; an install from the app's earlier Inno installer has only the _is1 key.
+        if (key is null && app.LegacyInnoAppId is not null) { key = hive.OpenSubKey(root + app.LegacyInnoAppId + "_is1", writable: false); legacy = key is not null; }
         if (key is null) return;
+        using var _ = key;
         if (key.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string location)
             Add(app, location, "Current user", "Matching uninstall registration; executable not authenticated.", result,
-                key.GetValue("DisplayVersion") as string, null, key.GetValue("UninstallString") as string);
+                key.GetValue("DisplayVersion") as string, null, key.GetValue("UninstallString") as string, legacy || app.Installer == InstallerFamily.InnoSetup);
         else throw new InvalidDataException("Matching registration has no supported install location.");
     }
     private static void Add(AppDefinition app, string folder, string scope, string evidence, List<DetectedInstallation> result,
-        string? registeredVersion = null, string? productCode = null, string? uninstall = null)
+        string? registeredVersion = null, string? productCode = null, string? uninstall = null, bool innoRegistration = false)
     {
         if (folder.Length > 32767 || !Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal)) throw new InvalidDataException("Matching registration uses an unsupported install path.");
         // Normalize before any filesystem probe: forward-slash UNC paths are network paths too.
@@ -97,7 +102,7 @@ public sealed class WindowsInventory : IInstallationInventory
             if (string.IsNullOrWhiteSpace(version)) version = info.FileVersion;
         }
         string? uninstaller = null;
-        if (app.Installer == InstallerFamily.InnoSetup && uninstall is not null)
+        if (innoRegistration && uninstall is not null)
         {
             var candidate = uninstall.Trim().Trim('"');
             if (Path.IsPathFullyQualified(candidate) && Path.GetDirectoryName(Path.GetFullPath(candidate))?.Equals(Path.GetDirectoryName(executable), StringComparison.OrdinalIgnoreCase) == true &&
