@@ -4,12 +4,21 @@ namespace DegenHub.Core;
 public enum StateFile { Settings, OperationHistory, UpdateCheckpoint }
 
 /// <summary>
-/// A saved file exists but cannot be read. The feature stays blocked and the file is left in place until the user
-/// chooses to set it aside with <see cref="IStateFileRecovery"/>.
+/// Marks the <see cref="InvalidDataException"/> thrown when a saved file exists but cannot be read, and says which file.
+/// The feature stays blocked and the file is left in place until the user chooses to set it aside with
+/// <see cref="IStateFileRecovery"/>. Callers that only catch InvalidDataException keep working unchanged.
 /// </summary>
-public sealed class UnreadableStateException(StateFile file, string message, Exception? inner = null) : InvalidDataException(message, inner)
+public static class UnreadableState
 {
-    public StateFile File { get; } = file;
+    private const string Key = "DegenHub.UnreadableStateFile";
+    public static InvalidDataException Create(StateFile file, string message, Exception? inner = null)
+    {
+        var error = new InvalidDataException(message, inner);
+        error.Data[Key] = file;
+        return error;
+    }
+    /// <summary>The unreadable file an error reports, or null for any other error.</summary>
+    public static StateFile? Of(Exception error) => error.Data[Key] is StateFile file ? file : null;
 }
 
 /// <summary>The user's way out of an unreadable file. Nothing calls this without the user asking.</summary>

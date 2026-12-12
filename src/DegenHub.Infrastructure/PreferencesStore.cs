@@ -43,7 +43,7 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
             return (JsonSerializer.Deserialize<Preferences>(bytes, Json) ?? throw new InvalidDataException("Empty preferences.")).Validate();
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
-        { throw new UnreadableStateException(StateFile.Settings, "Saved preferences are invalid; the original file was retained.", ex); }
+        { throw UnreadableState.Create(StateFile.Settings, "Saved preferences are invalid; the original file was retained.", ex); }
     }
     public async Task SaveAsync(Preferences preferences, CancellationToken cancellationToken)
         => await WriteAsync(null, preferences, cancellationToken);
@@ -85,7 +85,7 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
             CheckPath(target);
             if (!File.Exists(target)) return null;
             try { await ReadAsync(target, token); return null; }
-            catch (UnreadableStateException) { }
+            catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.Settings) { }
             return SafeFiles.SetAside(target, LinkMessage);
         }
         finally { gate.Release(); }

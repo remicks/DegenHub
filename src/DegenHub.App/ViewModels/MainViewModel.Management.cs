@@ -52,7 +52,7 @@ public partial class MainViewModel
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         {
-            OperationHistory.Clear(); HistoryUnreadable = ex is UnreadableStateException;
+            OperationHistory.Clear(); HistoryUnreadable = UnreadableState.Of(ex) == StateFile.OperationHistory;
             HistoryStatus = "Operation history could not be read. Program execution is blocked; the original file has been retained." +
                 (HistoryUnreadable ? " If it stays unreadable, set it aside to start a new history." : "");
         }

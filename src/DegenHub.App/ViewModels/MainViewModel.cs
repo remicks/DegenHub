@@ -223,7 +223,7 @@ public partial class MainViewModel : ObservableObject
             next = await store.UpdateAsync(saved, next, token); saved = next; Apply(next);
             SaveStatus = "Preferences saved."; ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
         }
-        catch (UnreadableStateException)
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.Settings)
         { SettingsUnreadable = true; SaveStatus = "Could not save preferences because the saved settings file can't be read. Set it aside to start again from defaults; the file is kept."; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { SaveStatus = "Could not save preferences. DegenHub's local settings folder could not be written: " + ex.Message; }

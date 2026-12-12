@@ -25,7 +25,7 @@ internal static class StateFileChecks
             check(await recovery.SetAsideAsync(StateFile.Settings, default) is null && await File.ReadAllTextAsync(settings) == good, "Readable settings are never set aside");
             await File.WriteAllTextAsync(settings, "{broken");
             try { await preferences.UpdateAsync(new Preferences(), new Preferences { Accent = "#000000" }, default); check(false, "Save over corrupt settings"); }
-            catch (UnreadableStateException ex) { check(ex.File == StateFile.Settings && await File.ReadAllTextAsync(settings) == "{broken", "Saving over unreadable settings fails closed and names the file"); }
+            catch (InvalidDataException ex) { check(UnreadableState.Of(ex) == StateFile.Settings && await File.ReadAllTextAsync(settings) == "{broken", "Saving over unreadable settings fails closed and names the file"); }
             var kept = await recovery.SetAsideAsync(StateFile.Settings, default);
             check(kept is not null && kept.StartsWith("settings.json.corrupt-", StringComparison.Ordinal) && !File.Exists(settings) &&
                 await File.ReadAllTextAsync(Path.Combine(root, kept)) == "{broken", "Unreadable settings are renamed and kept, not deleted");
@@ -37,7 +37,7 @@ internal static class StateFileChecks
             var operations = Path.Combine(root, "operations.json");
             await File.WriteAllTextAsync(operations, "{\"SchemaVersion\":9,\"Entries\":[]}");
             try { await history.ReadAsync(default); check(false, "Corrupt history read"); }
-            catch (UnreadableStateException ex) { check(ex.File == StateFile.OperationHistory, "Unreadable history is reported as such and still blocks"); }
+            catch (InvalidDataException ex) { check(UnreadableState.Of(ex) == StateFile.OperationHistory, "Unreadable history is reported as such and still blocks"); }
             using (history.AcquireOperationLease())
             {
                 try { await recovery.SetAsideAsync(StateFile.OperationHistory, default); check(false, "Set aside during an operation"); }
@@ -53,7 +53,7 @@ internal static class StateFileChecks
             var legacy = Path.Combine(root, UpdateCheckpointStore.LegacyFile);
             await File.WriteAllTextAsync(legacy, "{broken");
             try { await beta.LoadAsync(default); check(false, "Corrupt checkpoint load"); }
-            catch (UnreadableStateException ex) { check(ex.File == StateFile.UpdateCheckpoint, "Unreadable checkpoint is reported and not reset automatically"); }
+            catch (InvalidDataException ex) { check(UnreadableState.Of(ex) == StateFile.UpdateCheckpoint, "Unreadable checkpoint is reported and not reset automatically"); }
             await stable.SaveAsync(new UpdateCheckpoint(7, new string('a', 64), now), default);
             kept = await recovery.SetAsideAsync(StateFile.UpdateCheckpoint, default);
             check(kept is not null && kept.StartsWith(UpdateCheckpointStore.LegacyFile + ".corrupt-", StringComparison.Ordinal) && !File.Exists(legacy) &&

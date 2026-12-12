@@ -26,8 +26,8 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
     private async Task<OperationEntry[]> ReadCoreAsync(CancellationToken token)
     {
         try { return await ReadFileAsync(token).ConfigureAwait(false); }
-        catch (InvalidDataException ex) when (ex is not UnreadableStateException)
-        { throw new UnreadableStateException(StateFile.OperationHistory, "Operation history is invalid; the original file was retained.", ex); }
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) is null)
+        { throw UnreadableState.Create(StateFile.OperationHistory, "Operation history is invalid; the original file was retained.", ex); }
     }
     /// <summary>
     /// Sets an unreadable operations.json aside as operations.json.corrupt-&lt;time&gt; so apps can be managed again.
@@ -40,7 +40,7 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
         try
         {
             try { await ReadCoreAsync(token).ConfigureAwait(false); return null; }
-            catch (UnreadableStateException) { }
+            catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.OperationHistory) { }
             return SafeFiles.SetAside(Path.Combine(root, "operations.json"), "Linked update state/cache paths are not allowed.");
         }
         finally { gate.Release(); }

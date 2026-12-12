@@ -31,7 +31,7 @@ public sealed class UpdateCheckpointStore(string directory, string fileName = Up
             return value;
         }
         catch (InvalidDataException ex)
-        { throw new UnreadableStateException(StateFile.UpdateCheckpoint, "Update checkpoint is invalid. Automatic trust reset is not allowed.", ex); }
+        { throw UnreadableState.Create(StateFile.UpdateCheckpoint, "Update checkpoint is invalid. Automatic trust reset is not allowed.", ex); }
     }
     /// <summary>The file <see cref="LoadAsync"/> reads, or null when there is none.</summary>
     private string? CurrentPath()
@@ -52,7 +52,7 @@ public sealed class UpdateCheckpointStore(string directory, string fileName = Up
     {
         if (CurrentPath() is not { } path) return null;
         try { await LoadAsync(token); return null; }
-        catch (UnreadableStateException) { }
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.UpdateCheckpoint) { }
         return SafeFiles.SetAside(path, LinkMessage);
     }
     public Task SaveAsync(UpdateCheckpoint checkpoint, CancellationToken token) =>
