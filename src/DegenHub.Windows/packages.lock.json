@@ -8,7 +8,7 @@
       "degenhub.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "DegenHub.Core": "[0.2.11-beta.1, )"
+          "DegenHub.Core": "[0.2.16, )"
         }
       }
     }
