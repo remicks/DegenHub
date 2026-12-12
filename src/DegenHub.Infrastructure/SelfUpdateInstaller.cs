@@ -19,6 +19,8 @@ public static class SelfUpdateInstaller
     public const string BackupFolderName = "_previous-version";
     public const string TrashFolderName = "_update-trash";
     private const string JournalName = "update-journal.json";
+    /// <summary>Held for the whole of <see cref="Apply"/> and <see cref="RestorePrevious"/>, by any process.</summary>
+    public const string InstallLockName = ".update-install.lock";
     private const int MaximumEntries = 4000;
     private const long MaximumExpandedBytes = 2L * 1024 * 1024 * 1024;
     public sealed class Journal
@@ -115,10 +117,40 @@ public static class SelfUpdateInstaller
     /// <summary>Deletes leftovers from earlier swaps once the process that used them has exited. Failures are ignored.</summary>
     public static void CleanTrash(string appDirectory) => TryDeleteDirectory(Path.Combine(Path.GetFullPath(appDirectory), TrashFolderName));
 
+    /// <summary>
+    /// Takes the folder's install lock, or returns null while another process (an in-app update, Setup or a restore)
+    /// holds it. The lock file is removed when released, and Windows releases it if that process dies.
+    /// </summary>
+    public static IDisposable? TryLockInstall(string appDirectory)
+    {
+        var path = Path.Combine(Path.GetFullPath(appDirectory), InstallLockName);
+        try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        // A sharing violation, or a lock file another process is deleting, both mean someone else holds it.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+    private static IDisposable LockInstall(string appDirectory) => TryLockInstall(appDirectory)
+        ?? throw new IOException("Another DegenHub install, update or restore is running in this folder. Nothing was changed. Try again when it finishes.");
+
+    /// <summary>
+    /// Puts back the previous version if an install stopped part-way, unless another process is installing right now.
+    /// Returns the restored version, or null when nothing was restored.
+    /// </summary>
+    public static string? RecoverInterruptedInstall(string appDirectory)
+    {
+        if (!HasInterruptedInstall(appDirectory)) return null;
+        // An unfinished journal also describes an install that is still running in another process. Only roll back
+        // when nobody holds the install lock, so recovery never moves files under a live update.
+        using var held = TryLockInstall(appDirectory);
+        if (held is null || ReadJournal(appDirectory) is not { Completed: false } journal) return null;
+        Restore(Path.GetFullPath(appDirectory), journal);
+        return journal.FromVersion;
+    }
+
     /// <summary>Applies an extracted update. On failure the original files are restored and the exception rethrown.</summary>
     public static void Apply(string extractedDirectory, string appDirectory, string fromVersion, string toVersion)
     {
         appDirectory = Path.GetFullPath(appDirectory);
+        using var held = LockInstall(appDirectory);
         // A framework-dependent package over a self-contained install would leave an app that needs a system .NET runtime.
         foreach (var runtimeFile in new[] { "coreclr.dll", "hostfxr.dll" })
             if (File.Exists(Path.Combine(appDirectory, runtimeFile)) && !File.Exists(Path.Combine(extractedDirectory, runtimeFile)))
@@ -135,12 +167,28 @@ public static class SelfUpdateInstaller
                 // Swap the entry assembly and launcher last so the old app stays whole for as long as possible.
                 .OrderBy(relative => relative.Equals(ExecutableName, StringComparison.OrdinalIgnoreCase) ? 2 :
                     relative.Equals(EntryAssemblyName, StringComparison.OrdinalIgnoreCase) ? 1 : 0).ToList();
+            // Journal the whole plan once, before touching any file, rather than rewriting and flushing it per file.
+            // Rollback already handles planned entries that were never reached: a replaced file without a backup copy
+            // is still the original, and an added file that is missing needs nothing.
+            var replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var relative in files)
+                if (File.Exists(Inside(appDirectory, relative))) { journal.Replaced.Add(relative); replaced.Add(relative); }
+                else journal.Added.Add(relative);
+            SaveJournal(appDirectory, journal);
             foreach (var relative in files)
             {
                 var target = Inside(appDirectory, relative);
-                // Journal the intent before touching the file, so a crash at any point can be rolled back.
-                if (File.Exists(target)) { journal.Replaced.Add(relative); SaveJournal(appDirectory, journal); MoveInto(target, Inside(backup, relative)); }
-                else { journal.Added.Add(relative); SaveJournal(appDirectory, journal); }
+                if (replaced.Contains(relative))
+                {
+                    if (!File.Exists(target)) throw new IOException("A program file changed during the update: " + relative);
+                    MoveInto(target, Inside(backup, relative));
+                }
+                else if (File.Exists(target))
+                {
+                    // Not ours: keep rollback from moving a file that appeared after the plan was written.
+                    journal.Added.Remove(relative); SaveJournal(appDirectory, journal);
+                    throw new IOException("A program file changed during the update: " + relative);
+                }
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(Path.Combine(extractedDirectory, relative), target, false);
             }
@@ -157,6 +205,7 @@ public static class SelfUpdateInstaller
     public static string RestorePrevious(string appDirectory)
     {
         appDirectory = Path.GetFullPath(appDirectory);
+        using var held = LockInstall(appDirectory);
         var journal = ReadJournal(appDirectory) ?? throw new InvalidOperationException("No previous version is available to restore.");
         Restore(appDirectory, journal);
         return journal.FromVersion;

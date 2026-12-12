@@ -76,7 +76,7 @@ public partial class MainViewModel : ObservableObject
     public async Task InitializeAsync(CancellationToken token)
     {
         var (preferences, warning) = await store.LoadAsync(token);
-        saved = preferences; Apply(preferences);
+        saved = preferences; Apply(preferences); SettingsUnreadable = warning is not null;
         SaveStatus = warning ?? (saved.AutomaticSelfUpdateChecks ? "Preferences loaded. Automatic DegenHub checks are enabled." : "Preferences loaded. Automatic DegenHub checks are off.");
         await ScanCommand.ExecuteAsync(null);
         await RefreshActivityAsync();
@@ -223,8 +223,12 @@ public partial class MainViewModel : ObservableObject
             next = await store.UpdateAsync(saved, next, token); saved = next; Apply(next);
             SaveStatus = "Preferences saved."; ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
-        { SaveStatus = "Could not save preferences. Use a six-digit hexadecimal accent and a writable local settings folder."; }
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.Settings)
+        { SettingsUnreadable = true; SaveStatus = "Could not save preferences because the saved settings file can't be read. Set it aside to start again from defaults; the file is kept."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { SaveStatus = "Could not save preferences. DegenHub's local settings folder could not be written: " + ex.Message; }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+        { SaveStatus = "Could not save preferences. " + (ex.Message.Length > 0 ? ex.Message : "Check the appearance values."); }
         catch (OperationCanceledException) { SaveStatus = "Save cancelled."; }
         finally { if (entered) preferenceWriteGate.Release(); }
     }

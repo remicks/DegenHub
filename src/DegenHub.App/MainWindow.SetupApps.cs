@@ -76,13 +76,13 @@ public sealed partial class MainWindow
         proceed.Click += (_, _) => { RefreshProceed(); if (proceed.IsEnabled) dialog.Close(true); };
         foreach (var row in rows)
         {
-            row.Selected.IsCheckedChanged += async (_, _) => await RefreshAvailabilityAsync();
-            row.Channel.SelectionChanged += async (_, _) => await RefreshAvailabilityAsync();
+            row.Selected.IsCheckedChanged += (_, _) => UiErrors.Fire(() => RefreshAvailabilityAsync());
+            row.Channel.SelectionChanged += (_, _) => UiErrors.Fire(() => RefreshAvailabilityAsync());
         }
         RefreshProceed();
         var retry = new Button { Content = "Retry availability check", Margin = new(8, 0, 0, 0) };
-        retry.Click += async (_, _) => await RefreshAvailabilityAsync();
-        dialog.Opened += async (_, _) => await RefreshAvailabilityAsync();
+        retry.Click += (_, _) => UiErrors.Fire(() => RefreshAvailabilityAsync());
+        dialog.Opened += (_, _) => UiErrors.Fire(() => RefreshAvailabilityAsync());
         dialog.Closed += (_, _) => checks.Cancel();
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8, Margin = new(24) }; buttons.Children.Add(cancel); buttons.Children.Add(proceed); buttons.Children.Add(retry);
         var layout = new Grid { RowDefinitions = new("*,Auto") }; layout.Children.Add(new ScrollViewer { Content = body, Margin = new(24) });

@@ -110,15 +110,15 @@ public sealed class TrayController : IDisposable
         Item("Open DegenHub", (_, _) => window.Reveal());
         Item(model.OperationBusy ? "Active: " + model.OperationName : $"Available app updates: {model.UpdateCount}", (_, _) => { window.Reveal(); model.Page = "Updates"; }, false);
         if (model.SelfUpdateInstallAvailable)
-            Item("Install DegenHub " + model.SelfUpdateLatest, async (_, _) => { window.Reveal(); await model.SelfUpdateInstallCommand.ExecuteAsync(null); }, !model.OperationBusy);
+            Item("Install DegenHub " + model.SelfUpdateLatest, (_, _) => UiErrors.Fire(async () => { window.Reveal(); await model.SelfUpdateInstallCommand.ExecuteAsync(null); }), !model.OperationBusy);
         menu.Items.Add(new NativeMenuItemSeparator());
         foreach (var app in model.Applications.Where(a => a.Installations.Count == 1 && a.Installations[0].ExecutablePresent))
-            Item("Launch " + app.Name, async (_, _) => { window.Reveal(); await model.ManageAsync(app, AppAction.Launch); }, !model.OperationBusy);
+            Item("Launch " + app.Name, (_, _) => UiErrors.Fire(async () => { window.Reveal(); await model.ManageAsync(app, AppAction.Launch); }), !model.OperationBusy);
         menu.Items.Add(new NativeMenuItemSeparator());
-        Item("Check for updates", async (_, _) => {
+        Item("Check for updates", (_, _) => UiErrors.Fire(async () => {
             if (!model.CheckCommand.IsRunning) await model.CheckCommand.ExecuteAsync(null);
             if (!model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null);
-        }, !model.OperationBusy);
+        }), !model.OperationBusy);
         Item("Exit", (_, _) => window.RequestExit(), !model.OperationBusy);
     }
     private void RemoveHost()

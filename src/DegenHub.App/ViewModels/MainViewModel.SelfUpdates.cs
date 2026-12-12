@@ -27,7 +27,7 @@ public partial class MainViewModel
     [ObservableProperty] private bool selfUpdateRollbackAvailable;
     [ObservableProperty] private string selfUpdateRollbackLabel = "Restore previous version";
     [ObservableProperty] private bool automaticSelfUpdateChecks;
-    [ObservableProperty] private ReleaseChannel selfUpdateChannel = ReleaseChannel.Stable;
+    [ObservableProperty] private ReleaseChannel selfUpdateChannel = ReleaseChannel.Beta;
     public IAsyncRelayCommand SelfUpdateCheckCommand { get; private set; } = null!;
     public IAsyncRelayCommand SelfUpdateInstallCommand { get; private set; } = null!;
     public IAsyncRelayCommand SelfUpdateRollbackCommand { get; private set; } = null!;
@@ -74,9 +74,11 @@ public partial class MainViewModel
         {
             var result = await selfUpdateService.CheckAsync(channel, token);
             if (channel != SelfUpdateChannel) return;
-            SelfUpdateLatest = result.LatestVersion; SelfUpdateStatus = result.Status; SelfUpdateInstallAvailable = result.Authenticated && result.DownloadAvailable;
+            SelfUpdateLatest = result.LatestVersion; SelfUpdateStatus = result.Status; SelfUpdateInstallAvailable = result.Authenticated && result.DownloadAvailable; CheckpointUnreadable = false;
         }
         catch (OperationCanceledException) { SelfUpdateStatus = token.IsCancellationRequested ? "Update check cancelled." : "Update check timed out."; }
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.UpdateCheckpoint)
+        { CheckpointUnreadable = true; SelfUpdateStatus = "The saved update checkpoint can't be read, so no update is trusted until it is reset. Nothing was downloaded."; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException)
         { SelfUpdateStatus = "The update could not be reached or its signature could not be verified. Nothing was downloaded."; }
     }

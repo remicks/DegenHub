@@ -98,7 +98,8 @@ public sealed class HubInstance : IDisposable
     {
         if (disposed) return; disposed = true; stop.Cancel();
         // The pending pipe wait/read is cancelled before releasing its first-instance handle.
-        try { listener.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        // Shutdown must not throw: a listener that already failed for any reason has nothing left to clean up.
+        try { listener.GetAwaiter().GetResult(); } catch (Exception) { }
         server.Dispose(); stop.Dispose();
     }
 }

@@ -8,7 +8,6 @@ public partial class AppCardViewModel(AppDefinition definition, Action changed) 
     public AppDefinition Definition { get; } = definition;
     public string Name => Definition.Name;
     public string Description => Definition.Description;
-    public string Repository => Definition.Repository;
     [ObservableProperty] private ReleaseChannel channel = ReleaseChannel.Stable;
     [ObservableProperty] private ReleaseInfo? release;
     [ObservableProperty] private string releaseStatus = "Not checked";

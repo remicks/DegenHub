@@ -32,7 +32,10 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             var json = await transport.GetBytesAsync(new("https://api.github.com/repos/remicks/DegenHub/releases?per_page=100"), 4 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
             var definition = new AppDefinition("degenhub", "DegenHub", "", UpdateManifestVerifier.Repository, "DegenHub.App.exe", InstallerFamily.Custom, "DegenHub", "");
             var result = GitHubReleaseDiscovery.Parse(json, definition, channel);
-            if (result.Release is not { } release) return new("No DegenHub release found in the selected channel.", "Unavailable", false, false);
+            if (result.Release is not { } release)
+                return new(channel == ReleaseChannel.Stable && GitHubReleaseDiscovery.Parse(json, definition, ReleaseChannel.Beta).Release is not null
+                    ? "No stable DegenHub release has been published yet; every release so far is a beta. Choose the Beta channel in Settings and save to get in-app updates."
+                    : "No DegenHub release found in the selected channel.", "Unavailable", false, false);
             if (release.Version.CompareTo(currentVersion) <= 0) return new("You are using the latest version found in this channel.", release.Version.ToString(), false, false);
             if (!verifier.HasTrustedKeys) return new("A newer release is listed, but no trusted publisher key is configured. Downloads and installation are blocked.", release.Version.ToString(), false, false);
             var raw = await transport.GetBytesAsync(AssetUri(release.Tag, "update-manifest.json"), UpdateManifestVerifier.MaximumManifestBytes, deadline.Token).ConfigureAwait(false);

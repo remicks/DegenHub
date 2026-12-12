@@ -32,13 +32,16 @@ public static class SelfUpdateRestart
     }
     /// <summary>
     /// Runs before any UI loads. If a previous install stopped part-way (crash, power loss), the folder may hold a mix
-    /// of old and new files, so the journaled originals are put back first.
+    /// of old and new files, so the journaled originals are put back first. An install that is still running in another
+    /// process (an in-app update or DegenHub-Setup) holds the install lock, and is left alone.
     /// </summary>
     public static void RecoverInterruptedInstall()
     {
-        var folder = AppContext.BaseDirectory;
-        if (!SelfUpdateInstaller.HasInterruptedInstall(folder)) return;
-        try { RecoveryMessage = "An unfinished DegenHub update was found and version " + SelfUpdateInstaller.RestorePrevious(folder) + " was restored."; }
+        try
+        {
+            if (SelfUpdateInstaller.RecoverInterruptedInstall(AppContext.BaseDirectory) is { } restored)
+                RecoveryMessage = "An unfinished DegenHub update was found and version " + restored + " was restored.";
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         { RecoveryMessage = "An unfinished DegenHub update could not be fully rolled back: " + ex.Message; }
     }

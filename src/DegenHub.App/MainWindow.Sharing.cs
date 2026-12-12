@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(preview, title + " content");
         var feedback = Text(explanation, "muted");
         var copy = new Button { Content = "Copy JSON" };
-        copy.Click += async (_, _) =>
+        copy.Click += (_, _) => UiErrors.Fire(async () =>
         {
             try
             {
@@ -30,9 +30,9 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException or System.Runtime.InteropServices.ExternalException)
             { feedback.Text = "Could not copy the report. Save a file instead."; }
-        };
+        });
         var save = new Button { Content = "Save JSON file", Classes = { "primary" } };
-        save.Click += async (_, _) =>
+        save.Click += (_, _) => UiErrors.Fire(async () =>
         {
             save.IsEnabled = false;
             try
@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
             { feedback.Text = "The file could not be saved. Choose another writable location."; }
             finally { save.IsEnabled = true; }
-        };
+        });
         var close = new Button { Content = "Close", IsCancel = true, IsDefault = true }; close.Click += (_, _) => dialog.Close();
         var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; buttons.Children.Add(copy); buttons.Children.Add(save); buttons.Children.Add(close);
         var footer = Stack(feedback, buttons); Grid.SetRow(footer, 2);
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     private Control ProfileSharingControls()
     {
         var export = new Button { Content = "Export appearance profile", Name = "ExportAppearanceProfile" };
-        export.Click += async (_, _) =>
+        export.Click += (_, _) => UiErrors.Fire(async () =>
         {
             try
             {
@@ -72,9 +72,9 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
             { model.SaveStatus = "Fix invalid appearance values before exporting."; }
-        };
+        });
         var import = new Button { Content = "Import appearance profile", Name = "ImportAppearanceProfile" };
-        import.Click += async (_, _) =>
+        import.Click += (_, _) => UiErrors.Fire(async () =>
         {
             import.IsEnabled = false;
             try
@@ -105,7 +105,7 @@ public sealed partial class MainWindow
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
             { model.SaveStatus = "The profile could not be imported. Use a supported JSON appearance profile up to 16 KB with bundled fonts and valid colors."; }
             finally { import.IsEnabled = true; }
-        };
+        });
         var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; actions.Children.Add(export); actions.Children.Add(import);
         return Panel(Stack(Text("Share your appearance", "heading"), Text("Export a small profile or preview one from another PC. Profiles contain validated appearance choices and never install fonts or fetch external assets.", "muted"), actions));
     }

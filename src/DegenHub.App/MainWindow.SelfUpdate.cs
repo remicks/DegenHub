@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using DegenHub.App.ViewModels;
+using DegenHub.Core;
 using DegenHub.Infrastructure;
 namespace DegenHub.App;
 
@@ -14,11 +15,11 @@ public sealed partial class MainWindow : ISelfUpdateHost
     public void EnableSelfUpdates(string version) { currentVersion = version; model.SelfUpdateHost = this; }
     public async Task<bool> ConfirmSelfUpdateAsync(string title, string message, string action) =>
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ConfirmSelfUpdateOnUiAsync(title, message, action));
-    private Task<bool> ConfirmSelfUpdateOnUiAsync(string title, string message, string action)
+    private Task<bool> ConfirmSelfUpdateOnUiAsync(string title, string message, string action, string windowTitle = "Update — DegenHub")
     {
         Reveal();
         // Same shape as the other consent dialogs: scrolling body, fixed footer, Cancel first and default.
-        var dialog = new Window { Title = "Update — DegenHub", Width = 560, Height = 300, MinWidth = 420, MinHeight = 240, CanResize = true,
+        var dialog = new Window { Title = windowTitle, Width = 560, Height = 300, MinWidth = 420, MinHeight = 240, CanResize = true,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true }; cancel.Click += (_, _) => dialog.Close(false);
         var proceed = new Button { Content = action, Classes = { "primary" } }; proceed.Click += (_, _) => dialog.Close(true);
@@ -40,6 +41,10 @@ public sealed partial class MainWindow : ISelfUpdateHost
         var row = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8 };
         row.Children.Add(CommandButton("Check DegenHub updates", model.SelfUpdateCheckCommand, true));
         row.Children.Add(install); row.Children.Add(rollback); row.Children.Add(manualDownloads);
+        row.Children.Add(SetAsideButton(StateFile.UpdateCheckpoint, "Reset update checkpoint", nameof(model.CheckpointUnreadable),
+            "The checkpoint remembers the newest signed DegenHub release this PC has seen, so an older signed release can't be passed off as an update. " +
+            "Resetting it gives up that protection until the next check records a new one. The unreadable file is renamed and kept, not deleted. " +
+            "Signatures, expiry dates and the rule that an update must be newer than this version still apply."));
         return row;
     }
     public void RestartIntoInstalled(string previousVersion)

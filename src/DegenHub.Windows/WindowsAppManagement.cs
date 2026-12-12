@@ -68,6 +68,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         OperationEntry? entry = null;
         bool nativeMayHaveStarted = false;
         bool recorded = false;
+        PublisherCheck publisher = PublisherCheck.Unsigned;
         async Task StageAsync(OperationStage stage, CancellationToken cancellation, string? nativeName = null, int? exitCode = null, bool? restart = null)
         {
             entry = entry! with { Stage = stage, NativeFileName = nativeName ?? entry!.NativeFileName, ExitCode = exitCode ?? entry.ExitCode,
@@ -100,12 +101,17 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             {
                 PackagePolicy.Validate(plan.App, plan.Release);
                 await StageAsync(OperationStage.Downloading, token).ConfigureAwait(false);
+                publisher = await downloads.VerifyPublisherAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
                 package = await downloads.DownloadAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
             }
             var command = Command(plan, package);
             string details = $"{plan.Summary}\nInstalled: {plan.Installation?.Version ?? "Not installed"}\nTarget: {plan.Release?.Version.ToString() ?? plan.Installation?.Version}\n\nProgram: {command.Path}\nArguments: {string.Join(" ", command.Arguments)}\n\n";
             details += plan.Release is { Installer: { } asset }
-                ? $"Source: {asset.Url}\nSHA-256: {asset.Sha256}\n\nUnsigned beta: the GitHub checksum checks download integrity, not independent publisher identity. Continue only if you trust this release. The native installer controls installation and data options."
+                ? $"Source: {asset.Url}\nSHA-256: {asset.Sha256}\n\n" + (publisher == PublisherCheck.Signed
+                    ? $"Publisher signature verified: {plan.App.Name}'s checksum list for {plan.Release!.Tag} is signed with the publisher key built into DegenHub, and this installer matches it."
+                    : $"Not publisher-signed: {plan.App.Name} {plan.Release!.Version} was released before {plan.App.Name} signed its releases, so only GitHub's checksum checks this download. It does not prove who published it. Continue only if you trust this release.") +
+                  (plan.App.Installer == InstallerFamily.MsiBootstrapper ? " This setup asks Windows for administrator rights." : "") +
+                  " The native installer controls installation and data options."
                 : "This runs the locally registered program. Its publisher identity is not authenticated. Native setup controls repair/uninstall and any data-removal choices. Review those choices carefully.";
             progress.Report(new(plan.App.Name, "Awaiting your confirmation"));
             await StageAsync(OperationStage.AwaitingConsent, token).ConfigureAwait(false);

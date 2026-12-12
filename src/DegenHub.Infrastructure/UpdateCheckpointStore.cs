@@ -17,19 +17,43 @@ public sealed class UpdateCheckpointStore(string directory, string fileName = Up
     public static UpdateCheckpointStore ForBeta(string directory) => new(directory, "update-checkpoint-beta.json", LegacyFile);
     public async Task<UpdateCheckpoint?> LoadAsync(CancellationToken token)
     {
+        var path = CurrentPath();
+        if (path is null) return null;
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (input.Length > 2048) throw new InvalidDataException("Update checkpoint is invalid.");
+            var bytes = new byte[checked((int)input.Length)]; await input.ReadExactlyAsync(bytes, token);
+            var value = StrictJson.Read<UpdateCheckpoint>(bytes, 2048);
+            if (value.Sequence <= 0 || value.ManifestSha256 is not { Length: 64 } ||
+                !value.ManifestSha256.All(char.IsAsciiHexDigit) || value.LastVerifiedUtc == default)
+                throw new InvalidDataException("Update checkpoint is invalid.");
+            return value;
+        }
+        catch (InvalidDataException ex)
+        { throw UnreadableState.Create(StateFile.UpdateCheckpoint, "Update checkpoint is invalid. Automatic trust reset is not allowed.", ex); }
+    }
+    /// <summary>The file <see cref="LoadAsync"/> reads, or null when there is none.</summary>
+    private string? CurrentPath()
+    {
         SafePath(root);
         var path = Path.Combine(root, fileName);
         if (!File.Exists(path) && seedFileName is not null) path = Path.Combine(root, seedFileName);
         if (!File.Exists(path)) return null;
         SafePath(path);
-        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (input.Length > 2048) throw new InvalidDataException("Update checkpoint is invalid.");
-        var bytes = new byte[checked((int)input.Length)]; await input.ReadExactlyAsync(bytes, token);
-        var value = StrictJson.Read<UpdateCheckpoint>(bytes, 2048);
-        if (value.Sequence <= 0 || value.ManifestSha256 is not { Length: 64 } ||
-            !value.ManifestSha256.All(char.IsAsciiHexDigit) || value.LastVerifiedUtc == default)
-            throw new InvalidDataException("Update checkpoint is invalid. Automatic trust reset is not allowed.");
-        return value;
+        return path;
+    }
+    /// <summary>
+    /// Only on the user's request: sets an unreadable checkpoint aside as name.corrupt-&lt;time&gt;. This gives up the
+    /// rollback protection it held: the next check trusts the newest signed manifest that is still valid and newer than
+    /// the running version. A readable checkpoint is never reset; null is returned.
+    /// </summary>
+    public async Task<string?> SetAsideAsync(CancellationToken token)
+    {
+        if (CurrentPath() is not { } path) return null;
+        try { await LoadAsync(token); return null; }
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.UpdateCheckpoint) { }
+        return SafeFiles.SetAside(path, LinkMessage);
     }
     public Task SaveAsync(UpdateCheckpoint checkpoint, CancellationToken token) =>
         SafeFiles.WriteAtomicAsync(Path.Combine(root, fileName), JsonSerializer.SerializeToUtf8Bytes(checkpoint), LinkMessage, token);

@@ -17,24 +17,29 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // Explicit composition root: every side-effect boundary is constructor-injected.
-            http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub");
+            UiErrors.Install(directory);
+            // Explicit composition root: every side-effect boundary is constructor-injected.
+            // Recycle pooled connections so a DegenHub left in the tray for days still follows DNS changes.
+            http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10), PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
             var store = new PreferencesStore(directory);
             using var trustStream = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/update-trust.json"));
             using var trustBuffer = new MemoryStream(); trustStream.CopyTo(trustBuffer);
             var keys = StrictJson.Read<UpdateKeySet>(trustBuffer.ToArray(), 32768);
-            var current = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)!.InformationalVersion.Split('+')[0];
+            var current = DegenHub.Core.HubVersion.Current;
             if (!DegenHub.Core.AppVersion.TryParse(current, out var version)) throw new InvalidDataException("Application version is invalid.");
+            var stableCheckpoints = UpdateCheckpointStore.ForStable(directory); var betaCheckpoints = UpdateCheckpointStore.ForBeta(directory);
             var selfUpdates = new SelfUpdateService(new GitHubUpdateTransport(http), new UpdateManifestVerifier(keys.Keys),
-                UpdateCheckpointStore.ForStable(directory), version!, Path.Combine(directory, "Updates"),
-                betaCheckpoints: UpdateCheckpointStore.ForBeta(directory));
+                stableCheckpoints, version!, Path.Combine(directory, "Updates"), betaCheckpoints: betaCheckpoints);
+            var history = new OperationHistoryStore(directory);
             var inventory = new WindowsInventory();
             var releases = new GitHubReleaseDiscovery(http);
-            var management = new WindowsAppManagement(inventory, releases, new ManagedPackageDownload(http, Path.Combine(directory, "Packages")), new NativeRunner(), new OperationHistoryStore(directory));
-            var model = new MainViewModel(inventory, releases, store, selfUpdates, management);
+            var management = new WindowsAppManagement(inventory, releases, new ManagedPackageDownload(http, Path.Combine(directory, "Packages")), new NativeRunner(), history);
+            var model = new MainViewModel(inventory, releases, store, selfUpdates, management)
+            { StateFiles = new StateFileRecovery(store, history, stableCheckpoints, betaCheckpoints) };
+            UiErrors.ShowStatus = message => model.Status = message;
             var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
-            timer.Tick += async (_, _) => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); };
+            timer.Tick += (_, _) => UiErrors.Fire(async () => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); });
             model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };
             var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []), new WorkspaceStore(directory));
             window.EnableSelfUpdates(version!.ToString());

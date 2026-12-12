@@ -25,6 +25,28 @@ public sealed class OperationHistoryStore(string directory) : IOperationHistoryS
     }
     private async Task<OperationEntry[]> ReadCoreAsync(CancellationToken token)
     {
+        try { return await ReadFileAsync(token).ConfigureAwait(false); }
+        catch (InvalidDataException ex) when (UnreadableState.Of(ex) is null)
+        { throw UnreadableState.Create(StateFile.OperationHistory, "Operation history is invalid; the original file was retained.", ex); }
+    }
+    /// <summary>
+    /// Sets an unreadable operations.json aside as operations.json.corrupt-&lt;time&gt; so apps can be managed again.
+    /// Waits for no operation: it fails while one holds the operation lock. A readable file is left alone.
+    /// </summary>
+    public async Task<string?> SetAsideAsync(CancellationToken token)
+    {
+        using var lease = AcquireOperationLease();
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            try { await ReadCoreAsync(token).ConfigureAwait(false); return null; }
+            catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.OperationHistory) { }
+            return SafeFiles.SetAside(Path.Combine(root, "operations.json"), "Linked update state/cache paths are not allowed.");
+        }
+        finally { gate.Release(); }
+    }
+    private async Task<OperationEntry[]> ReadFileAsync(CancellationToken token)
+    {
         UpdateCheckpointStore.SafePath(root);
         var path = Path.Combine(root, "operations.json"); UpdateCheckpointStore.SafePath(path);
         if (!File.Exists(path)) return [];

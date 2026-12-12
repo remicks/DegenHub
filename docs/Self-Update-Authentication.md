@@ -20,6 +20,7 @@ The rest of this document describes the trust boundary that gates the flow above
 - Official DegenHub release metadata is discovered without GitHub credentials.
 - Stable excludes prereleases. Selecting Beta permits stable and prerelease entries.
 - Checks are off by default. Saving the checkbox enables launch/periodic checks; merely previewing it does not. Unsaved channel changes suspend periodic checks.
+- The DegenHub update channel defaults to Beta, because every release so far is published as a signed beta. A settings file that already names Stable keeps it. A Stable check that finds only beta releases says so and suggests choosing Beta, instead of reporting that no release exists.
 - Exact manifest bytes are verified using RSA-PSS/SHA-256 against embedded SPKI public-key fingerprints.
 - The signed manifest binds app, repository, version/tag, channel, Windows x64 architecture, asset name, byte count, SHA-256, source commit, monotonically increasing sequence and issuance/expiry.
 - Unknown keys, invalid signatures, expired metadata, wrong identities, non-newer versions, sequence rollback/reuse, and a backward clock beyond five minutes are rejected.
@@ -44,6 +45,8 @@ ReleaseTools still offers `key-id` and PEM-based `sign` for manual use; the scri
 ## Known limits
 
 This is an exact-byte signed-target verifier, NOT a TUF client or a complete update trust system. It does not implement root thresholds, delegated roles, authenticated snapshot/timestamp metadata, key rotation/revocation, protected bootstrap, an execution helper, or recovery/rollback installation transactions. The original TUF-based trust-lifecycle design remains required before executing update packages.
+
+The offline signature means the maintainer approved the exact package; it does not prove the package was built only from the reviewed source. `Sign-Release.ps1` compares the draft with its own `SHA256SUMS.txt` and manifest, which the same CI job produced, so a compromised workflow, runner or build-time dependency could produce a package that passes those checks and is then signed. Rebuilding the commit locally and comparing the ZIP hash before signing closes that gap; the script does not do it yet.
 
 Same-user attackers can alter per-user state/cache/assemblies, and administrator compromise is outside this boundary. Local clocks and per-user checkpoints are not tamperproof. A signature does not certify source safety or reproducibility. Staged cache files must never be trusted for future execution without re-authentication.
 

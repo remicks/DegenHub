@@ -7,7 +7,15 @@ script runs on the maintainer's PC, where the private signing key lives (never o
 against the pushed commit, its SHA256SUMS.txt and the manifest, signs the exact manifest bytes (RSA-PSS SHA-256),
 uploads update-manifest.sig.json and publishes the release, which sends the Discord announcement. DegenHub only
 installs updates whose manifest is signed by a key pinned in src/DegenHub.App/Assets/update-trust.json, so someone
-who takes over the GitHub account or the workflow still can't push an update through the in-app updater.
+who controls only GitHub (the account, a token or the workflow) can't publish an in-app update by themselves: the
+maintainer still has to run this script.
+
+What the signature attests: that the maintainer approved this exact package. It does not prove the package was built
+only from the reviewed source. The draft's ZIP, SHA256SUMS.txt and manifest all come from the same CI job, so the checks
+below (draft vs. pushed commit, ZIP vs. SHA256SUMS.txt, manifest vs. ZIP) catch a mismatched or stale draft, but not a
+package that a compromised workflow, runner or build-time dependency built with extra code. This script would sign that
+package too. For that assurance, rebuild the commit locally (builds are deterministic) and compare the ZIP's SHA-256
+with SHA256SUMS.txt before signing.
 
   ./scripts/Sign-Release.ps1 -Version 0.2.15     Sign and publish the draft for that version.
   ./scripts/Sign-Release.ps1 -Version ... -NoPublish   Sign and upload the signature, but leave it a draft.

@@ -46,12 +46,16 @@ public partial class MainViewModel
         try
         {
             var entries = await activity.ReadActivityAsync(CancellationToken.None);
-            OperationHistory.Clear(); foreach (var entry in entries) OperationHistory.Add(entry);
+            OperationHistory.Clear(); foreach (var entry in entries) OperationHistory.Add(entry); HistoryUnreadable = false;
             HistoryStatus = entries.Any(e => !e.IsFinal) ? "An unfinished operation needs review. New program execution is blocked until reviewed; no operation is replayed automatically."
                 : entries.Count == 0 ? "No saved operations yet." : "Saved activity is limited to 64 operations. Reviewed does not mean an interrupted operation succeeded.";
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { OperationHistory.Clear(); HistoryStatus = "Operation history could not be read. Program execution is blocked; the original file has been retained."; }
+        {
+            OperationHistory.Clear(); HistoryUnreadable = UnreadableState.Of(ex) == StateFile.OperationHistory;
+            HistoryStatus = "Operation history could not be read. Program execution is blocked; the original file has been retained." +
+                (HistoryUnreadable ? " If it stays unreadable, set it aside to start a new history." : "");
+        }
     }
     public async Task ReviewOperationAsync(OperationEntry entry)
     {
