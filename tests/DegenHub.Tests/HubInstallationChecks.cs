@@ -76,9 +76,10 @@ internal static class HubInstallationChecks
             foreach (var name in new[] { "DegenHub.App.exe", "DegenHub.App.dll", "Old.dll", "unins000.exe", "unins000.dat", "licenses/Outfit-OFL.txt" }) File.WriteAllText(Path.Combine(old, name), "old");
             using (var key = Registry.CurrentUser.CreateSubKey(legacy.LegacyUninstallKey)) { key.SetValue("InstallLocation", old + "\\"); key.SetValue("DisplayVersion", "0.2.17"); }
             check(legacy.ExistingFolder() == old && legacy.HasLegacyRegistration(), "Setup finds an install made by the old Inno Setup installer");
-            File.WriteAllText(Path.Combine(old, "my-notes.txt"), "user file");
+            File.WriteAllText(Path.Combine(old, "my-notes.txt"), "user file"); File.WriteAllText(Path.Combine(old, "unins-notes.txt"), "user file");
             legacy.Uninstall(old, Path.Combine(temp, "trash2"));
-            check(!File.Exists(Path.Combine(old, "Old.dll")) && !File.Exists(Path.Combine(old, "unins000.exe")) && File.Exists(Path.Combine(old, "my-notes.txt")) && !legacy.HasLegacyRegistration(),
+            check(!File.Exists(Path.Combine(old, "Old.dll")) && !File.Exists(Path.Combine(old, "unins000.exe")) && File.Exists(Path.Combine(old, "my-notes.txt")) &&
+                File.Exists(Path.Combine(old, "unins-notes.txt")) && !legacy.HasLegacyRegistration(),
                 "Uninstalling an old Inno install removes its program files and entry but keeps unknown files");
             foreach (var name in new[] { "DegenHub.App.exe", "Old.dll", "unins000.exe", "unins000.dat" }) File.WriteAllText(Path.Combine(old, name), "old");
             using (var key = Registry.CurrentUser.CreateSubKey(legacy.LegacyUninstallKey)) key.SetValue("InstallLocation", old);

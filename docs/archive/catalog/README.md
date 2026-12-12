@@ -1,6 +1,6 @@
 # Catalog draft
 
-These files accompany the foundation proposal. They are not trusted production metadata and do not enable installation.
+These files accompany the foundation proposal. They are not trusted production metadata and do not enable installation. No code reads them; the app's catalog is compiled into BuiltInCatalog. They were moved here from the top-level catalog folder.
 
 - catalog.schema.json: draft 2020-12 structural schema; reject all unknown properties.
 - catalog.example.json: identity examples for the three applications. All execution is blocked. Icon and release-manifest targets are proposed paths, not existing signed files. Windows 11 build 22000 is a proposed support floor, not a tested compatibility statement. Both channels are allowed to represent future releases; the stable default does not invent stable RMPCS/LootDrop releases.

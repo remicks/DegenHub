@@ -12,7 +12,7 @@ public partial class MainViewModel
         var report = new {
             SchemaVersion = 1,
             GeneratedUtc = DateTimeOffset.UtcNow,
-            HubVersion = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainViewModel).Assembly)?.InformationalVersion.Split('+')[0],
+            HubVersion = DegenHub.Core.HubVersion.Current,
             Runtime = RuntimeInformation.FrameworkDescription,
             WindowsVersion = Environment.OSVersion.Version.ToString(),
             Architecture = RuntimeInformation.ProcessArchitecture.ToString(),

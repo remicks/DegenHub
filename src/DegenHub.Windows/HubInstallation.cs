@@ -158,8 +158,7 @@ public sealed class HubInstallation
         using (var key = Registry.CurrentUser.OpenSubKey(LegacyUninstallKey))
             if (key?.GetValue("InstallLocation") is string legacy && !string.Equals(Path.GetFullPath(legacy).TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase))
                 return; // A separate old install elsewhere: leave it for the user to remove from Installed apps.
-        foreach (var file in Directory.EnumerateFiles(folder, "unins*.*", SearchOption.TopDirectoryOnly)
-            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\Aunins[0-9]{3}\.(exe|dat|msg)\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+        foreach (var file in InnoUninstallerFiles(folder))
             try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, false);
     }
@@ -207,7 +206,7 @@ public sealed class HubInstallation
         var files = ours.Append(exe).Append(Path.Combine(folder, ManifestName))
             .Concat(new[] { SelfUpdateInstaller.BackupFolderName, SelfUpdateInstaller.TrashFolderName }.Select(d => Path.Combine(folder, d)).Where(Directory.Exists)
                 .SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)))
-            .Concat(Directory.EnumerateFiles(folder, "unins*.*", SearchOption.TopDirectoryOnly))
+            .Concat(InnoUninstallerFiles(folder))
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
         // Files first: if this fails, the Installed apps entry stays so the user can try again.
         foreach (var file in files.Where(File.Exists))
@@ -229,6 +228,11 @@ public sealed class HubInstallation
             if (legacy?.GetValue("InstallLocation") is string old && string.Equals(Path.GetFullPath(old).TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase))
             { legacy.Dispose(); Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, false); }
     }
+    /// <summary>The previous Inno installer's own files (unins000.exe/.dat/.msg), never other files that start with "unins".</summary>
+    private static IEnumerable<string> InnoUninstallerFiles(string folder) =>
+        Directory.EnumerateFiles(folder, "unins*.*", SearchOption.TopDirectoryOnly).Where(f => InnoUninstallerName.IsMatch(Path.GetFileName(f)));
+    private static readonly System.Text.RegularExpressions.Regex InnoUninstallerName =
+        new(@"\Aunins[0-9]{3}\.(exe|dat|msg)\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly string[] PublishedDocuments = ["README.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md", "RELEASE-NOTES.md", "LICENSE", "CODE-SIGNING-POLICY.md"];
     /// <summary>Files a DegenHub publish contains, for old installs that have no program-file list.</summary>
     private static bool IsPublishFile(string relative)

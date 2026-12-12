@@ -9,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using DegenHub.App;
+using DegenHub.Core;
 using DegenHub.Windows;
 
 namespace DegenHub.Setup;
@@ -18,14 +19,11 @@ public sealed class SetupWindow : Window
 {
     public enum Step { Welcome, Options, Apps, Installing, Done }
     public const string PayloadName = "DegenHub-app.zip";
-    public static readonly string Version = typeof(SetupWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+    public static readonly string Version = DegenHub.Core.HubVersion.Current ?? "0.0.0";
     public static Stream? EmbeddedPayload() => typeof(SetupWindow).Assembly.GetManifestResourceStream(PayloadName);
+    // Names and descriptions come from the app's catalog, so Setup and DegenHub describe each app the same way.
     private static readonly (string Id, string Name, string Logo, string Summary)[] FamilyApps =
-    [
-        ("rmpcs", "Rusty's PC Toolkit", "rmpcs.png", "Windows maintenance, cleanup and monitoring."),
-        ("lootdrop", "LootDrop", "lootdrop.png", "Free game offers from the stores you use."),
-        ("rustyllama", "RustyLlama", "rustyllama.png", "Run AI models privately on this PC."),
-    ];
+        BuiltInCatalog.Applications.Select(a => (a.Id, a.Name, a.IconFile, a.Description)).ToArray();
 
     private readonly HubInstallation install;
     private readonly Func<Stream?> payload;
@@ -60,7 +58,7 @@ public sealed class SetupWindow : Window
         existingFolder = install.ExistingFolder();
         Title = "DegenHub " + Version + " setup"; Width = 800; Height = 620; MinWidth = 680; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico")));
+        using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
         folder.Text = existingFolder ?? defaultFolder;
         desktop.IsChecked = File.Exists(install.DesktopShortcut);
@@ -77,7 +75,8 @@ public sealed class SetupWindow : Window
         name.Bind(TextBlock.FontFamilyProperty, name.GetResourceObservable("HeadingFont"));
         stack.Children.Add(name);
         stack.Children.Add(new TextBlock { Text = "Bad Decisions.\nGreat Software.", FontSize = 11, Margin = new(2, 0, 0, 24), Classes = { "muted" } });
-        stack.Children.Add(new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.png"))), Width = 150, Height = 150, HorizontalAlignment = HorizontalAlignment.Left });
+        using (var logo = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.png")))
+            stack.Children.Add(new Image { Source = new Bitmap(logo), Width = 150, Height = 150, HorizontalAlignment = HorizontalAlignment.Left });
         stack.Children.Add(new TextBlock { Text = "Version " + Version + "\nInstalls for this Windows user.\nNo administrator rights needed.", FontSize = 11, LineHeight = 17, Margin = new(2, 22, 0, 0), Classes = { "muted" } });
         brand.Child = stack;
 
@@ -126,7 +125,7 @@ public sealed class SetupWindow : Window
     {
         var panel = new StackPanel();
         foreach (var line in new[] {
-            "Install RMPCS, LootDrop and RustyLlama from one place, and keep them up to date.",
+            "Install " + string.Join(", ", FamilyApps[..^1].Select(a => a.Name)) + " and " + FamilyApps[^1].Name + " from one place, and keep them up to date.",
             "Every download must match its official release size and SHA-256 hash before it runs.",
             "DegenHub updates itself in one click, only from releases signed with its publisher key.",
             "Each app's own installer still asks before it changes anything." })
@@ -172,7 +171,9 @@ public sealed class SetupWindow : Window
             text.Children.Add(new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap, Classes = { "muted", "small" } });
             var line = new DockPanel();
             DockPanel.SetDock(box, Dock.Left);
-            var image = new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/" + logo))), Width = 40, Height = 40, Margin = new(0, 0, 14, 0) };
+            Bitmap bitmap;
+            using (var stream = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/" + logo))) bitmap = new Bitmap(stream);
+            var image = new Image { Source = bitmap, Width = 40, Height = 40, Margin = new(0, 0, 14, 0) };
             DockPanel.SetDock(image, Dock.Left);
             line.Children.Add(box); line.Children.Add(image); line.Children.Add(text);
             var card = new Border { Child = line, Padding = new(14, 10), Classes = { "panel" }, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
@@ -214,7 +215,11 @@ public sealed class SetupWindow : Window
             case Step.Options:
                 var path = (folder.Text ?? "").Trim();
                 if (!HubInstallation.IsSafeTarget(path)) { Problem("Choose a dedicated local folder for DegenHub, for example " + HubInstallation.DefaultFolder + "."); return; }
-                if (!HubInstallation.IsEmptyOrExistingInstall(Path.GetFullPath(path))) { Problem("That folder already has other files in it. Choose an empty folder or an existing DegenHub folder."); return; }
+                bool usable;
+                try { usable = HubInstallation.IsEmptyOrExistingInstall(Path.GetFullPath(path)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+                { Problem("That folder can't be used: " + ex.Message + " Choose another folder."); return; }
+                if (!usable) { Problem("That folder already has other files in it. Choose an empty folder or an existing DegenHub folder."); return; }
                 Go(Step.Apps); break;
             case Step.Apps: Go(Step.Installing); await InstallAsync(); break;
             case Step.Done:

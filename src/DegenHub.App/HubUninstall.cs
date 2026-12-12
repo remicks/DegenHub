@@ -15,7 +15,7 @@ internal static class HubUninstall
         using (var instance = HubInstance.TryCreate(HubInstance.InstanceName))
             if (instance is null)
             { if (!quiet) Show("DegenHub is still open. Choose Exit from its tray menu, then uninstall again.", Information); return 1; }
-        if (!quiet && Show("Uninstall DegenHub from " + folder + "?\n\nYour RMPCS, LootDrop and RustyLlama installs stay installed. DegenHub's settings and history in " +
+        if (!quiet && Show("Uninstall DegenHub from " + folder + "?\n\nYour Rusty's PC Toolkit, LootDrop and RustyLlama installs stay installed. DegenHub's settings and history in " +
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub") + " are kept.", YesNo | Warning | DefaultSecond) != 6) return 1;
         try
         {

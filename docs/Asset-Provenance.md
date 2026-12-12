@@ -10,7 +10,7 @@ These files were copied unchanged from existing local application sources for ca
 
 The images are the developer's existing application icons. Destination hashes are recorded in Asset-Hashes.json.
 
-The company artwork Assets/degenerates-inc.png is copied unchanged from the existing LootDrop Assets/Branding/degenerates-inc-duo.png master. Setup BMPs are proportional exports onto a dark canvas. The separate DegenHub crown-and-package icon was generated for this project; it is not a replacement company logo. It is exported as a 256px PNG and multi-size Windows ICO. scripts/Export-Branding.ps1 performs the technical Windows/setup exports from checked-in artwork.
+The company artwork Assets/degenerates-inc.png comes from the existing LootDrop Assets/Branding/degenerates-inc-duo.png master, resized from 512 to 400 px (Lanczos, lossless PNG) because DegenHub shows it at 200 px. Setup BMPs are proportional exports onto a dark canvas. The separate DegenHub crown-and-package icon was generated for this project; it is not a replacement company logo. It is exported as a 256px PNG and multi-size Windows ICO. scripts/Export-Branding.ps1 performs the technical Windows/setup exports from checked-in artwork.
 
 Outfit and Source Sans 3 fonts are copied from existing LootDrop font assets with their SIL Open Font License notices. Segoe Fluent Icons uses the Windows-installed font, not a redistributed font binary.
 

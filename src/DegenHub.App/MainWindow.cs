@@ -18,7 +18,7 @@ namespace DegenHub.App;
 
 public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatchConsent
 {
-    private static string DisplayVersion => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion.Split('+')[0] ?? "Development";
+    private static string DisplayVersion => HubVersion.Current ?? "Development";
     private readonly MainViewModel model;
     private readonly Grid layout = new();
     private readonly Border rail = new() { Classes = { "rail" } };
@@ -511,7 +511,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     }
     private static Control HelpPage() => Stack(
         Panel(Stack(Text("Getting started", "heading"), Text("1. Refresh inventory to read supported standalone installation registrations.\n2. Browse apps and choose a release channel.\n3. Check for updates to retrieve official release information.\n4. Save your preferences from Settings or Themes.", "muted"))),
-        Panel(Stack(Text("Manage applications", "heading"), Text("Use Install, Update, Launch, Repair or Uninstall on an app card. Repairs use the installed version; downgrades are blocked. Close the target app first. Native setup owns progress, cancellation and data-removal choices. RMPCS may request Windows administrator approval. Portable copies are not adopted automatically.", "muted"),
+        Panel(Stack(Text("Manage applications", "heading"), Text("Use Install, Update, Launch, Repair or Uninstall on an app card. Repairs use the installed version; downgrades are blocked. Close the target app first. Native setup owns progress, cancellation and data-removal choices. Rusty's PC Toolkit may request Windows administrator approval. Portable copies are not adopted automatically.", "muted"),
             Text("Check Downloads for activity. A checksum failure, incomplete inventory, changed registration or unavailable exact repair version blocks execution.", "muted"))),
         Panel(Stack(Text("Keyboard shortcuts", "heading"), Text("F5  Check for updates\nCtrl+R  Refresh inventory\nCtrl+F  Search applications\nCtrl+S  Save settings (Settings and Themes)\nCtrl+1 to Ctrl+9  Go to a page in navigation order", "muted"))));
     private Control AboutPage() => Panel(Stack(BrandImage("degenerates-inc.png", 200), Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
