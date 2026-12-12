@@ -28,6 +28,7 @@ internal static class Program
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
+            HubInstallationChecks.RunAsync(Check).GetAwaiter().GetResult();
             ReleaseSigningChecks.Run(Check);
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -46,6 +47,7 @@ internal static class Program
             if (!args.Contains("--skip-native-ipc")) InstanceChecks.RunAsync(Check).GetAwaiter().GetResult();
             else Console.WriteLine("SKIP: Native named-pipe checks explicitly omitted in this host; normal CI must run them without this option.");
             RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
+            HubInstallationChecks.RunUi(Check, args.Contains("--screenshots"));
             Console.WriteLine($"PASS: {passed} checks. No real installer, user settings, startup entry or cloud API was changed.");
             return 0;
         }

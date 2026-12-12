@@ -17,6 +17,7 @@ internal static class Program
             catch { return 1; }
         }
         SelfUpdateRestart.RecoverInterruptedInstall();
+        if (args.Length is 1 or 2 && args[0] == "--uninstall" && (args.Length == 1 || args[1] == "--quiet")) return HubUninstall.Run(quiet: args.Length == 2);
         try { args = SelfUpdateRestart.Consume(args); DegenHub.Core.SetupAppRequest.ParseArguments(args); }
         catch (InvalidDataException) { return 2; }
         try

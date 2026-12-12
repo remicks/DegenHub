@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DegenHub.Core;
 using DegenHub.Infrastructure;
+using DegenHub.Windows;
 namespace DegenHub.App.ViewModels;
 
 /// <summary>What the desktop shell provides so a verified self-update can ask once, then restart into the new files.</summary>
@@ -102,6 +103,9 @@ public partial class MainViewModel
             token.ThrowIfCancellationRequested();
             SelfUpdateStatus = "Installing DegenHub " + package.Version + "...";
             await Task.Run(() => SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version), CancellationToken.None);
+            // Installs made by DegenHub-Setup list their program files so uninstall removes only those; add any new ones.
+            TryDelete(() => { if (File.Exists(Path.Combine(host.AppDirectory, HubInstallation.ManifestName)))
+                HubInstallation.RecordProgramFiles(host.AppDirectory, Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(extracted, f))); });
             SelfUpdateStatus = "Restarting into DegenHub " + package.Version + "...";
             OperationBusy = false; restarting = true;
             Restart(host, host.CurrentVersion);

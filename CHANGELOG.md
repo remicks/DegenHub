@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Replace the Inno Setup installer with DegenHub-Setup, a custom setup program in the app's own look, modelled on RustyLlama's: brand panel, Welcome, Where and how, Your apps, live progress and All set. It installs per user with no administrator rights.
+- Setup updates an existing install with the same journaled file swap as in-app updates, moves installs from the old Inno installer over to one Installed apps entry, and refuses unsafe or occupied folders on the page.
+- Add `DegenHub.App.exe --uninstall`, which removes only the files setup installed plus the update backup folders, shortcuts and the Installed apps entry, and keeps settings, history and managed apps.
+- Keep the Installed apps version current after in-app updates and restores, and record new program files after an update.
+- Share the app's styles and theme code with setup, and add a quiet button style.
+
 ## 0.2.17 (unsigned testing prerelease)
 
 - Update Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter and Avalonia.Headless from 12.1.5 to 12.2.1 together and regenerate the lock files.

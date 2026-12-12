@@ -1,0 +1,300 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using DegenHub.App;
+using DegenHub.Windows;
+
+namespace DegenHub.Setup;
+
+/// <summary>Per-user DegenHub installer in the family style: welcome, options, optional apps, progress and finish.</summary>
+public sealed class SetupWindow : Window
+{
+    public enum Step { Welcome, Options, Apps, Installing, Done }
+    public const string PayloadName = "DegenHub-app.zip";
+    public static readonly string Version = typeof(SetupWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+    public static Stream? EmbeddedPayload() => typeof(SetupWindow).Assembly.GetManifestResourceStream(PayloadName);
+    private static readonly (string Id, string Name, string Logo, string Summary)[] FamilyApps =
+    [
+        ("rmpcs", "Rusty's PC Toolkit", "rmpcs.png", "Windows maintenance, cleanup and monitoring."),
+        ("lootdrop", "LootDrop", "lootdrop.png", "Free game offers from the stores you use."),
+        ("rustyllama", "RustyLlama", "rustyllama.png", "Run AI models privately on this PC."),
+    ];
+
+    private readonly HubInstallation install;
+    private readonly Func<Stream?> payload;
+    private readonly bool launchAllowed;
+    private readonly string? existingFolder;
+    private readonly Dictionary<Step, Control> pages = [];
+    private readonly Panel host = new();
+    private readonly TextBlock heading = new() { FontSize = 26, FontWeight = FontWeight.SemiBold, Margin = new(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock intro = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 18), Classes = { "muted" } };
+    private readonly Button back = new() { Content = "Back" }, next = new() { Content = "Next", MinWidth = 120, Classes = { "primary" } }, cancel = new() { Content = "Cancel", Classes = { "quiet" } };
+    private readonly TextBox folder = new();
+    private readonly TextBlock folderProblem = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 0), IsVisible = false, Classes = { "gold" } };
+    private readonly CheckBox startMenu = new() { Content = "Start menu shortcut", IsChecked = true }, desktop = new() { Content = "Desktop shortcut" },
+        launch = new() { Content = "Open DegenHub", IsChecked = true, Margin = new(0, 18, 0, 0) };
+    private readonly Dictionary<string, CheckBox> apps = [];
+    private readonly ProgressBar bar = new() { Height = 8, Maximum = 100, Margin = new(0, 4, 0, 10) };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox log = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 220, Margin = new(0, 12, 0, 0), FontSize = 12, AcceptsReturn = true };
+    private readonly TextBlock doneText = new() { TextWrapping = TextWrapping.Wrap };
+    private CancellationTokenSource? work;
+    private bool succeeded;
+
+    public Step CurrentStep { get; private set; } = Step.Welcome;
+    public string InstalledFolder { get; private set; } = "";
+    public string LogText => log.Text ?? "";
+    public string HeadingText => heading.Text ?? "";
+    public string DoneText => doneText.Text ?? "";
+
+    public SetupWindow(HubInstallation install, string defaultFolder, Func<Stream?> payload, bool launchAllowed)
+    {
+        this.install = install; this.payload = payload; this.launchAllowed = launchAllowed;
+        existingFolder = install.ExistingFolder();
+        Title = "DegenHub " + Version + " setup"; Width = 800; Height = 620; MinWidth = 680; MinHeight = 560; CanResize = false;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico")));
+        heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
+        folder.Text = existingFolder ?? defaultFolder;
+        desktop.IsChecked = File.Exists(install.DesktopShortcut);
+        folder.TextChanged += (_, _) => { if (folder.Text != problemText) folderProblem.IsVisible = false; };
+        pages[Step.Welcome] = Welcome(); pages[Step.Options] = Options(); pages[Step.Apps] = AppsPage(); pages[Step.Installing] = Installing(); pages[Step.Done] = Done();
+        foreach (var page in pages.Values) host.Children.Add(page);
+
+        // Left brand panel and right content, like the app's navigation rail.
+        var brand = new Border { Width = 220, Padding = new(22, 28, 18, 22), BorderThickness = new(0, 0, 1, 0) };
+        brand.Bind(Border.BackgroundProperty, brand.GetResourceObservable("Rail")); brand.Bind(Border.BorderBrushProperty, brand.GetResourceObservable("Edge"));
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = "DEGENERATES INC.", FontSize = 12, FontWeight = FontWeight.Bold, LetterSpacing = 1, Margin = new(2, 0, 0, 0), Classes = { "gold" } });
+        var name = new TextBlock { Text = "DegenHub", FontSize = 34, FontWeight = FontWeight.SemiBold, Margin = new(0, -2, 0, 3) };
+        name.Bind(TextBlock.FontFamilyProperty, name.GetResourceObservable("HeadingFont"));
+        stack.Children.Add(name);
+        stack.Children.Add(new TextBlock { Text = "Bad Decisions.\nGreat Software.", FontSize = 11, Margin = new(2, 0, 0, 24), Classes = { "muted" } });
+        stack.Children.Add(new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.png"))), Width = 150, Height = 150, HorizontalAlignment = HorizontalAlignment.Left });
+        stack.Children.Add(new TextBlock { Text = "Version " + Version + "\nInstalls for this Windows user.\nNo administrator rights needed.", FontSize = 11, LineHeight = 17, Margin = new(2, 22, 0, 0), Classes = { "muted" } });
+        brand.Child = stack;
+
+        var buttons = new DockPanel { Margin = new(0, 16, 0, 0), LastChildFill = false };
+        DockPanel.SetDock(cancel, Dock.Left); DockPanel.SetDock(next, Dock.Right); DockPanel.SetDock(back, Dock.Right);
+        back.Margin = new(0, 0, 8, 0);
+        buttons.Children.Add(cancel); buttons.Children.Add(next); buttons.Children.Add(back);
+        back.Click += (_, _) => Go(CurrentStep - 1);
+        next.Click += async (_, _) => await NextAsync();
+        cancel.Click += (_, _) => { if (CurrentStep == Step.Installing) work?.Cancel(); else Close(); };
+        var content = new DockPanel { Margin = new(30, 26, 30, 22) };
+        var top = new StackPanel(); top.Children.Add(heading); top.Children.Add(intro);
+        DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(buttons, Dock.Bottom);
+        content.Children.Add(top); content.Children.Add(buttons); content.Children.Add(host);
+        var root = new DockPanel(); DockPanel.SetDock(brand, Dock.Left); root.Children.Add(brand); root.Children.Add(content);
+        Content = root;
+        // Closing mid-install asks the install to stop instead; it finishes or rolls back first.
+        Closing += (_, e) => { if (CurrentStep == Step.Installing && work is not null) { e.Cancel = true; work.Cancel(); } };
+        Go(Step.Welcome);
+    }
+
+    /// <summary>The family look with DegenHub's default theme. Fonts load from this setup EXE.</summary>
+    public static void ApplyLook(Application app) =>
+        FamilyTheme.Apply(app, "Degenerates Gold", light: false, "#EAC75F", "Source Sans 3", "Outfit", 14, compact: false, rounded: true);
+
+    private static TextBlock Muted(string text, double top = 6) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new(0, top, 0, 0), Classes = { "muted" } };
+    private Control Welcome()
+    {
+        var panel = new StackPanel();
+        foreach (var line in new[] {
+            "Install RMPCS, LootDrop and RustyLlama from one place, and keep them up to date.",
+            "Every download must match its official release size and SHA-256 hash before it runs.",
+            "DegenHub updates itself in one click, only from releases signed with its publisher key.",
+            "Each app's own installer still asks before it changes anything." })
+            panel.Children.Add(new TextBlock { Text = "•  " + line, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) });
+        if (existingFolder is not null)
+            panel.Children.Add(Muted("DegenHub is already installed in " + existingFolder + ". Setup will update it and keep your settings." +
+                (install.HasLegacyRegistration() ? " It also moves the install over from the previous installer, so Windows shows one DegenHub entry." : ""), 14));
+        panel.Children.Add(Muted("This is a testing release. The setup file isn't code-signed yet, so Windows may show an unknown-publisher warning.", 14));
+        return panel;
+    }
+    private Control Options()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = "Install folder", Margin = new(0, 0, 0, 6) });
+        var browse = new Button { Content = "Browse…", Margin = new(8, 0, 0, 0) };
+        browse.Click += async (_, _) =>
+        {
+            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to install DegenHub", AllowMultiple = false });
+            if (picked.Count == 1 && picked[0].TryGetLocalPath() is { } path) folder.Text = Path.Combine(path, "DegenHub");
+        };
+        var row = new DockPanel(); DockPanel.SetDock(browse, Dock.Right); row.Children.Add(browse); row.Children.Add(folder);
+        panel.Children.Add(row); panel.Children.Add(folderProblem);
+        panel.Children.Add(Muted("Settings and history are stored separately and are kept when you update or uninstall."));
+        startMenu.Margin = new(0, 20, 0, 10); desktop.Margin = new(0, 0, 0, 10);
+        panel.Children.Add(startMenu); panel.Children.Add(desktop);
+        return panel;
+    }
+    private Control AppsPage()
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        foreach (var (id, title, logo, summary) in FamilyApps)
+        {
+            var box = new CheckBox { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 12, 0) };
+            Avalonia.Automation.AutomationProperties.SetName(box, "Set up " + title);
+            apps[id] = box;
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold });
+            text.Children.Add(new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap, Classes = { "muted", "small" } });
+            var line = new DockPanel();
+            DockPanel.SetDock(box, Dock.Left);
+            var image = new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/" + logo))), Width = 40, Height = 40, Margin = new(0, 0, 14, 0) };
+            DockPanel.SetDock(image, Dock.Left);
+            line.Children.Add(box); line.Children.Add(image); line.Children.Add(text);
+            var card = new Border { Child = line, Padding = new(14, 10), Classes = { "panel" }, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
+            card.PointerReleased += (_, e) => { if (e.Source is not CheckBox) box.IsChecked = box.IsChecked != true; };
+            panel.Children.Add(card);
+        }
+        panel.Children.Add(Muted("Nothing is installed yet. When setup finishes, DegenHub opens a review where you choose each app's channel and approve its own installer. Apps that are already installed are left in place, and uninstalling DegenHub never removes them.", 6));
+        return panel;
+    }
+    private Control Installing() { var p = new StackPanel(); p.Children.Add(status); p.Children.Add(bar); p.Children.Add(log); return p; }
+    private Control Done() { var p = new StackPanel(); p.Children.Add(doneText); p.Children.Add(launch); return p; }
+
+    private IReadOnlyList<string> SelectedApps => FamilyApps.Select(a => a.Id).Where(id => apps[id].IsChecked == true).ToList();
+    private void Go(Step target)
+    {
+        CurrentStep = target;
+        foreach (var (key, page) in pages) page.IsVisible = key == target;
+        (heading.Text, intro.Text) = target switch
+        {
+            Step.Welcome => (existingFolder is null ? "Install DegenHub " + Version : "Update DegenHub to " + Version, "Your Degenerates Inc. apps, together: install, update and launch them from one place."),
+            Step.Options => ("Where and how", "Choose the install folder and shortcuts."),
+            Step.Apps => ("Your apps", "Pick any apps you'd like to set up next. You can also add them later from DegenHub."),
+            Step.Installing => ("Installing", "This takes a few seconds."),
+            _ => succeeded ? ("All set", "") : ("Setup didn't finish", ""),
+        };
+        back.IsVisible = target is Step.Options or Step.Apps;
+        next.Content = target switch { Step.Welcome => "Get started", Step.Apps => existingFolder is null ? "Install" : "Update", Step.Done => "Finish", _ => "Next" };
+        next.IsEnabled = target != Step.Installing;
+        cancel.IsVisible = target != Step.Done;
+        launch.IsVisible = target == Step.Done && succeeded && launchAllowed;
+        launch.Content = SelectedApps.Count > 0 ? "Open DegenHub and review my selected apps" : "Open DegenHub";
+    }
+
+    public async Task NextAsync()
+    {
+        switch (CurrentStep)
+        {
+            case Step.Welcome: Go(Step.Options); break;
+            case Step.Options:
+                var path = (folder.Text ?? "").Trim();
+                if (!HubInstallation.IsSafeTarget(path)) { Problem("Choose a dedicated local folder for DegenHub, for example " + HubInstallation.DefaultFolder + "."); return; }
+                if (!HubInstallation.IsEmptyOrExistingInstall(Path.GetFullPath(path))) { Problem("That folder already has other files in it. Choose an empty folder or an existing DegenHub folder."); return; }
+                Go(Step.Apps); break;
+            case Step.Apps: Go(Step.Installing); await InstallAsync(); break;
+            case Step.Done:
+                if (succeeded && launchAllowed && launch.IsChecked == true) Launch();
+                Close(); break;
+        }
+    }
+    public void SetApp(string id, bool selected) => apps[id].IsChecked = selected;
+    public void SetFolder(string path) => folder.Text = path;
+    private string? problemText;
+    private void Problem(string text) { problemText = folder.Text; folderProblem.Text = text; folderProblem.IsVisible = true; }
+
+    private void Log(string line) { log.Text += line + Environment.NewLine; log.CaretIndex = log.Text.Length; status.Text = line; }
+    private static List<Process> RunningCopies(string target)
+    {
+        var root = target.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var found = new List<Process>();
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(HubInstallation.ExecutableName)))
+        {
+            try { if (process.MainModule?.FileName is { } file && file.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { found.Add(process); continue; } }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            process.Dispose();
+        }
+        return found;
+    }
+    private async Task InstallAsync()
+    {
+        work = new CancellationTokenSource();
+        var target = Path.GetFullPath((folder.Text ?? "").Trim()).TrimEnd(Path.DirectorySeparatorChar);
+        var temp = Path.Combine(Path.GetTempPath(), "DegenHub-setup-" + Guid.NewGuid().ToString("N"));
+        var problems = new List<string>();
+        bool filesChanged = false;
+        try
+        {
+            while (true)
+            {
+                var running = RunningCopies(target);
+                if (running.Count == 0) break;
+                foreach (var process in running) process.Dispose();
+                if (Ask("DegenHub is running from " + target + ".\n\nChoose Exit from its tray menu, then press OK. Press Cancel to stop setup.") != 1) throw new OperationCanceledException();
+            }
+            Directory.CreateDirectory(temp);
+            Log("Unpacking DegenHub " + Version + "…"); bar.Value = 10;
+            var zip = Path.Combine(temp, "app.zip");
+            await using (var source = payload() ?? throw new InvalidOperationException("This setup file does not contain DegenHub. Download DegenHub-Setup again from the releases page."))
+            await using (var output = File.Create(zip)) await source.CopyToAsync(output, work.Token);
+            work.Token.ThrowIfCancellationRequested();
+            Log(existingFolder is null ? "Copying files to " + target + "…" : "Updating the files in " + target + " (your previous version is kept until this finishes)…"); bar.Value = 30;
+            // Past this point the copy runs to the end or rolls itself back, so it is not cancelled part-way.
+            filesChanged = true;
+            await Task.Run(() => HubInstallation.InstallFiles(zip, target, temp, Version));
+            InstalledFolder = target; bar.Value = 75;
+            Log("Adding the Installed apps entry…");
+            bool legacy = install.HasLegacyRegistration();
+            install.Register(target, Version);
+            if (legacy)
+            {
+                try { install.RemoveLegacyRegistration(target); Log("Moved the install over from the previous installer."); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { problems.Add("Previous installer entry: " + ex.Message); Log("The previous installer's entry could not be removed: " + ex.Message); }
+            }
+            bar.Value = 85;
+            Log("Adding shortcuts…");
+            try { install.CreateShortcuts(target, startMenu.IsChecked == true, desktop.IsChecked == true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException) { problems.Add("Shortcuts: " + ex.Message); Log("Shortcuts could not be created: " + ex.Message); }
+            bar.Value = 100; succeeded = true;
+            Log("DegenHub " + Version + " is ready.");
+            var selected = SelectedApps;
+            doneText.Text = "DegenHub " + Version + " is installed in " + target + "." +
+                (problems.Count == 0 ? "" : "\n\nSome optional parts didn't work:\n• " + string.Join("\n• ", problems)) +
+                (selected.Count > 0 ? "\n\nDegenHub opens with a review of the apps you picked. Nothing is installed until you approve each one." : "") +
+                "\n\nDegenHub updates itself from Settings. Uninstall any time from Windows Settings > Apps > Installed apps.";
+            Go(Step.Done);
+        }
+        catch (OperationCanceledException)
+        {
+            Log("Setup was cancelled.");
+            doneText.Text = filesChanged ? "Setup stopped after copying the app files. Run setup again to finish." : "Setup was cancelled. Nothing was installed.";
+            Go(Step.Done);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.SecurityException)
+        {
+            Log("Setup failed: " + ex.Message);
+            doneText.Text = "DegenHub could not be installed:\n" + ex.Message + "\n\n" +
+                (existingFolder is not null ? "Your previous version was put back." : InstalledFolder.Length == 0 ? "No app files were changed." : "");
+            Go(Step.Done);
+        }
+        finally
+        {
+            work.Dispose(); work = null;
+            try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+    private void Launch()
+    {
+        var exe = Path.Combine(InstalledFolder, HubInstallation.ExecutableName);
+        if (!File.Exists(exe)) return;
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = InstalledFolder };
+        var selected = SelectedApps;
+        if (selected.Count > 0) { start.ArgumentList.Add("--setup-apps"); start.ArgumentList.Add(string.Join(",", selected)); }
+        try { Process.Start(start)?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+    private int Ask(string message) => MessageBoxW(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero, message, "Close DegenHub", 0x1 | 0x40);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int MessageBoxW(IntPtr owner, string message, string caption, uint type);
+}
