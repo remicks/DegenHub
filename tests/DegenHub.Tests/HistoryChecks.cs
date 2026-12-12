@@ -29,8 +29,11 @@ internal static class HistoryChecks
             catch (InvalidDataException) { check(true, "Existing operation identity cannot be substituted"); }
             try { (entry with { Stage = OperationStage.StartingNative, NativeFileName = "powershell.exe" }).Validate(); check(false, "Arbitrary executable history"); }
             catch (InvalidDataException) { check(true, "Journal executable names must match compiled app profiles"); }
-            try { (entry with { AppId = "lootdrop", Action = AppAction.Uninstall, TargetVersion = null, Stage = OperationStage.StartingNative, NativeFileName = "LootDrop.exe" }).Validate(); check(false, "Inno uninstall identity"); }
-            catch (InvalidDataException) { check(true, "Inno uninstall journal requires its uninstaller, not the app executable"); }
+            (entry with { AppId = "lootdrop", Action = AppAction.Uninstall, TargetVersion = null, Stage = OperationStage.StartingNative, NativeFileName = "LootDrop.exe" }).Validate();
+            (entry with { AppId = "lootdrop", Action = AppAction.Uninstall, TargetVersion = null, Stage = OperationStage.StartingNative, NativeFileName = "unins000.exe" }).Validate();
+            check(true, "LootDrop uninstall history accepts its new --uninstall program and an older install's uninsNNN.exe");
+            try { (entry with { AppId = "rustyllama", Action = AppAction.Uninstall, TargetVersion = null, Stage = OperationStage.StartingNative, NativeFileName = "unins000.exe" }).Validate(); check(false, "Inno uninstall identity"); }
+            catch (InvalidDataException) { check(true, "Only apps that used Inno Setup accept an uninsNNN.exe in their history"); }
             for (int i = 1; i <= 70; i++)
             {
                 var item = entry with { Id = Guid.NewGuid(), StartedUtc = now.AddTicks(i), UpdatedUtc = now.AddTicks(i) };

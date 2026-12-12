@@ -5,7 +5,7 @@ DegenHub 0.2 adds Install, Update, Launch, Repair and Uninstall for the three cu
 | Application | Install/update | Repair | Uninstall |
 | --- | --- | --- | --- |
 | Rusty's PC Toolkit | Exact official RMPCS online setup EXE | Exact installed version's setup EXE, which repairs matching MSI | Windows Installer removal of registered ProductCode |
-| LootDrop | Exact official Inno setup EXE | Exact installed version's setup EXE | Validated uninsNNN.exe in registered install directory |
+| LootDrop | Exact official setup EXE | Exact installed version's setup EXE | Registered LootDrop.exe --uninstall, interactive (0.8.4 and later); validated uninsNNN.exe in the registered folder for older Inno installs |
 | RustyLlama | Exact official setup EXE | Exact installed version's setup EXE | Registered RustyLlama.exe --uninstall, interactive |
 
 RMPCS and LootDrop currently publish prereleases: select Beta on their cards. Beta includes stable releases too. Stable never silently falls back to beta. Repairs require the installed version's available asset; they do not upgrade. Unknown versions, downgrades, multiple registrations, incomplete inventory and a running target app block modifications. Missing program files retain the known registration for repair when a version is available. Portable copies are not adopted.
@@ -14,7 +14,7 @@ Downloads must match the curated repository, exact tag and expected installer fi
 
 After downloading, DegenHub shows the operation, installed/target version, executable path, fixed arguments, official source and checksum. The user must explicitly acknowledge trust for each operation. GitHub's checksum establishes download integrity relative to that release, not independent publisher authenticity. This is the owner's unsigned-beta testing policy; it does not enable unattended execution or change the empty self-update signing trust list.
 
-Before execution the service rescans registration and running-app state, rehashes the downloaded installer while holding it against writes/deletion, and rejects linked paths. Executables launch through Windows without a command shell or caller-supplied argument strings. RMPCS launch and MSI maintenance may request UAC. Inno uninstall commands are parsed into a validated executable path; arbitrary registry command strings are never executed.
+Before execution the service rescans registration and running-app state, rehashes the downloaded installer while holding it against writes/deletion, and rejects linked paths. Executables launch through Windows without a command shell or caller-supplied argument strings. RMPCS launch and MSI maintenance may request UAC. LootDrop 0.8.4 and later register under `HKCU\...\Uninstall\LootDrop`; DegenHub checks that key first and falls back to the old Inno `_is1` key. Inno uninstall commands are parsed into a validated executable path; arbitrary registry command strings are never executed.
 
 One operation runs at a time. Download/preparation can be cancelled from the hub. After native setup starts, cancel in its own window: DegenHub waits and never kills setup or its rollback. The hub cannot close while an operation remains active. Files in app data, chats, models and settings are not directly deleted by the hub. Native uninstallers own any data-removal choices; review those choices, especially RustyLlama's interactive remove-data prompt.
 

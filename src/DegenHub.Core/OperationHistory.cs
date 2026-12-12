@@ -24,7 +24,7 @@ public sealed record OperationEntry(Guid Id, string AppId, AppAction Action, str
                 ? PackagePolicy.InstallerName(app, AppVersion.TryParse(TargetVersion, out var v) ? v! : throw new InvalidDataException("Invalid target."))
                 : Action == AppAction.Uninstall && app.Installer == InstallerFamily.MsiBootstrapper ? "msiexec.exe"
                 : Action == AppAction.Uninstall && app.Installer == InstallerFamily.InnoSetup ? null : app.Executable;
-            bool inno = Action == AppAction.Uninstall && app.Installer == InstallerFamily.InnoSetup &&
+            bool inno = Action == AppAction.Uninstall && app.AcceptsInnoUninstaller &&
                 System.Text.RegularExpressions.Regex.IsMatch(NativeFileName, @"\Aunins[0-9]{3}\.exe\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (!inno && NativeFileName != expected) throw new InvalidDataException("Unexpected operation executable name.");
         }

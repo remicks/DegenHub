@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.19 (unsigned testing prerelease)
+
+- Detect LootDrop 0.8.4's new setup under `HKCU\...\Uninstall\LootDrop`, falling back to the old Inno `_is1` registration for LootDrop 0.8.3 and older.
+- Uninstall LootDrop through `LootDrop.exe --uninstall` when its new setup installed it, and through its validated `uninsNNN.exe` when Inno did.
+- Treat the custom setups' 1602 as a cancel for LootDrop.
+
 ## 0.2.18 (unsigned testing prerelease)
 
 - Replace the Inno Setup installer with DegenHub-Setup, a custom setup program in the app's own look, modelled on RustyLlama's: brand panel, Welcome, Where and how, Your apps, live progress and All set. It installs per user with no administrator rights.
