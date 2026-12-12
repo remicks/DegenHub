@@ -140,13 +140,13 @@ internal static class Program
         Check(!vm.IsDirty, "Successful settings save clears dirty state");
         vm.Theme = "Light"; vm.DiscardCommand.Execute(null);
         Check(vm.Theme == "Degenerates Gold", "Discard restores saved appearance");
-        Check(!vm.SavedAutomaticSelfUpdateChecks && vm.SelfUpdateChannel == ReleaseChannel.Stable, "Automatic self-update checks default off and stable");
+        Check(!vm.SavedAutomaticSelfUpdateChecks && vm.SelfUpdateChannel == ReleaseChannel.Beta, "Automatic self-update checks default off, on the Beta channel that releases are published to");
         vm.AutomaticSelfUpdateChecks = true;
         Check(!vm.SavedAutomaticSelfUpdateChecks && vm.IsDirty, "Preview checkbox cannot enable scheduled network access before Save");
         await vm.SaveCommand.ExecuteAsync(null);
         Check(vm.SavedAutomaticSelfUpdateChecks, "Saving explicitly enables the automatic-check preference");
-        vm.SelfUpdateChannel = ReleaseChannel.Beta;
-        Check(!vm.SavedSelfUpdateChannelIsSelected, "Unsaved channel change cannot redirect scheduled checks to beta");
+        vm.SelfUpdateChannel = ReleaseChannel.Stable;
+        Check(!vm.SavedSelfUpdateChannelIsSelected, "Unsaved channel change cannot redirect scheduled checks");
         Check(!vm.TrayEnabled && !vm.CloseToTray && !vm.SavedTrayEnabled, "Tray and close-to-tray default off");
         vm.CloseToTray = true;
         Check(vm.TrayEnabled && vm.CloseToTray && !vm.SavedCloseToTray && vm.IsDirty, "Close-to-tray preview requires tray but does not enable saved background behavior");

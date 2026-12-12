@@ -20,6 +20,7 @@ The rest of this document describes the trust boundary that gates the flow above
 - Official DegenHub release metadata is discovered without GitHub credentials.
 - Stable excludes prereleases. Selecting Beta permits stable and prerelease entries.
 - Checks are off by default. Saving the checkbox enables launch/periodic checks; merely previewing it does not. Unsaved channel changes suspend periodic checks.
+- The DegenHub update channel defaults to Beta, because every release so far is published as a signed beta. A settings file that already names Stable keeps it. A Stable check that finds only beta releases says so and suggests choosing Beta, instead of reporting that no release exists.
 - Exact manifest bytes are verified using RSA-PSS/SHA-256 against embedded SPKI public-key fingerprints.
 - The signed manifest binds app, repository, version/tag, channel, Windows x64 architecture, asset name, byte count, SHA-256, source commit, monotonically increasing sequence and issuance/expiry.
 - Unknown keys, invalid signatures, expired metadata, wrong identities, non-newer versions, sequence rollback/reuse, and a backward clock beyond five minutes are rejected.

@@ -92,6 +92,9 @@ internal static class SelfUpdateChecks
             using var noKeyClient = new HttpClient(new UpdateFixture(raw, signature, package));
             var noKeyService = new SelfUpdateService(new(noKeyClient), new([]), checkpoint, current!, Path.Combine(temp, "no-key-cache"));
             check(!(await noKeyService.CheckAsync(ReleaseChannel.Stable, default)).DownloadAvailable, "Public release metadata cannot authorize download without a pinned key");
+            using var betaOnlyClient = new HttpClient(new UpdateFixture(raw, signature, package, prerelease: true));
+            var betaOnly = await new SelfUpdateService(new(betaOnlyClient), verifier, new UpdateCheckpointStore(Path.Combine(temp, "beta-only")), current!, Path.Combine(temp, "beta-only-cache")).CheckAsync(ReleaseChannel.Stable, default);
+            check(!betaOnly.DownloadAvailable && betaOnly.Status.Contains("every release so far is a beta", StringComparison.Ordinal), "Stable explains that only beta releases exist instead of reporting no release");
             try { await noKeyService.DownloadAsync(default); check(false, "Unchecked download"); }
             catch (InvalidOperationException) { check(true, "Download before authentication is blocked"); }
             await File.WriteAllTextAsync(Path.Combine(temp, "state", "update-checkpoint.json"), "{broken");
@@ -101,14 +104,14 @@ internal static class SelfUpdateChecks
         }
         finally { Directory.Delete(temp, true); }
     }
-    private sealed class UpdateFixture(byte[] manifest, byte[] signature, byte[] package) : HttpMessageHandler
+    private sealed class UpdateFixture(byte[] manifest, byte[] signature, byte[] package, bool prerelease = false) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var path = request.RequestUri!.AbsolutePath;
             var bytes = path.EndsWith("/releases", StringComparison.Ordinal)
-                ? Encoding.UTF8.GetBytes("""[{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[]}]""")
+                ? Encoding.UTF8.GetBytes("[{\"tag_name\":\"v0.2.0\",\"draft\":false,\"prerelease\":" + (prerelease ? "true" : "false") + ",\"assets\":[]}]")
                 : path.EndsWith("update-manifest.sig.json", StringComparison.Ordinal) ? signature
                 : path.EndsWith("update-manifest.json", StringComparison.Ordinal) ? manifest : package;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });

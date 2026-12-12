@@ -24,7 +24,11 @@ public sealed record Preferences
     public bool TrayEnabled { get; init; }
     public bool CloseToTray { get; init; }
     public bool RememberWorkspace { get; init; } = true;
-    public ReleaseChannel SelfUpdateChannel { get; init; } = ReleaseChannel.Stable;
+    /// <summary>
+    /// Beta by default: every DegenHub release so far is a signed beta, and Stable has nothing to offer until a stable
+    /// release is published. Saved files keep whatever channel they already name.
+    /// </summary>
+    public ReleaseChannel SelfUpdateChannel { get; init; } = ReleaseChannel.Beta;
     public Dictionary<string, ReleaseChannel> Channels { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> SkippedReleases { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> AcknowledgedUpdates { get; init; } = new(StringComparer.Ordinal);

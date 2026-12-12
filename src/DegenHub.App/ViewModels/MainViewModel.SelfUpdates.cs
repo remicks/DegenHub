@@ -27,7 +27,7 @@ public partial class MainViewModel
     [ObservableProperty] private bool selfUpdateRollbackAvailable;
     [ObservableProperty] private string selfUpdateRollbackLabel = "Restore previous version";
     [ObservableProperty] private bool automaticSelfUpdateChecks;
-    [ObservableProperty] private ReleaseChannel selfUpdateChannel = ReleaseChannel.Stable;
+    [ObservableProperty] private ReleaseChannel selfUpdateChannel = ReleaseChannel.Beta;
     public IAsyncRelayCommand SelfUpdateCheckCommand { get; private set; } = null!;
     public IAsyncRelayCommand SelfUpdateInstallCommand { get; private set; } = null!;
     public IAsyncRelayCommand SelfUpdateRollbackCommand { get; private set; } = null!;
