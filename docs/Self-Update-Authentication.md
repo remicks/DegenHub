@@ -11,7 +11,7 @@ DegenHub discovers its own releases (manually, or at launch and every six hours 
 5. DegenHub starts the new executable with `--after-update <pid> --previous-version <version>` and exits. The new copy waits for the old process, clears `_update-trash`, and shows "Updated from X to Y". If the new copy cannot start, the previous files are restored.
 6. **Restore previous version** puts the journaled files back and restarts. Uninstalling removes both update folders.
 
-Installation is refused for network or linked app folders, development build output, and folders the user cannot write. `ExecutionPolicy.CanExecutePackage` stays false: there is still no unattended installation. A per-user Inno install keeps its original version in Apps & features until the next full installer run.
+Installation is refused for network or linked app folders, development build output, and folders the user cannot write. `ExecutionPolicy.CanExecutePackage` stays false: there is still no unattended installation. After an update or restore, DegenHub updates its version in Windows Installed apps. An install from the old Inno installer keeps its original version there until DegenHub-Setup is run once.
 
 The rest of this document describes the trust boundary that gates the flow above.
 

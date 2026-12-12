@@ -1,19 +1,41 @@
-# Installer styling and optional app setup
+# Installer
 
-Version 0.2.11-beta.1 compares the installer with RMPCS's current custom bootstrapper (source commit 5f57a70e54cd988b737e6aaef3956d5dbd6f3b0f). DegenHub retains its per-user Inno engine and gold identity, while adopting the same dark setup direction, Segoe UI typography, roomier preferences/review/progress/finished sequence and clear optional choices. It does not copy RMPCS's admin/MSI or prerequisite behavior.
+DegenHub-Setup is a custom setup program modelled on RustyLlama's. It replaces the Inno Setup installer used up to 0.2.17. It is one self-contained EXE with the portable ZIP embedded, so it needs no .NET runtime and no download. It installs for the current Windows user and never asks for administrator rights.
 
-The previous script forced a light text color on only part of a native light wizard, leaving fields, checkboxes, buttons and other pages inconsistent. Setup now uses Inno's complete dark style and native control/background colors instead. Gold headings override only the font styling and only while dark styling is active. High contrast and /NOSTYLE retain native fallback colors; there is no forced dark canvas under light/system text. Inno's style also applies to the uninstaller and standard dialogs. Branded wizard images are retained.
+## Look
 
-## Optional app choices
+Setup uses the app's own look. `FamilyStyles.axaml` and `FamilyTheme.cs` are shared with DegenHub.App, so buttons, fields, checkboxes, fonts (Outfit and Source Sans 3) and the Degenerates Gold palette match the app exactly. The window has a brand panel on the left with the DegenHub name, tagline, crown logo and version, and the page on the right with a large heading, a one-line intro, Cancel at the bottom left and Back/Next at the bottom right.
 
-RMPCS, LootDrop and RustyLlama are separate unchecked tasks on Make it yours. Prior tasks are not restored on an upgrade, so no app selection becomes implicit. They are not bundled in the hub package. A selected task offers Review and install my selected apps on the finish page; it can still be unchecked. The handoff runs the installed hub using original-user launch behavior, after DegenHub setup completes. Silent setup skips it. Native post-install handling also withholds the finish action when a restart is required.
+## Pages
 
-The handoff is only `--setup-apps` plus a bounded comma-separated whitelist of curated IDs. Arbitrary repositories, paths, URLs, duplicate IDs, unknown arguments and unsupported channels are rejected. It never grants unattended execution authority.
+1. **Welcome.** What DegenHub does, plus a note when DegenHub is already installed (setup updates it and keeps settings) and when that install came from the old Inno installer.
+2. **Where and how.** Install folder with Browse, Start menu shortcut and desktop shortcut. Unsafe or occupied folders are explained on the page instead of in a dialog.
+3. **Your apps.** Optional RMPCS, LootDrop and RustyLlama cards, none preselected. Nothing is installed here.
+4. **Installing.** Progress bar and a live log.
+5. **All set.** Where DegenHub went, any optional part that failed, and "Open DegenHub" (or "Open DegenHub and review my selected apps").
 
-The hub opens a cancellable selection/channel review. Beta includes stable releases; RMPCS/LootDrop testing releases may require it. These one-off channel choices do not save or overwrite unrelated appearance, channel or scheduling previews. The hub freshly scans complete inventory, leaves installed apps in place, validates official plans for selected missing apps, and shows aggregate review before downloads. Each native installer still has its own trust confirmation, integrity checks and journal record. Apps run sequentially; cancellation, failure, unconfirmed outcome or a required restart stops the remainder. There is no automatic update, repair, reinstall or cross-installer rollback in this setup flow.
+## What setup does
 
-## Validation limits
+- **Folder checks.** Refuses drive roots, network paths, relative paths, shared folders (Windows, the user profile, Documents, Desktop, Program Files, `%LOCALAPPDATA%` and `%LOCALAPPDATA%\Programs`), DegenHub's settings folder, linked folders, and folders that already hold other files.
+- **Running copy.** If DegenHub is open from the target folder, setup asks you to exit it from the tray first.
+- **Files.** The embedded ZIP goes through the same inspection as an in-app update: entry count and size limits, no path traversal, no links, no writes into the rollback folders, and `DegenHub.App.exe` must be present. Over an existing install the files are swapped with a journaled backup like an in-app update, so a failure puts the previous version back. Setup records the files it installed in `.degenhub-files.json`.
+- **Registration.** One per-user entry under `HKCU\...\Uninstall\DegenHub` with `"DegenHub.App.exe" --uninstall` as the uninstall command.
+- **Old Inno installs.** After registering, setup deletes Inno's `unins###` files and its `{AEAF7B1C-4E20-4999-AF36-8982E24C8AA8}_is1` entry, so Windows shows one DegenHub. An old install in a different folder is left alone.
+- **Optional parts.** Shortcuts and removing the old Inno entry can fail without failing setup; the finish page lists what didn't work.
+- **Your apps.** Picked apps are passed to DegenHub as `--setup-apps` with the curated IDs only. DegenHub then opens its review, where you choose each app's channel and approve each native installer separately. Apps that are already installed are left in place.
 
-Local Inno compilation validates the real script using a non-installing fixture payload. Headless tests render the hub selection/review controls and exercise argument validation, installed-app skipping, local channels, consent, inventory failures, serialization, stop conditions and preservation of unsaved settings. No real managed app is installed by these checks. Full native wizard screen/DPI/high-contrast and Windows VM checks remain pending desktop access. This release must not be described as having passed live installer/VM validation.
+## Uninstall
 
-References: [Inno WizardStyle](https://jrsoftware.org/ishelp/topic_setup_wizardstyle.htm), [IsDarkInstallMode](https://jrsoftware.org/ishelp/topic_isxfunc_isdarkinstallmode.htm), and [post-install run flags](https://jrsoftware.org/ishelp/topic_runsection.htm).
+Windows Installed apps runs `DegenHub.App.exe --uninstall`. It refuses while DegenHub is open, asks once, then removes only the files setup recorded plus the `_previous-version` and `_update-trash` update folders, the shortcuts that point into the folder and the Installed apps entry. Files it did not install are kept. Installs from the old Inno installer have no file list, so uninstall removes only the files a DegenHub release contains. Settings and history in `%LOCALAPPDATA%\DegenHub` and every managed app stay. Files in use, such as the running EXE, are moved to a temporary folder on the same drive.
+
+After an in-app update or restore, DegenHub updates the version shown in Installed apps and adds any new program files to its list.
+
+## What setup doesn't do
+
+- **Start with Windows.** RustyLlama's setup has this option. DegenHub doesn't support starting in the tray at sign-in yet, so setup doesn't offer it.
+- **Theme choice.** Setup always uses the default Degenerates Gold theme, not a theme chosen in the app.
+- **Size.** The setup EXE is about 130 MB, against about 56 MB for the old Inno installer, because it carries its own .NET runtime as well as the app's. RustyLlama's setup is built the same way.
+
+## Validation
+
+`HubInstallationChecks` installs a fixture package with redirected registry keys and shortcut folders. It covers fresh install, update over an existing install, moving over from an Inno install, version refresh and uninstall, and walks the setup window headlessly (screenshots with `--screenshots` in `artifacts/previews/Setup-*.png`). `Package-Beta.ps1` smoke-tests the built EXE: it starts, loads Skia, and its embedded package is byte-identical to the released ZIP. None of this is a clean-Windows install, upgrade or uninstall test; those still need the [native validation checklist](Native-Validation-Checklist.md).

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/DegenHub.Core/DegenHub.Core.csproj" />
     <Project Path="src/DegenHub.Infrastructure/DegenHub.Infrastructure.csproj" />
+    <Project Path="src/DegenHub.Setup/DegenHub.Setup.csproj" />
     <Project Path="src/DegenHub.Windows/DegenHub.Windows.csproj" />
     <Project Path="src/DegenHub.ReleaseTools/DegenHub.ReleaseTools.csproj" />
     <Project Path="src/DegenHub.App/DegenHub.App.csproj" />

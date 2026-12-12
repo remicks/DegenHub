@@ -1,7 +1,6 @@
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^(?<numeric>[0-9]+\.[0-9]+\.[0-9]+)(?:-beta\.[1-9][0-9]*)?$') { throw 'Expected a version like 0.2.12 or 0.2.12-beta.1.' }
-$numeric = $Matches.numeric
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
@@ -27,17 +26,19 @@ try {
     if ($smoke.ExitCode -ne 0) { throw 'Packaged host smoke test failed.' }
     $zip = Join-Path $output "DegenHub-$Version-win-x64.zip"
     Compress-Archive -Path (Join-Path $destination '*') -DestinationPath $zip
-    $candidates = @(
-      'C:/Program Files/Inno Setup 7/ISCC.exe',
-      'C:/Program Files (x86)/Inno Setup 6/ISCC.exe',
-      'C:/Program Files/Inno Setup 6/ISCC.exe'
-    )
-    $compiler = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $compiler) { throw 'Inno Setup compiler is missing from the build runner.' }
-    & $compiler "/DAppVersion=$Version" "/DNumericVersion=$numeric" "/DSourceDir=$destination" "/DOutputDir=$output" packaging/DegenHub.iss
-    if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
+    # DegenHub-Setup is a single self-contained EXE with the portable ZIP embedded, like RustyLlama-Setup.
+    $setupOut = Join-Path $root 'artifacts/beta/setup'
+    dotnet restore src/DegenHub.Setup/DegenHub.Setup.csproj -r win-x64 --force-evaluate -p:SelfContained=true -p:RuntimeFrameworkVersion=$runtime -p:NuGetLockFilePath=packages.win-x64.lock.json -p:NuGetAudit=true
+    if ($LASTEXITCODE) { throw 'Setup runtime restore or vulnerability audit failed.' }
+    dotnet publish src/DegenHub.Setup/DegenHub.Setup.csproj -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeFrameworkVersion=$runtime -p:NuGetLockFilePath=packages.win-x64.lock.json `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true "-p:AppZip=$zip" -o $setupOut
+    if ($LASTEXITCODE) { throw 'Setup publish failed.' }
     $installer = Join-Path $output "DegenHub-Setup-$Version-x64.exe"
-    if (-not (Test-Path -LiteralPath $installer)) { throw 'Expected installer was not produced.' }
+    Copy-Item -LiteralPath (Join-Path $setupOut 'DegenHub.Setup.exe') -Destination $installer
+    # The setup EXE checks that it starts and that its embedded package matches the ZIP, without installing anything.
+    $check = Start-Process -FilePath $installer -ArgumentList '--smoke-test',"`"$zip`"" -PassThru -WindowStyle Hidden
+    if (-not $check.WaitForExit(60000)) { $check.Kill($true); throw 'Setup smoke test timed out after 60 seconds.' }
+    if ($check.ExitCode -ne 0) { throw 'Setup smoke test failed: the embedded package is missing or does not match the ZIP.' }
     $locks = @(Get-ChildItem -LiteralPath src -Recurse -Filter packages.win-x64.lock.json | ForEach-Object {
         @{path=[IO.Path]::GetRelativePath($root,$_.FullName);lock=(Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json)}
     })
@@ -45,5 +46,5 @@ try {
     $names = @("DegenHub-$Version-win-x64.zip","DegenHub-Setup-$Version-x64.exe",'publish-locks.json')
     $sums = foreach ($name in $names) { (Get-FileHash -LiteralPath (Join-Path $output $name) -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $name }
     $sums | Set-Content (Join-Path $output 'SHA256SUMS.txt') -Encoding ascii
-    Write-Output "Packaged unsigned DegenHub beta $Version. No installer was executed."
+    Write-Output "Packaged unsigned DegenHub beta $Version. Setup was smoke-tested only; nothing was installed."
 } finally { Pop-Location }

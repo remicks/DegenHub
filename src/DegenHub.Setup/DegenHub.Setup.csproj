@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>DegenHub.Setup</AssemblyName><Product>DegenHub Setup</Product>
+    <Description>Installs DegenHub for the current Windows user</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../DegenHub.App/Assets/degenhub.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DegenHub.Core/DegenHub.Core.csproj"/>
+    <ProjectReference Include="../DegenHub.Infrastructure/DegenHub.Infrastructure.csproj"/>
+    <ProjectReference Include="../DegenHub.Windows/DegenHub.Windows.csproj"/>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1"/>
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1"/>
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1"/>
+    <!-- Same look as the app: shared theme code, styles, default fonts and logos. -->
+    <Compile Include="../DegenHub.App/FamilyTheme.cs" Link="Shared/FamilyTheme.cs"/>
+    <AvaloniaXaml Include="../DegenHub.App/FamilyStyles.axaml" Link="FamilyStyles.axaml"/>
+    <AvaloniaResource Include="../DegenHub.App/Assets/Fonts/SourceSans3-*.ttf;../DegenHub.App/Assets/Fonts/Outfit-*.ttf" Link="Assets/Fonts/%(Filename)%(Extension)"/>
+    <AvaloniaResource Include="../DegenHub.App/Assets/degenhub.png;../DegenHub.App/Assets/degenhub.ico;../DegenHub.App/Assets/rmpcs.png;../DegenHub.App/Assets/lootdrop.png;../DegenHub.App/Assets/rustyllama.png" Link="Assets/%(Filename)%(Extension)"/>
+    <!-- The portable app ZIP is embedded at release time: dotnet publish -p:AppZip=path\to\DegenHub-x.y.z-win-x64.zip -->
+    <EmbeddedResource Include="$(AppZip)" LogicalName="DegenHub-app.zip" Condition="'$(AppZip)' != ''"/>
+  </ItemGroup>
+</Project>

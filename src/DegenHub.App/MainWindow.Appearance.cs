@@ -5,7 +5,6 @@ using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
 using DegenHub.Core;
 namespace DegenHub.App;
 
@@ -15,15 +14,7 @@ public sealed partial class MainWindow
     private string lastValidAccent = "#EAC75F";
     private void ApplicationThemeChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     { if (e.Property.Name == "ActualThemeVariant" && model.ThemeMode == "System") ApplyAppearance(); }
-    public static FontFamily ResolveFont(string name)
-    {
-        if (!AppearanceCatalog.Fonts.Contains(name)) name = "Source Sans 3";
-        return name switch {
-            "Windows system" => new FontFamily("Segoe UI Variable Text, Segoe UI"),
-            "Inter" => new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter"),
-            _ => new FontFamily("avares://DegenHub.App/Assets/Fonts#" + name)
-        };
-    }
+    public static FontFamily ResolveFont(string name) => FamilyTheme.ResolveFont(name);
     private void ApplyAppearance()
     {
         var app = Application.Current;
@@ -35,33 +26,7 @@ public sealed partial class MainWindow
             bool light = app.ActualThemeVariant == ThemeVariant.Light;
             if (AppearanceCatalog.ValidHex(model.Accent)) lastValidAccent = model.Accent;
             string accent = model.UseCustomAccent ? lastValidAccent : AppearanceCatalog.Theme(model.Theme).Accent;
-            var colors = AppearanceCatalog.Brushes(model.Theme, light, accent);
-            foreach (var (key, value) in colors) app.Resources[key] = SolidColorBrush.Parse(value);
-            app.Resources["BodyFont"] = ResolveFont(model.BodyFont); app.Resources["HeadingFont"] = ResolveFont(model.HeadingFont);
-            int size = Math.Clamp(model.TextSize, 12, 20);
-            app.Resources["UiFontSize"] = (double)size; app.Resources["HeadingSize"] = size * 1.2857; app.Resources["TitleSize"] = size * 2d;
-            app.Resources["SmallFontSize"] = Math.Max(11d, size * .86); app.Resources["IconSize"] = size * 1.2857;
-            bool compact = model.Density == "Compact";
-            app.Resources["PanelPadding"] = new Thickness(compact ? 12 : 18);
-            app.Resources["ControlPadding"] = compact ? new Thickness(10, 6) : new Thickness(14, 10);
-            app.Resources["ControlHeight"] = compact ? 32d : 40d;
-            app.Resources["CardRadius"] = new CornerRadius(model.RoundedCorners ? 14 : 0);
-            app.Resources["ControlRadius"] = new CornerRadius(model.RoundedCorners ? 8 : 0);
-            foreach (var fluent in app.Styles.OfType<FluentTheme>())
-            {
-                fluent.DensityStyle = compact ? DensityStyle.Compact : DensityStyle.Normal;
-                foreach (var variant in new[] { ThemeVariant.Dark, ThemeVariant.Light })
-                {
-                    if (!fluent.Palettes.TryGetValue(variant, out var palette)) fluent.Palettes[variant] = palette = new ColorPaletteResources();
-                    palette.Accent = Color.Parse(accent);
-                }
-            }
-            foreach (string suffix in new[] { "", "PointerOver", "Pressed" })
-            {
-                app.Resources["CheckBoxCheckBackgroundFillChecked" + suffix] = SolidColorBrush.Parse(suffix == "PointerOver" ? colors["AccentHover"] : accent);
-                app.Resources["CheckBoxCheckGlyphForegroundChecked" + suffix] = SolidColorBrush.Parse(colors["OnGold"]);
-                app.Resources["CheckBoxForegroundChecked" + suffix] = SolidColorBrush.Parse(colors["Ink"]);
-            }
+            FamilyTheme.Apply(app, model.Theme, light, accent, model.BodyFont, model.HeadingFont, model.TextSize, model.Density == "Compact", model.RoundedCorners);
             Topmost = model.AlwaysOnTop;
             bool right = model.SidebarSide == "Right";
             string width = model.CompactNavigation ? "78" : Math.Clamp(model.NavigationWidth, 180, 320).ToString(System.Globalization.CultureInfo.InvariantCulture);

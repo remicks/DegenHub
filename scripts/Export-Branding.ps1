@@ -29,17 +29,3 @@ foreach ($entry in $images) {
 foreach ($entry in $images) { $writer.Write([byte[]]$entry[1]) }
 $writer.Dispose(); $stream.Dispose()
 [IO.File]::WriteAllBytes((Join-Path $assets 'degenhub.png'), [byte[]]$images[-1][1])
-
-# Export the existing company artwork unchanged onto a dark setup canvas.
-$art = [Drawing.Image]::FromFile((Join-Path $assets 'degenerates-inc.png'))
-foreach ($spec in @(@('wizard.bmp',164,314),@('wizard-small.bmp',55,55))) {
-    $bitmap = [Drawing.Bitmap]::new([int]$spec[1],[int]$spec[2])
-    $graphics = [Drawing.Graphics]::FromImage($bitmap)
-    $graphics.Clear([Drawing.ColorTranslator]::FromHtml('#171522'))
-    $size = [Math]::Min($spec[1],$spec[2]); $y = [int](($spec[2]-$size)/2)
-    $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $graphics.DrawImage($art,0,$y,$size,$size)
-    $bitmap.Save((Join-Path $root ('packaging/'+$spec[0])),[Drawing.Imaging.ImageFormat]::Bmp)
-    $graphics.Dispose(); $bitmap.Dispose()
-}
-$art.Dispose()
