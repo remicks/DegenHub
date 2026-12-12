@@ -1,10 +1,10 @@
 # Security policy — unsigned testing beta
 
-DegenHub supports individually confirmed app management for the owner's unsigned-beta testing. Download checksums establish integrity relative to official GitHub metadata, not independent publisher authenticity. Do not treat this beta as an authenticated unattended installer.
+DegenHub supports individually confirmed app management for the owner's unsigned-beta testing. Family-app installers must match their publisher's offline-signed checksum list (keys pinned in DegenHub); releases made before an app signed its releases are covered only by GitHub's checksum and are labelled that way. Do not treat this beta as an authenticated unattended installer.
 
 - The hub runs asInvoker. There is no elevated worker or background service. Windows UAC may approve native RMPCS launch/setup or MSI maintenance.
 - Inventory reads known MSI/registry identities, never Win32_Product. Registered paths and executable versions remain untrusted observations.
-- Install, update and repair use exact official repository/tag/asset names, bounded downloads and GitHub SHA-256. Repair uses the installed release; downgrades are blocked. No shell or caller-supplied command strings are executed.
+- Install, update and repair use exact official repository/tag/asset names, bounded downloads, GitHub SHA-256 and, for signed-era releases, the publisher's signature on the checksum list. Repair uses the installed release; downgrades are blocked. No shell or caller-supplied command strings are executed.
 - Every launch or installation change requires individual trust acknowledgment. Confirmation shows the actual executable, arguments, versions and, for downloads, source/checksum. A caller-supplied verified flag cannot bypass policy.
 - Execution rescans registration and running-app state; multiple registrations, incomplete inventory, stale plans, linked paths and missing files block unsafe actions. Downloaded bytes are rehashed while held against writes/deletion.
 - Native setup owns cancellation, rollback, prerequisites and data-removal choices. The hub never force-closes apps or deletes their installed files/data. Success requires matching post-operation inventory; an exit code alone is insufficient.

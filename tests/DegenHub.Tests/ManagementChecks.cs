@@ -37,8 +37,11 @@ internal static class ManagementChecks
         string root = Path.Combine(Path.GetTempPath(), "DegenHub-management-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
         try
         {
-            using var client = new HttpClient(new Handler(payload));
-            var downloader = new ManagedPackageDownload(client, root);
+            using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var sums = System.Text.Encoding.UTF8.GetBytes(asset.Sha256 + "  " + asset.Name + "\n");
+            var signature = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(signer.SignData(FamilyReleaseSignatures.Payload(app, release.Tag, sums), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
+            using var client = new HttpClient(new Handler(payload, sums, signature));
+            var downloader = new ManagedPackageDownload(client, root, publisherKeys: new Dictionary<string, string> { [app.Id] = Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo()) });
             var progress = new Progress<ManagementProgress>();
             string path = await downloader.DownloadAsync(app, release, progress, default);
             check(File.ReadAllBytes(path).SequenceEqual(payload), "Download validates fixture size and digest"); File.Delete(path); Directory.Delete(Path.GetDirectoryName(path)!);
@@ -120,8 +123,15 @@ internal static class ManagementChecks
         }
         finally { foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file); foreach (string dir in Directory.EnumerateDirectories(root)) Directory.Delete(dir); Directory.Delete(root); }
     }
-    private sealed class Handler(byte[] bytes) : HttpMessageHandler
-    { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }); }
+    private sealed class Handler(byte[] bytes, byte[] sums, byte[] signature) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var body = path.EndsWith("SHA256SUMS.txt", StringComparison.Ordinal) ? sums : path.EndsWith("SHA256SUMS.txt.sig", StringComparison.Ordinal) ? signature : bytes;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
+        }
+    }
     private sealed class Inventory : IInstallationInventory
     { public IReadOnlyList<DetectedInstallation> Value = []; public Task<InventoryResult> ScanAsync(CancellationToken token) => Task.FromResult(new InventoryResult(Value, [])); }
     private sealed class Lookup(ReleaseInfo release) : IReleaseLookup

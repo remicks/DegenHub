@@ -22,7 +22,7 @@ public sealed partial class MainWindow
                 Text($"{plan.Installation?.Version ?? "Not installed"} to {plan.Release?.Version} - {step.Channel} channel", "gold"),
                 Text($"Repository: {plan.App.Repository}\nInstaller: {plan.Release?.Installer?.Name}\nSize: {plan.Release?.Installer?.Size / 1048576d:N1} MB", "muted"))));
         }
-        body.Children.Add(Text("Unsigned beta checksums verify download integrity, not independent publisher identity. Review only releases you trust.", "muted"));
+        body.Children.Add(Text("Each installer must match its publisher's signed checksum list before it runs. Releases made before an app signed its releases are checked only by GitHub's checksum. Review only releases you trust.", "muted"));
         var acknowledge = new CheckBox { Content = Text("I reviewed this plan. Ask me before starting each app's setup.") };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true }; cancel.Click += (_, _) => dialog.Close(false);
         var proceed = new Button { Content = "Continue one app at a time", Classes = { "primary" } };

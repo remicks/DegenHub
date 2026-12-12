@@ -4,9 +4,13 @@ using System.Security.Cryptography;
 using DegenHub.Core;
 namespace DegenHub.Infrastructure;
 
-/// <summary>Integrity check only; caller must obtain explicit unsigned-beta execution consent.</summary>
+/// <summary>
+/// Downloads a family-app installer and checks its size and SHA-256. <see cref="VerifyPublisherAsync"/> checks the
+/// publisher's offline signature first; the caller still obtains explicit consent before anything runs.
+/// <paramref name="publisherKeys"/> replaces the pinned publisher keys, by app id, for isolated checks only.
+/// </summary>
 public sealed class ManagedPackageDownload(HttpClient client, string cacheDirectory, TimeProvider? clock = null,
-    Func<TimeSpan, CancellationToken, Task>? retryDelay = null)
+    Func<TimeSpan, CancellationToken, Task>? retryDelay = null, IReadOnlyDictionary<string, string>? publisherKeys = null)
 {
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private const int MaximumAttempts = 3;
@@ -16,6 +20,54 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
     { public TimeSpan? RetryAfter { get; } = retryAfter; }
     private static bool Transient(HttpRequestException error) => error is TransientResponse ||
         error.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.ResponseEnded;
+    /// <summary>
+    /// Fetches the release's signed checksum list from the same official release, checks the signature with the app's
+    /// pinned key and requires the listed SHA-256 to equal the installer's. Releases made before the app signed its
+    /// releases return <see cref="PublisherCheck.Unsigned"/>; any later release without a valid signature is refused.
+    /// </summary>
+    public async Task<PublisherCheck> VerifyPublisherAsync(AppDefinition app, ReleaseInfo release, IProgress<ManagementProgress> progress, CancellationToken token)
+    {
+        PackagePolicy.Validate(app, release);
+        if (!FamilyReleaseSignatures.RequiresSignature(app, release.Version)) return PublisherCheck.Unsigned;
+        progress.Report(new(app.Name, "Checking the publisher signature"));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        string sumsName = FamilyReleaseSignatures.SumsName(app, release.Version), signatureName = FamilyReleaseSignatures.SignatureName(app, release.Version);
+        var sums = await FetchSmallAsync(app, release.Tag, sumsName, FamilyReleaseSignatures.MaximumSumsBytes, deadline.Token).ConfigureAwait(false);
+        var signature = await FetchSmallAsync(app, release.Tag, signatureName, FamilyReleaseSignatures.MaximumSignatureBytes, deadline.Token).ConfigureAwait(false);
+        string? key = null;
+        if (publisherKeys is not null && !publisherKeys.TryGetValue(app.Id, out key)) throw new InvalidDataException("No publisher key for this application.");
+        string text;
+        try { text = new System.Text.UTF8Encoding(false, true).GetString(signature); }
+        catch (System.Text.DecoderFallbackException) { text = ""; }
+        if (!FamilyReleaseSignatures.Verify(app, release.Tag, sums, text, key))
+            throw new InvalidDataException(app.Name + " " + release.Version + "'s checksum list is not signed with its publisher's key. Nothing was downloaded or run.");
+        if (FamilyReleaseSignatures.ListedHash(sums, release.Installer!.Name) != release.Installer.Sha256)
+            throw new InvalidDataException("The installer on GitHub does not match " + app.Name + "'s signed checksum list. Nothing was downloaded or run.");
+        return PublisherCheck.Signed;
+    }
+    private async Task<byte[]> FetchSmallAsync(AppDefinition app, string tag, string name, int maximum, CancellationToken token)
+    {
+        var uri = new Uri($"https://github.com/{app.Repository}/releases/download/{tag}/{name}");
+        for (int redirect = 0; redirect <= 5; redirect++)
+        {
+            if (!Allowed(uri, app.Repository)) throw new InvalidDataException("Signature redirect is not approved.");
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.UserAgent.ParseAdd("DegenHub");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                var location = response.Headers.Location ?? throw new InvalidDataException("Missing signature redirect.");
+                uri = location.IsAbsoluteUri ? location : new Uri(uri, location); continue;
+            }
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                throw new InvalidDataException(app.Name + " " + tag + " has no signed checksum list (" + name + "). Nothing was downloaded or run.");
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > maximum) throw new InvalidDataException("The signed checksum list is too large.");
+            await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            return await SafeFiles.ReadBoundedAsync(input, maximum, "The signed checksum list is too large.", token).ConfigureAwait(false);
+        }
+        throw new InvalidDataException("Too many signature redirects.");
+    }
     public async Task<string> DownloadAsync(AppDefinition app, ReleaseInfo release, IProgress<ManagementProgress> progress, CancellationToken token)
     {
         PackagePolicy.Validate(app, release);

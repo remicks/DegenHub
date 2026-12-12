@@ -496,7 +496,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             LabeledValue("Last check this session: ", nameof(model.LastChecked), model),
             Text("Save to apply. Checks read official GitHub release information only, with no GitHub sign-in, and never download or run an installer. They pause during app operations or unsaved channel changes, and run in the background only when the tray keeps DegenHub open. Choose Stable or Beta on each app card.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
-            Text("Manual app operations check official release metadata, size and SHA-256, then ask you before execution. Checksums do not independently authenticate an unsigned publisher. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
+            Text("Manual app operations check official release metadata, size and SHA-256, and the publisher's offline signature on the release's checksum list, then ask you before execution. Releases made before an app signed its releases are marked as not publisher-signed. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         var diagnostics = new Button { Content = "Preview diagnostic report", Name = "PreviewDiagnostics" };
         diagnostics.Click += async (_, _) => await ShowDiagnosticReportAsync();
         stack.Children.Add(Panel(Stack(Text("Diagnostics", "heading"),

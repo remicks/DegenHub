@@ -65,7 +65,7 @@ public sealed class GitHubReleaseDiscovery(HttpClient client) : IReleaseLookup
             }
             best = new(tag!, version, prerelease, published, size, Text(item, "body", 6000) ?? "", installer);
         }
-        return new(best, best is null ? "No compatible release in the latest published entries." : "Official GitHub release metadata; unsigned installers require your confirmation.");
+        return new(best, best is null ? "No compatible release in the latest published entries." : "Official GitHub release metadata. The publisher's signature is checked before an installer runs, and each run asks you first.");
     }
     private static string? Text(JsonElement item, string name, int maximum)
     {

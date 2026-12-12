@@ -33,7 +33,7 @@ Implemented:
 - 39 family palettes, System/Light/Dark modes, RGB/hex accents, 16 approved body/heading font choices, text sizing, spacing, rounded corners and navigation width.
 - Family navigation icons, a dedicated gold hub icon, company artwork, responsive cards/header and styled setup.
 
-Manual management uses each application's native installer/uninstaller. Official release assets must match their exact tag, name, size and GitHub SHA-256. Each operation requires explicit trust acknowledgment; GitHub checksums do not independently authenticate an unsigned publisher. See [interactive app management](docs/App-Management.md). DegenHub installs its own signed updates only after you confirm; nothing installs unattended. See [self-update authentication](docs/Self-Update-Authentication.md).
+Manual management uses each application's native installer/uninstaller. Official release assets must match their exact tag, name, size and GitHub SHA-256, and the SHA-256 listed in the publisher's offline-signed checksum list. Each operation requires explicit trust acknowledgment; releases made before an app signed its releases are marked as not publisher-signed. See [interactive app management](docs/App-Management.md). DegenHub installs its own signed updates only after you confirm; nothing installs unattended. See [self-update authentication](docs/Self-Update-Authentication.md).
 
 Portable-copy discovery, authenticated remote catalogs and startup registration remain planned. Every existing app stays independently installed and released.
 
