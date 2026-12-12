@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.17 (unsigned testing prerelease)
+
+- Update Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter and Avalonia.Headless from 12.1.5 to 12.2.1 together and regenerate the lock files.
+- Update the release and CI workflows to actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 and actions/upload-artifact 7.0.2.
+
 ## 0.2.16 (unsigned testing prerelease)
 
 - Show a verified DegenHub update in the update banner and tray menu with an Install button; refresh the tray menu and tooltip whenever updates or busy state change.
