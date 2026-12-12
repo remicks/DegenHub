@@ -124,6 +124,9 @@ internal static class HubInstallationChecks
             Snap("1-Welcome");
             check(window.CurrentStep == SetupWindow.Step.Welcome && window.HeadingText.StartsWith("Install DegenHub", StringComparison.Ordinal) &&
                 window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Get started" && b.Classes.Contains("primary")), "Setup opens on Welcome with a Get started button");
+            check(window.CanResize && window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Get started" && b.IsDefault) &&
+                window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsCancel) && window.GetVisualDescendants().OfType<ScrollViewer>().Any(),
+                "Setup can be resized, scrolls its pages, and answers Enter and Esc");
             Wait(window.NextAsync()); Snap("2-Options");
             window.SetFolder("C:\\"); Wait(window.NextAsync()); Settle();
             check(window.CurrentStep == SetupWindow.Step.Options && window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsVisible && t.Text?.StartsWith("Choose a dedicated", StringComparison.Ordinal) == true),

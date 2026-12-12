@@ -58,7 +58,7 @@ public sealed class SetupWindow : Window
     {
         this.install = install; this.payload = payload; this.launchAllowed = launchAllowed;
         existingFolder = install.ExistingFolder();
-        Title = "DegenHub " + Version + " setup"; Width = 800; Height = 620; MinWidth = 680; MinHeight = 560; CanResize = false;
+        Title = "DegenHub " + Version + " setup"; Width = 800; Height = 620; MinWidth = 680; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico")));
         heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
@@ -86,15 +86,33 @@ public sealed class SetupWindow : Window
         back.Margin = new(0, 0, 8, 0);
         buttons.Children.Add(cancel); buttons.Children.Add(next); buttons.Children.Add(back);
         back.Click += (_, _) => Go(CurrentStep - 1);
-        next.Click += async (_, _) => await NextAsync();
+        next.Click += async (_, _) =>
+        {
+            // An async void handler: an error that escaped here would close setup without a word.
+            try { await NextAsync(); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException or SEHException))
+            { Log("Setup hit an unexpected problem: " + ex.Message); doneText.Text = "Setup hit an unexpected problem:\n" + ex.Message + "\n\nRun setup again to finish."; Go(Step.Done); }
+        };
+        // Enter moves on and Esc cancels, like the app's own dialogs.
+        next.IsDefault = true; cancel.IsCancel = true;
         cancel.Click += (_, _) => { if (CurrentStep == Step.Installing) work?.Cancel(); else Close(); };
         var content = new DockPanel { Margin = new(30, 26, 30, 22) };
         var top = new StackPanel(); top.Children.Add(heading); top.Children.Add(intro);
         DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(buttons, Dock.Bottom);
-        content.Children.Add(top); content.Children.Add(buttons); content.Children.Add(host);
+        // The page scrolls when the window is smaller than its content, so the buttons always stay in view.
+        content.Children.Add(top); content.Children.Add(buttons); content.Children.Add(new ScrollViewer { Content = host, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
         var root = new DockPanel(); DockPanel.SetDock(brand, Dock.Left); root.Children.Add(brand); root.Children.Add(content);
         Content = root;
         // Closing mid-install asks the install to stop instead; it finishes or rolls back first.
+        // Fit the window to the screen's work area, so it never opens taller than a small or scaled display.
+        Opened += (_, _) =>
+        {
+            if (Screens.ScreenFromWindow(this) is not { } screen) return;
+            var width = screen.WorkingArea.Width / screen.Scaling - 32;
+            var height = screen.WorkingArea.Height / screen.Scaling - 32;
+            MinWidth = Math.Min(MinWidth, width); MinHeight = Math.Min(MinHeight, height);
+            Width = Math.Min(Width, width); Height = Math.Min(Height, height);
+        };
         Closing += (_, e) => { if (CurrentStep == Step.Installing && work is not null) { e.Cancel = true; work.Cancel(); } };
         Go(Step.Welcome);
     }
@@ -126,8 +144,13 @@ public sealed class SetupWindow : Window
         var browse = new Button { Content = "Browse…", Margin = new(8, 0, 0, 0) };
         browse.Click += async (_, _) =>
         {
-            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to install DegenHub", AllowMultiple = false });
-            if (picked.Count == 1 && picked[0].TryGetLocalPath() is { } path) folder.Text = Path.Combine(path, "DegenHub");
+            try
+            {
+                var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to install DegenHub", AllowMultiple = false });
+                if (picked.Count == 1 && picked[0].TryGetLocalPath() is { } path) folder.Text = Path.Combine(path, "DegenHub");
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException or SEHException))
+            { Problem("The folder picker could not open: " + ex.Message + " Type the folder instead."); }
         };
         var row = new DockPanel(); DockPanel.SetDock(browse, Dock.Right); row.Children.Add(browse); row.Children.Add(folder);
         panel.Children.Add(row); panel.Children.Add(folderProblem);

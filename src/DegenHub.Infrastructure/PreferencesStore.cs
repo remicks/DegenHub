@@ -34,15 +34,16 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
     private static async Task<Preferences> ReadAsync(string path, CancellationToken token)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, true);
-        if (stream.Length > MaximumBytes) throw new InvalidDataException("Preferences exceed the size limit.");
-        var bytes = await SafeFiles.ReadBoundedAsync(stream, MaximumBytes, "Preferences exceed the size limit.", token);
         try
         {
+            if (stream.Length > MaximumBytes) throw new InvalidDataException("Preferences exceed the size limit.");
+            var bytes = await SafeFiles.ReadBoundedAsync(stream, MaximumBytes, "Preferences exceed the size limit.", token);
             using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 8 });
             StrictJson.RejectDuplicateFields(document.RootElement);
             return (JsonSerializer.Deserialize<Preferences>(bytes, Json) ?? throw new InvalidDataException("Empty preferences.")).Validate();
         }
-        catch (JsonException ex) { throw new InvalidDataException("Saved preferences are invalid; the original file was retained.", ex); }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
+        { throw new UnreadableStateException(StateFile.Settings, "Saved preferences are invalid; the original file was retained.", ex); }
     }
     public async Task SaveAsync(Preferences preferences, CancellationToken cancellationToken)
         => await WriteAsync(null, preferences, cancellationToken);
@@ -65,6 +66,27 @@ public sealed class PreferencesStore(string directory) : IPreferencesStore
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("Preferences exceed the size limit.");
             await SafeFiles.WriteAtomicAsync(target, bytes, LinkMessage, cancellationToken);
             return preferences;
+        }
+        finally { gate.Release(); }
+    }
+    /// <summary>
+    /// Sets an unreadable settings.json aside as settings.json.corrupt-&lt;time&gt; so preferences can be saved again.
+    /// A file that reads correctly is left alone and null is returned.
+    /// </summary>
+    public async Task<string?> SetAsideAsync(CancellationToken token)
+    {
+        await gate.WaitAsync(token);
+        try
+        {
+            CheckPath(root);
+            if (!Directory.Exists(root)) return null;
+            using var writer = await AcquireWriterAsync(token);
+            var target = Path.Combine(root, "settings.json");
+            CheckPath(target);
+            if (!File.Exists(target)) return null;
+            try { await ReadAsync(target, token); return null; }
+            catch (UnreadableStateException) { }
+            return SafeFiles.SetAside(target, LinkMessage);
         }
         finally { gate.Release(); }
     }

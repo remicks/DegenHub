@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     private Control ThemesPage()
     {
         var reset = new Button { Content = "Reset appearance preview" }; reset.Click += (_, _) => model.ResetAppearance();
-        var licenses = new Button { Content = "Bundled font licenses" }; licenses.Click += async (_, _) => await ShowFontLicensesAsync();
+        var licenses = new Button { Content = "Bundled font licenses" }; licenses.Click += (_, _) => UiErrors.Fire(() => ShowFontLicensesAsync());
         var hex = new TextBox { MaxLength = 7, Name = "CustomAccentHex", HorizontalAlignment = HorizontalAlignment.Stretch };
         hex.Bind(TextBox.TextProperty, new Binding(nameof(model.Accent)) { Source = model, Mode = BindingMode.TwoWay });
         Avalonia.Automation.AutomationProperties.SetName(hex, "Custom accent hexadecimal color");

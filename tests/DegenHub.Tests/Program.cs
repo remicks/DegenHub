@@ -33,6 +33,7 @@ internal static class Program
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             FamilySignatureChecks.RunAsync(Check).GetAwaiter().GetResult();
             HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
+            StateFileChecks.RunAsync(Check).GetAwaiter().GetResult();
             ScheduledCheckTests.RunAsync(Check).GetAwaiter().GetResult();
             MalformedDataTests.RunAsync(Check).GetAwaiter().GetResult();
             AppearanceChecks.RunAsync(Check).GetAwaiter().GetResult();

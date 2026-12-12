@@ -95,7 +95,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         reviewUpdates.Bind(IsVisibleProperty, new Binding(nameof(model.HasAppUpdateNotices)) { Source = model });
         reviewUpdates.Click += (_, _) => model.ReviewUpdates(); noticeActions.Children.Add(reviewUpdates);
         var dismissUpdates = new Button { Content = "Dismiss notice", Name = "DismissUpdateNotice" };
-        dismissUpdates.Click += async (_, _) => await model.DismissUpdateNoticesAsync(); noticeActions.Children.Add(dismissUpdates);
+        dismissUpdates.Click += (_, _) => UiErrors.Fire(() => model.DismissUpdateNoticesAsync()); noticeActions.Children.Add(dismissUpdates);
         var notice = Panel(Stack(BoundText(nameof(model.UpdateNoticeText), model), noticeActions));
         notice.Name = "UpdateNotice"; notice.Margin = new(0, 0, 0, 12);
         notice.Bind(IsVisibleProperty, new Binding(nameof(model.HasUpdateNotices)) { Source = model });
@@ -108,7 +108,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var dirty = BoundText(nameof(model.DirtyText), model); dirty.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(dirty);
         var saveBox = new StackPanel { Spacing = 8 }; saveBox.Children.Add(footer);
-        saveBox.Children.Add(BoundText(nameof(model.SaveStatus), model, "muted")); saveFooter.Child = saveBox;
+        saveBox.Children.Add(BoundText(nameof(model.SaveStatus), model, "muted"));
+        saveBox.Children.Add(SetAsideButton(StateFile.Settings, "Set aside unreadable settings", nameof(model.SettingsUnreadable)));
+        saveFooter.Child = saveBox;
         Grid.SetRow(saveFooter, 3); main.Children.Add(saveFooter);
         var status = BoundText(nameof(model.Status), model, "muted"); status.Margin = new(0, 12, 0, 0);
         status.MaxLines = 3; status.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -129,7 +131,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
             foreach (var bitmap in imageAssets.Values) bitmap.Dispose(); imageAssets.Clear();
             lifetime.Dispose(); };
-        Opened += async (_, _) =>
+        Opened += (_, _) => UiErrors.Fire(async () =>
         {
             if (startupStarted) return; startupStarted = true;
             var screen = Screens.ScreenFromWindow(this);
@@ -145,7 +147,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             { model.Status = "Startup preferences or inventory could not be read. Defaults remain available."; }
             finally { startupReady.TrySetResult(); }
-        };
+        });
         ApplyAppearance(); ShowPage();
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -297,7 +299,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         counts.Children.Add(BoundText(nameof(model.ResultsText), model, "muted"));
         var updateAll = new Button { Content = "Review all updates", Name = "ReviewUpdateAll" };
         updateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
-        updateAll.Click += async (_, _) => await model.ReviewUpdateBatchAsync(); Grid.SetColumn(updateAll, 1); counts.Children.Add(updateAll);
+        updateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewUpdateBatchAsync()); Grid.SetColumn(updateAll, 1); counts.Children.Add(updateAll);
         stack.Children.Add(counts);
         var apps = new ItemsControl { ItemsSource = model.VisibleApplications,
             ItemTemplate = new FuncDataTemplate<AppCardViewModel>((app, _) => app is null ? new Border() : AppCard(app)) };
@@ -333,7 +335,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Avalonia.Automation.AutomationProperties.SetName(channel, app.Name + " release channel"); actions.Children.Add(channel);
         var action = new Button { Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "ManagePrimary" };
         action.Bind(IsEnabledProperty, new Binding(nameof(app.CanManage)) { Source = app });
-        action.Click += async (_, _) => await model.ManageAsync(app, app.PrimaryAction);
+        action.Click += (_, _) => UiErrors.Fire(() => model.ManageAsync(app, app.PrimaryAction));
         action.Bind(ContentControl.ContentProperty, new Binding(nameof(app.ActionText)) { Source = app });
         action.Bind(Avalonia.Automation.AutomationProperties.NameProperty, new Binding(nameof(app.ActionAccessibleName)) { Source = app }); actions.Children.Add(action);
         var maintenance = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -343,12 +345,12 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             button.Bind(IsEnabledProperty, new Binding(nameof(app.CanMaintain)) { Source = app });
             if (kind == AppAction.Launch) button.Bind(IsVisibleProperty, new Binding(nameof(app.ShowLaunchShortcut)) { Source = app });
             Avalonia.Automation.AutomationProperties.SetName(button, kind + " " + app.Name);
-            button.Click += async (_, _) => await model.ManageAsync(app, kind); maintenance.Children.Add(button);
+            button.Click += (_, _) => UiErrors.Fire(() => model.ManageAsync(app, kind)); maintenance.Children.Add(button);
         }
         actions.Children.Add(maintenance);
         var details = new Button { Name = "Details-" + app.Definition.Id, Content = "Details & release notes", Classes = { "small" }, MinHeight = 30, Padding = new(8, 4) };
         Avalonia.Automation.AutomationProperties.SetName(details, app.Name + " details and release notes");
-        details.Click += async (_, _) => await ShowDetailsAsync(app); actions.Children.Add(details);
+        details.Click += (_, _) => UiErrors.Fire(() => ShowDetailsAsync(app)); actions.Children.Add(details);
         Grid.SetColumn(actions, 2); card.Children.Add(actions);
         bool cardNarrow = false;
         card.SizeChanged += (_, e) => {
@@ -369,12 +371,12 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             Text("Every install, update, repair and uninstall asks for your confirmation before anything runs.", "muted"));
         var repository = new Button { Content = "GitHub repository" }; repository.Click += (_, _) => OpenRepository(app); details.Children.Add(repository);
         var health = new Button { Content = "Check exact-version repair readiness", Name = "CheckRepairReadiness" };
-        health.Click += async (_, _) => await model.CheckRepairReadinessAsync(app); details.Children.Add(health);
+        health.Click += (_, _) => UiErrors.Fire(() => model.CheckRepairReadinessAsync(app)); details.Children.Add(health);
         details.Children.Add(BoundText(nameof(app.SkippedText), app, "muted"));
         var skip = new Button { Content = "Skip this update version" }; skip.Bind(IsEnabledProperty, new Binding(nameof(app.CanSkipRelease)) { Source = app });
-        skip.Click += async (_, _) => await model.SetSkippedReleaseAsync(app, false); details.Children.Add(skip);
+        skip.Click += (_, _) => UiErrors.Fire(() => model.SetSkippedReleaseAsync(app, false)); details.Children.Add(skip);
         var clearSkip = new Button { Content = "Clear skipped version" }; clearSkip.Bind(IsEnabledProperty, new Binding(nameof(app.HasSkippedRelease)) { Source = app });
-        clearSkip.Click += async (_, _) => await model.SetSkippedReleaseAsync(app, true); details.Children.Add(clearSkip);
+        clearSkip.Click += (_, _) => UiErrors.Fire(() => model.SetSkippedReleaseAsync(app, true)); details.Children.Add(clearSkip);
         var dialog = new Window { Title = app.Name + " — DegenHub", Width = 680, Height = 600,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = details, Margin = new(24) } };
         var close = new Button { Content = "Close", IsCancel = true, IsDefault = true }; close.Click += (_, _) => dialog.Close(); details.Children.Add(close);
@@ -401,10 +403,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         if (setupAppSelection.Count > 0)
         {
             var chooseAgain = new Button { Content = "Review selected apps again", Name = "RetrySetupApps" };
-            chooseAgain.Click += async (_, _) => await ShowSetupAppsAsync(setupAppSelection);
+            chooseAgain.Click += (_, _) => UiErrors.Fire(() => ShowSetupAppsAsync(setupAppSelection));
             ((StackPanel)current.Child!).Children.Add(chooseAgain);
         }
-        var refresh = new Button { Content = "Refresh saved activity" }; refresh.Click += async (_, _) => await model.RefreshActivityAsync();
+        var refresh = new Button { Content = "Refresh saved activity" }; refresh.Click += (_, _) => UiErrors.Fire(() => model.RefreshActivityAsync());
         var records = new ItemsControl { ItemsSource = model.OperationHistory, ItemTemplate = new FuncDataTemplate<OperationEntry>((entry, _) =>
         {
             if (entry is null) return new Border();
@@ -412,12 +414,16 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             if (!entry.IsFinal)
             {
                 var review = new Button { Content = "Review unfinished operation" };
-                review.Click += async (_, _) => await ReviewOperationAsync(entry); body.Children.Add(review);
+                review.Click += (_, _) => UiErrors.Fire(() => ReviewOperationAsync(entry)); body.Children.Add(review);
             }
             var panel = Panel(body); panel.Margin = new(0, 0, 0, 10); return panel;
         }) };
         var batch = new ItemsControl { ItemsSource = model.UpdateBatchOutcomes, ItemTemplate = new FuncDataTemplate<UpdateBatchOutcome>((outcome, _) => Text(outcome?.Details ?? "", "muted")) };
-        return Stack(current, Text("Latest app plan", "heading"), batch, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh, records);
+        return Stack(current, Text("Latest app plan", "heading"), batch, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh,
+            SetAsideButton(StateFile.OperationHistory, "Set aside unreadable history", nameof(model.HistoryUnreadable),
+                "DegenHub keeps the unreadable history file under a new name and starts a new one, so apps can be managed again. " +
+                "If an install or update was interrupted, it won't be listed for review any more: check that app on the Installed page before you manage it."),
+            records);
     }
     private async Task ReviewOperationAsync(OperationEntry entry)
     {
@@ -498,7 +504,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
             Text("Manual app operations check official release metadata, size and SHA-256, and the publisher's offline signature on the release's checksum list, then ask you before execution. Releases made before an app signed its releases are marked as not publisher-signed. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         var diagnostics = new Button { Content = "Preview diagnostic report", Name = "PreviewDiagnostics" };
-        diagnostics.Click += async (_, _) => await ShowDiagnosticReportAsync();
+        diagnostics.Click += (_, _) => UiErrors.Fire(() => ShowDiagnosticReportAsync());
         stack.Children.Add(Panel(Stack(Text("Diagnostics", "heading"),
             Text("Preview a report containing app versions, registration counts and operation outcomes. Paths, usernames, release notes, raw errors and credentials are excluded. Nothing is uploaded.", "muted"), diagnostics)));
         return stack;

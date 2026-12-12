@@ -49,7 +49,8 @@ public sealed partial class MainWindow
         { workspaceLoadFailed = true; model.WorkspaceStatus = "Saved window/view data could not be read. Defaults are in use; the original file was retained. Turn remembering off and Save to clear it."; }
         finally { restoringWorkspace = false; workspaceReady = true; TrackNormalPlacement(); }
     }
-    private async void WorkspacePreferencesSaved()
+    private void WorkspacePreferencesSaved() => UiErrors.Fire(WorkspacePreferencesSavedAsync);
+    private async Task WorkspacePreferencesSavedAsync()
     {
         if (workspaceStore is null) return;
         try

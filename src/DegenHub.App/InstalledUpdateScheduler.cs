@@ -46,6 +46,9 @@ public sealed class InstalledUpdateScheduler : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or System.Security.SecurityException)
         { model.AutomaticAppCheckStatus = "Scheduled check could not complete. The next attempt uses the saved interval."; }
+        // A timer callback is async void: anything else that escaped here would end the process.
+        catch (Exception ex) when (!UiErrors.IsFatal(ex))
+        { UiErrors.Log(ex, "scheduled check"); model.AutomaticAppCheckStatus = "Scheduled check could not complete. The next attempt uses the saved interval."; }
     }
     public void Dispose()
     {

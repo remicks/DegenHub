@@ -45,7 +45,17 @@ internal static class SelfUpdateInstallerChecks
             File.WriteAllText(Path.Combine(app, SelfUpdateInstaller.BackupFolderName, "update-journal.json"),
                 """{"FromVersion":"0.1.0","ToVersion":"0.2.0","Completed":false,"Replaced":["DegenHub.App.exe"],"Added":null}""");
             check(SelfUpdateInstaller.HasInterruptedInstall(app), "An unfinished install is detected at startup");
-            SelfUpdateInstaller.RestorePrevious(app);
+            using (var held = SelfUpdateInstaller.TryLockInstall(app))
+            {
+                // A second launch while an update or Setup is still applying files must not roll it back underneath it.
+                check(held is not null && SelfUpdateInstaller.TryLockInstall(app) is null, "Only one process at a time holds the install lock");
+                check(SelfUpdateInstaller.RecoverInterruptedInstall(app) is null && SelfUpdateInstaller.HasInterruptedInstall(app),
+                    "Startup recovery leaves an install that another process is still running alone");
+                Reject<IOException>(() => SelfUpdateInstaller.RestorePrevious(app), check, "A restore cannot start while another install holds the lock");
+                Reject<IOException>(() => SelfUpdateInstaller.Apply(extracted, app, "0.1.0", "0.2.0"), check, "An update cannot start while another install holds the lock");
+            }
+            check(SelfUpdateInstaller.RecoverInterruptedInstall(app) == "0.1.0" && !File.Exists(Path.Combine(app, SelfUpdateInstaller.InstallLockName)),
+                "Startup recovery rolls back an abandoned install once no process holds the lock");
             check(File.ReadAllText(Path.Combine(app, "DegenHub.App.exe")) == "old exe" && SelfUpdateInstaller.ReadJournal(app) is null,
                 "Recovery keeps an original that was never moved and tolerates missing journal lists");
             File.WriteAllText(Path.Combine(app, "coreclr.dll"), "bundled runtime");

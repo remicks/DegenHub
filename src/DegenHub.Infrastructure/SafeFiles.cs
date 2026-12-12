@@ -36,6 +36,21 @@ public static class SafeFiles
     }
 
     /// <summary>
+    /// Renames an unreadable file to <c>name.corrupt-yyyyMMddHHmmss</c> in the same folder and returns the new name,
+    /// or null when there is no file. The original bytes are kept for support; nothing is deleted.
+    /// </summary>
+    public static string? SetAside(string path, string linkMessage)
+    {
+        RejectLinks(path, linkMessage);
+        if (!File.Exists(path)) return null;
+        var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var target = path + ".corrupt-" + stamp;
+        for (int n = 2; File.Exists(target); n++) target = path + ".corrupt-" + stamp + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        File.Move(path, target);
+        return Path.GetFileName(target);
+    }
+
+    /// <summary>
     /// Writes through a flushed temporary file in the same folder, then replaces <paramref name="target"/> in one move.
     /// A cancelled or failed write leaves the previous file intact and removes only the temporary file it created.
     /// </summary>
