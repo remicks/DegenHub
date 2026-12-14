@@ -251,7 +251,9 @@ public partial class MainViewModel : ObservableObject
             var submitted = appearance switch { true => AppearanceOnly(saved, draft), false => AppearanceOnly(draft, saved), _ => draft };
             var next = await store.UpdateAsync(saved, submitted.Validate(), token);
             // Keep every post-submit edit, including changes on the page being saved.
-            RebasePreferences(next, CapturePreferences(), submitted);
+            var pending = CapturePreferences();
+            if (AppearanceCatalog.ValidHex(pending.Accent)) pending = pending with { Accent = pending.Accent.ToUpperInvariant() };
+            RebasePreferences(next, pending, submitted);
             SaveStatus = appearance == true ? "Appearance saved." : "Settings saved.";
             ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
         }

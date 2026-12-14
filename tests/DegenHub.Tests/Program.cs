@@ -185,6 +185,11 @@ internal static class Program
         var store = new MemoryStore();
         var vm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), store);
         vm.InitializeAsync(default).GetAwaiter().GetResult();
+        vm.Accent = "#abcdef";
+        vm.SaveAppearanceCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(!vm.IsDirty && store.Value.Accent == "#ABCDEF", "Saving a lowercase valid accent normalizes it without marking the draft dirty");
+        vm.Accent = "#EAC75F"; vm.UseCustomAccent = false;
+        vm.SaveAppearanceCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         vm.Accent = "#12"; vm.StartInTray = true;
         vm.SaveSettingsCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         Check(store.Value.StartInTray && store.Value.Accent == "#EAC75F" && vm.Accent == "#12", "Saving settings preserves an invalid unsaved appearance preview without persisting it");
