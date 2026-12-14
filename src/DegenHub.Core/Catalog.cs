@@ -32,7 +32,10 @@ public sealed record DetectedInstallation(string AppId, string Version, string P
 public sealed record InventoryResult(IReadOnlyList<DetectedInstallation> Installations, IReadOnlyList<string> Warnings);
 public sealed record ReleaseInfo(string Tag, AppVersion Version, bool Prerelease, DateTimeOffset Published,
     long? DownloadBytes, string Notes, ReleaseAsset? Installer = null);
-public sealed record ReleaseResult(ReleaseInfo? Release, string Status);
+public sealed record ReleaseResult(ReleaseInfo? Release, string Status)
+{
+    public bool MetadataAvailable { get; init; } = true;
+}
 public interface IInstallationInventory
 {
     Task<InventoryResult> ScanAsync(CancellationToken cancellationToken);

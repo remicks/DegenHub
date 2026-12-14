@@ -84,7 +84,7 @@ public sealed partial class MainWindow
             {
                 var file = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save " + title,
                     SuggestedFileName = suggestedName, DefaultExtension = "json", ShowOverwritePrompt = true,
-                    FileTypeChoices = [new FilePickerFileType("JSON document") { Patterns = [suggestedName.EndsWith(".palette.json", StringComparison.Ordinal) ? "*.palette.json" : "*.json"] }] });
+                    FileTypeChoices = [new FilePickerFileType("JSON document") { Patterns = [suggestedName.EndsWith(".palette.json", StringComparison.Ordinal) ? "*.palette.json" : suggestedName.EndsWith(".workspace.json", StringComparison.Ordinal) ? "*.workspace.json" : "*.json"] }] });
                 if (file is null) return;
                 await using var output = await file.OpenWriteAsync();
                 if (output.CanSeek) output.SetLength(0);

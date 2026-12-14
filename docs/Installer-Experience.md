@@ -41,3 +41,7 @@ After an in-app update or restore, DegenHub updates the version shown in Install
 ## Validation
 
 `HubInstallationChecks` installs a fixture package with redirected registry keys and shortcut folders. It covers fresh install, update over an existing install, moving over from an Inno install, version refresh and uninstall, and walks the setup window headlessly (screenshots with `--screenshots` in `artifacts/previews/Setup-*.png`). `Package-Beta.ps1` smoke-tests the built EXE: it starts, loads Skia, and its embedded package is byte-identical to the released ZIP. None of this is a clean-Windows install, upgrade or uninstall test; those still need the [native validation checklist](Native-Validation-Checklist.md).
+
+## If Setup was interrupted
+
+Setup reports whether it confirmed the file installation, Windows Installed apps registration, or later optional integration. If Setup reports that app files are present but registration could not be confirmed, close DegenHub and run Setup again using the same dedicated folder. If the destination contains unrelated files, leave them in place and choose another empty folder. Do not infer from an error that existing files were removed or that registration completed.
