@@ -33,6 +33,7 @@ public static class PreferenceChanges
             CompactNavigation = Edit(baseline.CompactNavigation, desired.CompactNavigation, current.CompactNavigation),
             Animations = Edit(baseline.Animations, desired.Animations, current.Animations),
             TrayEnabled = trayEdited ? desired.TrayEnabled : current.TrayEnabled,
+            StartInTray = Edit(baseline.StartInTray, desired.StartInTray, current.StartInTray),
             CloseToTray = trayEdited ? desired.CloseToTray : current.CloseToTray,
             RememberWorkspace = Edit(baseline.RememberWorkspace, desired.RememberWorkspace, current.RememberWorkspace),
             AutomaticSelfUpdateChecks = Edit(baseline.AutomaticSelfUpdateChecks, desired.AutomaticSelfUpdateChecks, current.AutomaticSelfUpdateChecks),

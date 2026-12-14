@@ -19,6 +19,7 @@ internal static class HubUninstall
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub") + " are kept.", YesNo | Warning | DefaultSecond) != 6) return 1;
         try
         {
+            new WindowsStartup(Path.Combine(folder, HubInstallation.ExecutableName)).Save(false);
             new HubInstallation().Uninstall(folder, HubInstallation.TrashFolderFor(folder));
             if (!quiet) Show("DegenHub was uninstalled.", Information);
             return 0;

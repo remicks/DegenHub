@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.22 (unsigned testing prerelease)
+
+- Add opt-in Windows sign-in startup and an independent Start in tray preference for fresh launches.
+- Support a one-off `--tray` shortcut. Add Open/Hide and Settings to the tray menu without interrupting active work.
+
 ## 0.2.21 (unsigned testing prerelease)
 
 - Preserve files created by another process if a failed or interrupted update never installed them.

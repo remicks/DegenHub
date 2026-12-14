@@ -53,9 +53,13 @@ public sealed class TrayController : IDisposable
     {
         this.model = model; this.window = window; this.createHost = createHost;
         model.PreferencesSaved += ApplySavedPreferences; model.PropertyChanged += ModelChanged;
-        window.Closed += WindowClosed; ApplySavedPreferences();
+        window.Closed += WindowClosed; window.PropertyChanged += WindowChanged; ApplySavedPreferences();
     }
     private void WindowClosed(object? sender, EventArgs e) => Dispose();
+    private void WindowChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == Window.IsVisibleProperty || e.Property == Window.WindowStateProperty) RefreshMenu();
+    }
     private void Clicked(object? sender, EventArgs e)
     {
         if (disposed || host?.IsAvailable != true) return;
@@ -107,7 +111,14 @@ public sealed class TrayController : IDisposable
         var menu = host.Menu; menu.Items.Clear();
         NativeMenuItem Item(string text, EventHandler action, bool enabled = true)
         { var item = new NativeMenuItem(text) { IsEnabled = enabled }; item.Click += action; menu.Items.Add(item); return item; }
-        Item("Open DegenHub", (_, _) => window.Reveal());
+        var visible = window.IsVisible && window.WindowState != WindowState.Minimized;
+        Item(visible ? "Hide DegenHub" : "Open DegenHub", Clicked, !visible || !model.OperationBusy);
+        Item("Settings", (_, _) =>
+        {
+            window.Reveal();
+            if (window.OwnedWindows.LastOrDefault(w => w.IsVisible) is { } dialog) dialog.Activate();
+            else model.Page = "Settings";
+        });
         Item(model.OperationBusy ? "Active: " + model.OperationName : $"Available app updates: {model.UpdateCount}", (_, _) => { window.Reveal(); model.Page = "Updates"; }, false);
         if (model.SelfUpdateInstallAvailable)
             Item("Install DegenHub " + model.SelfUpdateLatest, (_, _) => UiErrors.Fire(async () => { window.Reveal(); await model.SelfUpdateInstallCommand.ExecuteAsync(null); }), !model.OperationBusy);
@@ -130,6 +141,7 @@ public sealed class TrayController : IDisposable
     public void Dispose()
     {
         if (disposed) return; disposed = true;
-        model.PreferencesSaved -= ApplySavedPreferences; model.PropertyChanged -= ModelChanged; window.Closed -= WindowClosed; RemoveHost();
+        model.PreferencesSaved -= ApplySavedPreferences; model.PropertyChanged -= ModelChanged; window.Closed -= WindowClosed;
+        window.PropertyChanged -= WindowChanged; RemoveHost();
     }
 }

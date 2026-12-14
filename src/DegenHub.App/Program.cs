@@ -4,6 +4,7 @@ namespace DegenHub.App;
 internal static class Program
 {
     internal static HubInstance? Instance { get; private set; }
+    internal static bool StartInTray { get; private set; }
     [STAThread]
     public static int Main(string[] args)
     {
@@ -18,12 +19,19 @@ internal static class Program
         }
         SelfUpdateRestart.RecoverInterruptedInstall();
         if (args.Length is 1 or 2 && args[0] == "--uninstall" && (args.Length == 1 || args[1] == "--quiet")) return HubUninstall.Run(quiet: args.Length == 2);
-        try { args = SelfUpdateRestart.Consume(args); DegenHub.Core.SetupAppRequest.ParseArguments(args); }
+        bool signIn = WindowsStartup.IsSignInLaunch(args);
+        bool manualTray = WindowsStartup.IsManualTrayLaunch(args);
+        StartInTray = manualTray;
+        try { args = signIn || manualTray ? [] : SelfUpdateRestart.Consume(args); DegenHub.Core.SetupAppRequest.ParseArguments(args); }
         catch (InvalidDataException) { return 2; }
         try
         {
             using var instance = HubInstance.TryCreate(HubInstance.InstanceName);
-            if (instance is null) { HubInstance.ForwardAsync(HubInstance.InstanceName, args, CancellationToken.None).GetAwaiter().GetResult(); return 0; }
+            if (instance is null)
+            {
+                if (!signIn && !manualTray) HubInstance.ForwardAsync(HubInstance.InstanceName, args, CancellationToken.None).GetAwaiter().GetResult();
+                return 0;
+            }
             Instance = instance;
             try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); return 0; }
             finally { Instance = null; }
