@@ -10,6 +10,7 @@ using DegenHub.App;
 using DegenHub.App.ViewModels;
 using DegenHub.Core;
 using DegenHub.Infrastructure;
+using DegenHub.Windows;
 
 namespace DegenHub.Tests;
 
@@ -25,6 +26,7 @@ internal static class Program
         try
         {
             if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
+            if (args.Contains("--startup-tray-checks")) { RunUi(false, false); Console.WriteLine($"PASS: {passed} headless checks."); return 0; }
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -292,9 +294,11 @@ internal static class Program
         Check(created == 1 && window.IsTrayAvailable, "Saved opt-in creates an available injected tray host");
         var headers = host.Menu.Items.OfType<NativeMenuItem>().Select(i => i.Header?.ToString()).ToArray();
         Check(headers[^2] == "Check for updates" && headers[^1] == "Exit", "Tray Check for updates sits immediately above Exit");
+        Check(headers.Contains("Hide DegenHub") && headers.Contains("Settings"), "Visible DegenHub has Hide and Settings in its tray menu");
         Check(headers.Contains("Launch Rusty's PC Toolkit"), "Tray offers detected installed-app shortcut");
         window.Close(); Settle();
         Check(!window.IsVisible && !host.Disposed, "Saved close-to-tray hides the window while retaining its tray host");
+        Check(host.Menu.Items.OfType<NativeMenuItem>().Any(i => i.Header?.ToString() == "Open DegenHub"), "Hidden DegenHub has Open in its tray menu");
         host.Open(); Settle();
         Check(window.IsVisible, "Tray click restores the hidden window");
         vm.Theme = "Forest Mist";
@@ -335,6 +339,65 @@ internal static class Program
         unavailableVm.CloseToTray = true; unavailableVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
         unavailable.Close(); Settle();
         Check(!unavailable.IsVisible && !unavailable.IsTrayAvailable, "Unavailable tray cannot strand a background-only window");
+
+        Check(WindowsStartup.IsSignInLaunch(["--windows-startup"]) && !WindowsStartup.IsSignInLaunch([]) &&
+            !WindowsStartup.IsSignInLaunch(["--windows-startup", "--setup-apps", "lootdrop"]),
+            "The explicit sign-in command cannot carry setup requests");
+        Check(WindowsStartup.IsManualTrayLaunch(["--tray"]) && !WindowsStartup.IsManualTrayLaunch([]) &&
+            !WindowsStartup.IsManualTrayLaunch(["--tray", "--setup-apps", "lootdrop"]) && !WindowsStartup.IsManualTrayLaunch(["--windows-startup", "--tray"]),
+            "The standalone manual-tray shortcut does not affect normal launch or combine with sign-in or setup arguments");
+        Check(WindowsStartup.Command(@"C:\Program Files\DegenHub\DegenHub.App.exe") ==
+            "\"C:\\Program Files\\DegenHub\\DegenHub.App.exe\" --windows-startup", "The sign-in registration quotes paths with spaces and never hardcodes the tray preference");
+
+        var signInVm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), new MemoryStore { Value = new() { TrayEnabled = true } });
+        var signInWindow = new MainWindow(signInVm, startInTray: true);
+        var signInTray = new FixtureTray();
+        using var signInController = new TrayController(signInVm, signInWindow, () => signInTray);
+        signInWindow.Show(); Settle();
+        Check(!signInWindow.IsVisible && signInWindow.IsTrayAvailable, "Explicit manual tray mode works with the saved Start in tray setting off");
+        signInTray.Open(); Settle();
+        Check(signInWindow.IsVisible, "The first tray click opens a tray-launched hub");
+        signInWindow.RequestExit(); Settle();
+        var signInFallback = new MainWindow(new MainViewModel(new FixtureInventory(), new FixtureRelease(),
+            new MemoryStore { Value = new() { StartInTray = true } }));
+        using var fallbackController = new TrayController((MainViewModel)signInFallback.DataContext!, signInFallback, () => new FixtureTray());
+        signInFallback.Show(); Settle();
+        Check(signInFallback.IsVisible, "Saved Start in tray stays visible if the user has not enabled the system tray");
+        signInFallback.RequestExit(); Settle();
+
+        var registration = new FixtureStartup();
+        var prefs = new MemoryStore { Value = new() { TrayEnabled = true } };
+        var settingsVm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), prefs);
+        var settingsWindow = new MainWindow(settingsVm, startup: registration);
+        settingsWindow.Show(); Settle(); settingsVm.Page = "Settings"; Settle();
+        var controls = settingsWindow.GetVisualDescendants().ToArray();
+        var startOption = controls.OfType<CheckBox>().Single(x => x.Name == "StartWithWindows");
+        var trayOption = controls.OfType<CheckBox>().Single(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Start in tray");
+        var applyStartup = controls.OfType<Button>().Single(x => x.Name == "ApplyStartupOptions");
+        Check(settingsWindow.IsVisible && registration.Writes == 0 && !startOption.IsChecked.GetValueOrDefault() &&
+            trayOption.IsEnabled && !applyStartup.IsEnabled, "Default launch is visible and Start in tray is selectable without registering Windows startup");
+        trayOption.IsChecked = true; settingsVm.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult(); Settle();
+        Check(prefs.Value.StartInTray && registration.Writes == 0 && !registration.Read(), "Saving Start in tray does not register Windows startup");
+        var launchVm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), prefs);
+        var launch = new MainWindow(launchVm, startup: registration);
+        using var savedLaunchTray = new TrayController(launchVm, launch, () => new FixtureTray());
+        launch.Show(); Settle();
+        Check(launch.IsTrayAvailable && !launch.IsVisible && !registration.Read(), "A normal fresh launch follows saved Start in tray even with Windows startup off");
+        launch.RouteActivationAsync([]).GetAwaiter().GetResult(); Settle();
+        Check(launch.IsVisible, "A normal duplicate launch reveals the hub even when Start in tray is saved");
+        launch.RequestExit(); Settle();
+        startOption.IsChecked = true; Settle();
+        Check(registration.Writes == 0 && applyStartup.IsEnabled, "Windows startup remains opt-in before Apply");
+        applyStartup.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Check(registration.Writes == 1 && registration.Read() && prefs.Value.StartInTray, "Applying Windows startup leaves the saved Start in tray preference unchanged");
+        settingsWindow.RequestExit(); Settle();
+    }
+    private sealed class FixtureStartup : IWindowsStartup
+    {
+        private bool state;
+        public int Writes { get; private set; }
+        public bool Read() => state;
+        public void Save(bool enabled) { Writes++; state = enabled; }
     }
     private sealed class FixtureTray : ITrayHost
     {
@@ -367,8 +430,8 @@ internal static class Program
     }
     private sealed class MemoryStore : IPreferencesStore
     {
-        private Preferences value = new();
-        public Task<(Preferences Value, string? Warning)> LoadAsync(CancellationToken cancellationToken) => Task.FromResult((value, (string?)null));
-        public Task SaveAsync(Preferences preferences, CancellationToken cancellationToken) { value = preferences.Validate(); return Task.CompletedTask; }
+        public Preferences Value { get; set; } = new();
+        public Task<(Preferences Value, string? Warning)> LoadAsync(CancellationToken cancellationToken) => Task.FromResult((Value, (string?)null));
+        public Task SaveAsync(Preferences preferences, CancellationToken cancellationToken) { Value = preferences.Validate(); return Task.CompletedTask; }
     }
 }

@@ -275,6 +275,12 @@ public sealed class SetupWindow : Window
             Log("Adding the Installed apps entry…");
             bool legacy = install.HasLegacyRegistration();
             install.Register(target, Version);
+            if (existingFolder is not null)
+            {
+                try { WindowsStartup.RelocateOwnedEntry(Path.Combine(existingFolder, HubInstallation.ExecutableName), Path.Combine(target, HubInstallation.ExecutableName)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
+                { problems.Add("Windows startup: " + ex.Message); Log("Windows startup could not be moved. Review Startup Apps in Windows."); }
+            }
             if (legacy)
             {
                 try { install.RemoveLegacyRegistration(target); Log("Moved the install over from the previous installer."); }

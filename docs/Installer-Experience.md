@@ -32,7 +32,9 @@ After an in-app update or restore, DegenHub updates the version shown in Install
 
 ## What setup doesn't do
 
-- **Start with Windows.** RustyLlama's setup has this option. DegenHub doesn't support starting in the tray at sign-in yet, so setup doesn't offer it.
+- **Start with Windows.** DegenHub Setup never enables startup automatically. An installed copy can opt in later under **Settings → Windows startup** for the current Windows account.
+- **Start in tray.** This separate setting applies to fresh launches whether or not Windows startup is enabled. Turn on the system tray and save the setting in **Settings → System tray**. If the tray is off or unavailable, DegenHub opens normally. Clicking a normal shortcut while DegenHub is already running reveals the window.
+- **Launch to tray on demand.** Add `--tray` after the quoted executable path in your shortcut's **Target** field (for example, `"C:\Program Files\DegenHub\DegenHub.App.exe" --tray`). This does not change your saved options. It also requires the tray to be on, and if DegenHub is already running, it leaves the current window state alone.
 - **Theme choice.** Setup always uses the default Degenerates Gold theme, not a theme chosen in the app.
 - **Size.** The setup EXE is about 130 MB, against about 56 MB for the old Inno installer, because it carries its own .NET runtime as well as the app's. RustyLlama's setup is built the same way.
 

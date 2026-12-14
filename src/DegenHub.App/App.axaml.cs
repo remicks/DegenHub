@@ -41,7 +41,8 @@ public partial class App : Application
             var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
             timer.Tick += (_, _) => UiErrors.Fire(async () => { if (model.SavedAutomaticSelfUpdateChecks && model.SavedSelfUpdateChannelIsSelected && !model.SelfUpdateCheckCommand.IsRunning) await model.SelfUpdateCheckCommand.ExecuteAsync(null); });
             model.PreferencesSaved += () => { if (model.SavedAutomaticSelfUpdateChecks) timer.Start(); else timer.Stop(); };
-            var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []), new WorkspaceStore(directory));
+            var window = new MainWindow(model, DegenHub.Core.SetupAppRequest.ParseArguments(desktop.Args ?? []), new WorkspaceStore(directory),
+                new WindowsStartup(Path.Combine(AppContext.BaseDirectory, HubInstallation.ExecutableName)), Program.StartInTray);
             window.EnableSelfUpdates(version!.ToString());
             if (SelfUpdateRestart.UpdatedFrom is { } previous) model.ShowSelfUpdateResult(previous);
             // Keeps the version in Windows Installed apps right after in-app updates and restores.

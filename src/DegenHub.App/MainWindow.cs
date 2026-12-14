@@ -13,6 +13,7 @@ using Avalonia.Styling;
 using Avalonia.VisualTree;
 using DegenHub.App.ViewModels;
 using DegenHub.Core;
+using DegenHub.Windows;
 
 namespace DegenHub.App;
 
@@ -31,9 +32,13 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private readonly Dictionary<string, (Button Button, StackPanel Label)> navigationButtons = new(StringComparer.Ordinal);
     private bool exitRequested;
     private bool startupStarted;
+    private readonly bool hideOnLaunch;
+    private bool explicitlyRevealed;
+    private readonly IWindowsStartup? windowsStartup;
     public bool IsTrayAvailable { get; set; }
     public void Reveal()
     {
+        explicitlyRevealed = true;
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = lastUnminimizedMaximized ? WindowState.Maximized : WindowState.Normal;
         Activate();
@@ -43,9 +48,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         if (model.OperationBusy) { Reveal(); model.Status = "Finish or cancel the current operation before exiting DegenHub."; return; }
         exitRequested = true; Close();
     }
-    public MainWindow(MainViewModel model, IReadOnlyList<string>? setupApps = null, IWorkspaceStore? workspace = null)
+    public MainWindow(MainViewModel model, IReadOnlyList<string>? setupApps = null, IWorkspaceStore? workspace = null,
+        IWindowsStartup? startup = null, bool startInTray = false)
     {
         workspaceStore = workspace;
+        windowsStartup = startup; hideOnLaunch = startInTray;
         this.model = model; DataContext = model;
         var setupIds = setupApps is { Count: > 0 } ? SetupAppRequest.ParseArguments(["--setup-apps", string.Join(",", setupApps)]) : [];
         model.ManagementConsent = this;
@@ -142,7 +149,14 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
                 MinWidth = Math.Min(MinWidth, width); MinHeight = Math.Min(MinHeight, height);
                 Width = Math.Min(Width, width); Height = Math.Min(Height, height);
             }
-            try { await model.InitializeAsync(lifetime.Token); await RestoreWorkspaceAsync(); startupReady.TrySetResult(); if (setupIds.Count > 0) await ShowSetupAppsAsync(setupIds); }
+            try
+            {
+                await model.InitializeAsync(lifetime.Token); await RestoreWorkspaceAsync();
+                if ((hideOnLaunch || model.SavedStartInTray) && !explicitlyRevealed && IsTrayAvailable &&
+                    !model.OperationBusy && OwnedWindows.All(w => !w.IsVisible) && setupIds.Count == 0) Hide();
+                startupReady.TrySetResult();
+                if (setupIds.Count > 0) await ShowSetupAppsAsync(setupIds);
+            }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             { model.Status = "Startup preferences or inventory could not be read. Defaults remain available."; }
@@ -489,9 +503,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             Text("Save applies this option. Turning it off clears remembered window and view data. Search text and unsaved settings are never included. Navigation side and compact navigation are on the Themes page.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("System tray", "heading"),
             BoundCheck("Show DegenHub in the system tray", nameof(model.TrayEnabled)),
+            BoundCheck("Start in tray", nameof(model.StartInTray)),
             BoundCheck("Keep DegenHub running in the tray when I close its window", nameof(model.CloseToTray)),
             BoundText(nameof(model.TrayStatus), model, "muted"),
-            Text("Save to apply tray changes. Close-to-tray requires an available tray icon. Quit and the tray Exit action fully close the hub after active work finishes. Startup registration is off and is not changed by these settings.", "muted"))));
+            Text("Save to apply tray changes. Start in tray applies to a fresh launch or Windows sign-in and does not enable Windows startup. If the tray is unavailable, DegenHub opens normally. Quit and tray Exit fully close the hub after active work finishes.", "muted"))));
+        if (windowsStartup is not null) stack.Children.Add(StartupPanel(windowsStartup));
         var appInterval = new ComboBox { ItemsSource = Preferences.AppCheckIntervals, HorizontalAlignment = HorizontalAlignment.Stretch };
         appInterval.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(model.AppCheckIntervalHours)) { Source = model, Mode = BindingMode.TwoWay });
         Avalonia.Automation.AutomationProperties.SetName(appInterval, "Installed-app check interval in hours");

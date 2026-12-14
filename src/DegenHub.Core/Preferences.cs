@@ -22,6 +22,7 @@ public sealed record Preferences
     public int AppCheckIntervalHours { get; init; } = 6;
     public static readonly int[] AppCheckIntervals = [1, 6, 12, 24];
     public bool TrayEnabled { get; init; }
+    public bool StartInTray { get; init; }
     public bool CloseToTray { get; init; }
     public bool RememberWorkspace { get; init; } = true;
     /// <summary>

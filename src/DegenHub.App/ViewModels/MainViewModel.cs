@@ -26,6 +26,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string sidebarSide = "Left";
     [ObservableProperty] private bool compactNavigation;
     [ObservableProperty] private bool trayEnabled;
+    [ObservableProperty] private bool startInTray;
     [ObservableProperty] private bool closeToTray;
     [ObservableProperty] private bool rememberWorkspace = true;
     [ObservableProperty] private string workspaceStatus = "Window and view choices are remembered on normal exit. Search text is never stored.";
@@ -33,6 +34,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnRememberWorkspaceChanged(bool value) => ChangedPreferences();
     [ObservableProperty] private string trayStatus = "Tray is off. Save preferences to enable it.";
     public bool SavedTrayEnabled => saved.TrayEnabled;
+    public bool SavedStartInTray => saved.StartInTray;
     public bool SavedCloseToTray => saved.TrayEnabled && saved.CloseToTray;
     [ObservableProperty] private string status = "Ready. Choose an app to install or manage.";
     [ObservableProperty] private string saveStatus = "Preferences are saved on this PC only.";
@@ -53,7 +55,7 @@ public partial class MainViewModel : ObservableObject
     public string ResultsText => VisibleApplications.Count == 1 ? "1 application" : $"{VisibleApplications.Count} applications";
     public bool EmptyResults => VisibleApplications.Count == 0;
     public bool IsDirty => AppearanceIsDirty || Theme != saved.Theme || Accent != saved.Accent || SidebarSide != saved.SidebarSide ||
-        CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
+        CompactNavigation != saved.CompactNavigation || TrayEnabled != saved.TrayEnabled || StartInTray != saved.StartInTray || CloseToTray != saved.CloseToTray || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
         AutomaticAppUpdateChecks != saved.AutomaticAppUpdateChecks || AppCheckIntervalHours != saved.AppCheckIntervalHours ||
         RememberWorkspace != saved.RememberWorkspace || SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
@@ -105,6 +107,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnSidebarSideChanged(string value) => ChangedAppearance();
     partial void OnCompactNavigationChanged(bool value) => ChangedAppearance();
     partial void OnTrayEnabledChanged(bool value) { if (!value) CloseToTray = false; ChangedPreferences(); }
+    partial void OnStartInTrayChanged(bool value) => ChangedPreferences();
     partial void OnCloseToTrayChanged(bool value) { if (value) TrayEnabled = true; ChangedPreferences(); }
     private void ChangedPreferences()
     {
@@ -235,7 +238,7 @@ public partial class MainViewModel : ObservableObject
     private Preferences CapturePreferences() => new Preferences { Theme = Theme, Accent = Accent, SidebarSide = SidebarSide,
             ThemeMode = ThemeMode, UseCustomAccent = UseCustomAccent, BodyFont = BodyFont, HeadingFont = HeadingFont, TextSize = TextSize,
             Density = Density, RoundedCorners = RoundedCorners, AlwaysOnTop = AlwaysOnTop, NavigationWidth = NavigationWidth,
-            CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, CloseToTray = CloseToTray, RememberWorkspace = RememberWorkspace, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
+            CompactNavigation = CompactNavigation, TrayEnabled = TrayEnabled, StartInTray = StartInTray, CloseToTray = CloseToTray, RememberWorkspace = RememberWorkspace, AutomaticSelfUpdateChecks = AutomaticSelfUpdateChecks,
             AutomaticAppUpdateChecks = AutomaticAppUpdateChecks, AppCheckIntervalHours = AppCheckIntervalHours,
             SkippedReleases = new(saved.SkippedReleases, StringComparer.Ordinal),
             AcknowledgedUpdates = new(saved.AcknowledgedUpdates, StringComparer.Ordinal), Animations = saved.Animations,
@@ -260,7 +263,7 @@ public partial class MainViewModel : ObservableObject
         {
             Theme = value.Theme; Accent = value.Accent; SidebarSide = value.SidebarSide; CompactNavigation = value.CompactNavigation;
             ApplyAppearancePreferences(value);
-            TrayEnabled = value.TrayEnabled; CloseToTray = value.CloseToTray; RememberWorkspace = value.RememberWorkspace;
+            TrayEnabled = value.TrayEnabled; StartInTray = value.StartInTray; CloseToTray = value.CloseToTray; RememberWorkspace = value.RememberWorkspace;
             AutomaticSelfUpdateChecks = value.AutomaticSelfUpdateChecks; SelfUpdateChannel = value.SelfUpdateChannel;
             AutomaticAppUpdateChecks = value.AutomaticAppUpdateChecks; AppCheckIntervalHours = value.AppCheckIntervalHours;
             foreach (var app in Applications) { app.Channel = value.Channels.GetValueOrDefault(app.Definition.Id); app.SkippedVersion = value.SkippedReleases.GetValueOrDefault(app.Definition.Id); }
