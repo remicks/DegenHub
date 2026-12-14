@@ -42,7 +42,11 @@ public partial class MainViewModel : ObservableObject
     public IAsyncRelayCommand ScanCommand { get; }
     public IAsyncRelayCommand CheckCommand { get; }
     public IAsyncRelayCommand SaveCommand { get; }
+    public IAsyncRelayCommand SaveSettingsCommand { get; }
+    public IAsyncRelayCommand SaveAppearanceCommand { get; }
     public IRelayCommand DiscardCommand { get; }
+    public IRelayCommand DiscardSettingsCommand { get; }
+    public IRelayCommand DiscardAppearanceCommand { get; }
     public IRelayCommand CancelCommand { get; }
     public string InstalledCount => Applications.Count(a => a.IsDetected).ToString();
     public string UpdateCount => Applications.Count(a => a.HasUpdate).ToString();
@@ -59,6 +63,14 @@ public partial class MainViewModel : ObservableObject
         AutomaticAppUpdateChecks != saved.AutomaticAppUpdateChecks || AppCheckIntervalHours != saved.AppCheckIntervalHours ||
         RememberWorkspace != saved.RememberWorkspace || SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
     public string DirtyText => IsDirty ? "Unsaved changes" : "All changes saved";
+    public bool ThemeChangesPending => AppearanceIsDirty || Theme != saved.Theme || Accent != saved.Accent ||
+        SidebarSide != saved.SidebarSide || CompactNavigation != saved.CompactNavigation;
+    public bool SettingsChangesPending => TrayEnabled != saved.TrayEnabled || StartInTray != saved.StartInTray || CloseToTray != saved.CloseToTray ||
+        RememberWorkspace != saved.RememberWorkspace || AutomaticSelfUpdateChecks != saved.AutomaticSelfUpdateChecks ||
+        AutomaticAppUpdateChecks != saved.AutomaticAppUpdateChecks || AppCheckIntervalHours != saved.AppCheckIntervalHours ||
+        SelfUpdateChannel != saved.SelfUpdateChannel || Applications.Any(a => a.Channel != saved.Channels.GetValueOrDefault(a.Definition.Id));
+    public string ScopedDirtyText => Page == "Themes" ? (ThemeChangesPending ? "Unsaved appearance preview" : "Appearance saved")
+        : SettingsChangesPending ? "Unsaved settings" : "Settings saved";
     public MainViewModel(IInstallationInventory inventory, IReleaseDiscovery releases, IPreferencesStore store, ISelfUpdateService? selfUpdates = null, IAppManagement? management = null)
     {
         this.inventory = inventory; this.releases = releases; this.store = store;
@@ -69,7 +81,11 @@ public partial class MainViewModel : ObservableObject
         CheckCommand = new AsyncRelayCommand(CheckAsync);
         AutomaticAppCheckCommand = new AsyncRelayCommand(CheckAutomaticAppsAsync);
         SaveCommand = new AsyncRelayCommand(SaveAsync);
+        SaveSettingsCommand = new AsyncRelayCommand(token => SaveAsync(token, false));
+        SaveAppearanceCommand = new AsyncRelayCommand(token => SaveAsync(token, true));
         DiscardCommand = new RelayCommand(() => Apply(saved));
+        DiscardSettingsCommand = new RelayCommand(() => RebasePreferences(saved, AppearanceOnly(saved, CapturePreferences())));
+        DiscardAppearanceCommand = new RelayCommand(() => Apply(AppearanceOnly(CapturePreferences(), saved)));
         CancelCommand = new RelayCommand(() => { operationCancellation?.Cancel(); AutomaticAppCheckCommand.Cancel(); CheckCommand.Cancel(); ScanCommand.Cancel(); SelfUpdateCheckCommand.Cancel(); SelfUpdateInstallCommand.Cancel(); }, () => CanCancel);
         foreach (var command in new[] { ScanCommand, CheckCommand, AutomaticAppCheckCommand, SelfUpdateCheckCommand })
             command.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IAsyncRelayCommand.IsRunning)) CancellableWorkChanged(); };
@@ -86,7 +102,7 @@ public partial class MainViewModel : ObservableObject
         if (saved.AutomaticSelfUpdateChecks) await SelfUpdateCheckCommand.ExecuteAsync(null);
         if (saved.AutomaticAppUpdateChecks) await AutomaticAppCheckCommand.ExecuteAsync(null);
     }
-    partial void OnPageChanged(string value) { OnPropertyChanged(nameof(ShowCatalogFilter)); RefreshVisible(); }
+    partial void OnPageChanged(string value) { OnPropertyChanged(nameof(ShowCatalogFilter)); OnPropertyChanged(nameof(ScopedDirtyText)); RefreshVisible(); }
     partial void OnSearchChanged(string value) => RefreshVisible();
     partial void OnFilterChanged(string value) => RefreshVisible();
     partial void OnSortChanged(string value) => RefreshVisible();
@@ -112,17 +128,18 @@ public partial class MainViewModel : ObservableObject
     private void ChangedPreferences()
     {
         if (loading) return;
-        OnPropertyChanged(nameof(IsDirty)); OnPropertyChanged(nameof(DirtyText));
+        OnPropertyChanged(nameof(IsDirty)); OnPropertyChanged(nameof(DirtyText)); OnPropertyChanged(nameof(ScopedDirtyText));
     }
     private void ChangedAppearance()
     {
         if (loading) return;
-        OnPropertyChanged(nameof(IsDirty)); OnPropertyChanged(nameof(DirtyText)); AppearanceChanged?.Invoke();
+        OnPropertyChanged(nameof(AccentFeedback));
+        OnPropertyChanged(nameof(IsDirty)); OnPropertyChanged(nameof(DirtyText)); OnPropertyChanged(nameof(ScopedDirtyText)); AppearanceChanged?.Invoke();
     }
     private void CardsChanged()
     {
         if (loading) return;
-        foreach (var property in new[] { nameof(InstalledCount), nameof(UpdateCount), nameof(IsDirty), nameof(DirtyText) })
+        foreach (var property in new[] { nameof(InstalledCount), nameof(UpdateCount), nameof(IsDirty), nameof(DirtyText), nameof(ScopedDirtyText) })
             OnPropertyChanged(property);
         OnPropertyChanged(nameof(CanReviewUpdateBatch)); RefreshUpdateNotices(); RefreshVisible();
     }
@@ -214,17 +231,28 @@ public partial class MainViewModel : ObservableObject
             }
         }
     }
-    private async Task SaveAsync(CancellationToken token)
+    private Task SaveAsync(CancellationToken token) => SaveAsync(token, null);
+    private async Task SaveAsync(CancellationToken token, bool? appearance)
     {
         bool entered = false;
         try
         {
             await preferenceWriteGate.WaitAsync(token); entered = true;
-            if (UseCustomAccent && (!AppearanceCatalog.ValidHex(Accent) || AccentRed is < 0 or > 255 || AccentGreen is < 0 or > 255 || AccentBlue is < 0 or > 255 || AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue) != Accent.ToUpperInvariant()))
+            if (appearance != false && UseCustomAccent && !AccentIsValid)
                 throw new InvalidDataException("The RGB and hexadecimal accent must agree before saving.");
-            var next = CapturePreferences().Validate();
-            next = await store.UpdateAsync(saved, next, token); saved = next; Apply(next);
-            SaveStatus = "Preferences saved."; ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
+            var draft = CapturePreferences();
+            var next = appearance switch { true => AppearanceOnly(saved, draft), false => AppearanceOnly(draft, saved), _ => draft };
+            next = await store.UpdateAsync(saved, next.Validate(), token);
+            if (appearance is null) { saved = next; Apply(next); }
+            else
+            {
+                // Re-read after awaiting the write, so the other page's latest preview is not lost.
+                var latestDraft = CapturePreferences();
+                var remaining = appearance.Value ? AppearanceOnly(latestDraft, saved) : AppearanceOnly(saved, latestDraft);
+                RebasePreferences(next, remaining);
+            }
+            SaveStatus = appearance == true ? "Appearance saved." : "Settings saved.";
+            ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
         }
         catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.Settings)
         { SettingsUnreadable = true; SaveStatus = "Could not save preferences because the saved settings file can't be read. Set it aside to start again from defaults; the file is kept."; }
@@ -243,9 +271,17 @@ public partial class MainViewModel : ObservableObject
             SkippedReleases = new(saved.SkippedReleases, StringComparer.Ordinal),
             AcknowledgedUpdates = new(saved.AcknowledgedUpdates, StringComparer.Ordinal), Animations = saved.Animations,
             SelfUpdateChannel = SelfUpdateChannel, Channels = Applications.ToDictionary(a => a.Definition.Id, a => a.Channel) };
-    private void RebasePreferences(Preferences latest)
+    private static Preferences AppearanceOnly(Preferences target, Preferences appearance) => target with
     {
-        var preview = PreferenceChanges.RebasePreview(saved, CapturePreferences(), latest);
+        Theme = appearance.Theme, Accent = appearance.Accent, ThemeMode = appearance.ThemeMode,
+        UseCustomAccent = appearance.UseCustomAccent, BodyFont = appearance.BodyFont, HeadingFont = appearance.HeadingFont,
+        TextSize = appearance.TextSize, Density = appearance.Density, RoundedCorners = appearance.RoundedCorners,
+        AlwaysOnTop = appearance.AlwaysOnTop, SidebarSide = appearance.SidebarSide, NavigationWidth = appearance.NavigationWidth,
+        CompactNavigation = appearance.CompactNavigation
+    };
+    private void RebasePreferences(Preferences latest, Preferences? pending = null)
+    {
+        var preview = PreferenceChanges.RebasePreview(saved, pending ?? CapturePreferences(), latest);
         var rgb = (AccentRed, AccentGreen, AccentBlue);
         bool keepRgb = preview.UseCustomAccent == true && preview.Accent == Accent;
         saved = latest; Apply(preview);

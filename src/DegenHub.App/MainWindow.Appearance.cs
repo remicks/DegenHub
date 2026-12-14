@@ -48,11 +48,13 @@ public sealed partial class MainWindow
         string[] properties = [nameof(model.AccentRed), nameof(model.AccentGreen), nameof(model.AccentBlue)];
         string[] labels = ["Red", "Green", "Blue"];
         for (int i = 0; i < 3; i++) { var control = NumberSetting(labels[i], properties[i], 0, 255); Grid.SetColumn(control, i); rgb.Children.Add(control); }
+        var accentFeedback = BoundText(nameof(model.AccentFeedback), model, "muted");
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(accentFeedback, Avalonia.Automation.AutomationLiveSetting.Polite);
         return Stack(
             Panel(Stack(Text("Theme & accent", "heading"), LabelChoice("Appearance mode", AppearanceCatalog.Modes, nameof(model.ThemeMode)),
                 LabelChoice("Family palette", Preferences.Themes, nameof(model.Theme)),
                 BoundCheck("Use a custom accent instead of the palette accent", nameof(model.UseCustomAccent)),
-                Text("Custom accent — #RRGGBB", "muted"), hex, rgb,
+                Text("Custom accent — #RRGGBB", "muted"), hex, rgb, accentFeedback,
                 Text("Preview updates immediately. Invalid colors keep the last valid preview and cannot be saved. Text and focus colors are adjusted for contrast.", "muted"))),
             Panel(Stack(Text("Fonts & readability", "heading"), LabelChoice("Body font", AppearanceCatalog.Fonts, nameof(model.BodyFont)),
                 LabelChoice("Heading font", AppearanceCatalog.Fonts, nameof(model.HeadingFont)), NumberSetting("Text size", nameof(model.TextSize), 12, 20),
@@ -63,7 +65,8 @@ public sealed partial class MainWindow
                 BoundCheck("Rounded cards and controls", nameof(model.RoundedCorners)), LabelChoice("Navigation side", ["Left", "Right"], nameof(model.SidebarSide)),
                 NumberSetting("Expanded navigation width", nameof(model.NavigationWidth), 180, 320, 10), BoundCheck("Compact navigation", nameof(model.CompactNavigation)),
                 BoundCheck("Keep DegenHub above other windows", nameof(model.AlwaysOnTop)), reset,
-                Text("Save settings keeps the preview. Discard restores your saved appearance. App icons retain their original branding, while navigation follows your chosen accent.", "muted"))), ProfileSharingControls());
+                Text("Save appearance keeps the preview. Discard restores your saved appearance without changing other settings. App icons retain their original branding, while navigation follows your chosen accent.", "muted"))),
+            PaletteSharingControls(), ProfileSharingControls());
     }
     private Control NumberSetting(string label, string property, int minimum, int maximum, int increment = 1)
     {

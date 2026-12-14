@@ -68,11 +68,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         header.Children.Add(titles);
         var headerActions = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         var refreshInventory = CommandButton("Refresh inventory", model.ScanCommand);
-        var checkUpdates = CommandButton("Check for updates", model.CheckCommand, primary: true);
+        var checkUpdates = CommandButton("Check app updates", model.CheckCommand, primary: true);
         Avalonia.Automation.AutomationProperties.SetName(refreshInventory, "Refresh inventory");
-        Avalonia.Automation.AutomationProperties.SetName(checkUpdates, "Check for updates");
+        Avalonia.Automation.AutomationProperties.SetName(checkUpdates, "Check managed app updates");
         ToolTip.SetTip(refreshInventory, "Refresh supported installation registrations (Ctrl+R)");
-        ToolTip.SetTip(checkUpdates, "Check official releases for updates (F5)");
+        ToolTip.SetTip(checkUpdates, "Check managed app releases (F5). DegenHub itself has a separate check on Updates.");
         KeyDown += HandleShortcut;
         headerActions.Children.Add(refreshInventory);
         headerActions.Children.Add(checkUpdates);
@@ -85,7 +85,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             bool narrow = e.NewSize.Width < 720;
             if (narrow == headerNarrow) return; headerNarrow = narrow;
             refreshInventory.Content = narrow ? "Refresh" : "Refresh inventory";
-            checkUpdates.Content = narrow ? "Check updates" : "Check for updates";
+            checkUpdates.Content = narrow ? "App updates" : "Check app updates";
             header.ColumnDefinitions = new(narrow ? "*" : "*,Auto"); header.RowDefinitions = new(narrow ? "Auto,Auto" : "Auto");
             Grid.SetColumn(headerActions, narrow ? 0 : 1); Grid.SetRow(headerActions, narrow ? 1 : 0); headerActions.Margin = new(0, narrow ? 12 : 0, 0, 0);
         };
@@ -110,9 +110,18 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var scroll = new ScrollViewer { Name = "PageScroll", Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 2); main.Children.Add(scroll);
         var footer = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 8 };
-        footer.Children.Add(CommandButton("Save settings", model.SaveCommand, true));
-        footer.Children.Add(CommandButton("Discard preview", model.DiscardCommand));
-        var dirty = BoundText(nameof(model.DirtyText), model); dirty.VerticalAlignment = VerticalAlignment.Center;
+        Button ScopedButton(string label, System.Windows.Input.ICommand command, string page, bool primary = false)
+        {
+            var button = CommandButton(label, command, primary);
+            button.IsVisible = model.Page == page;
+            model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Page)) button.IsVisible = model.Page == page; };
+            return button;
+        }
+        footer.Children.Add(ScopedButton("Save settings", model.SaveSettingsCommand, "Settings", true));
+        footer.Children.Add(ScopedButton("Discard settings", model.DiscardSettingsCommand, "Settings"));
+        footer.Children.Add(ScopedButton("Save appearance", model.SaveAppearanceCommand, "Themes", true));
+        footer.Children.Add(ScopedButton("Discard preview", model.DiscardAppearanceCommand, "Themes"));
+        var dirty = BoundText(nameof(model.ScopedDirtyText), model); dirty.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(dirty);
         var saveBox = new StackPanel { Spacing = 8 }; saveBox.Children.Add(footer);
         saveBox.Children.Add(BoundText(nameof(model.SaveStatus), model, "muted"));
@@ -230,7 +239,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             "Home" => "Your Degenerates Inc. software, in one place.",
             "All Applications" => "Browse the family. Choose a channel for each application.",
             "Installed" => "Known Windows registrations. Detected files remain unverified.",
-            "Updates" => "Available version changes in your selected channels.",
+            "Updates" => "Check managed apps and DegenHub separately. Nothing installs without your approval.",
             "Downloads" => "Progress of the current operation and a history of past ones.",
             "Settings" => "Preferences stay on this PC. Save changes using the fixed bar below.",
             "Themes" => "Preview your appearance, then save it.",
@@ -244,7 +253,8 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         {
             content = model.Page switch {
                 "Home" => CatalogPage(true),
-                "All Applications" or "Installed" or "Updates" => CatalogPage(false),
+                "All Applications" or "Installed" => CatalogPage(false),
+                "Updates" => UpdatesPage(),
                 "Settings" => SettingsPage(),
                 "Themes" => ThemesPage(),
                 "Help" => HelpPage(),
@@ -261,11 +271,16 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         if (e.Key == Avalonia.Input.Key.F5 && modifiers == Avalonia.Input.KeyModifiers.None) { if (model.CheckCommand.CanExecute(null)) model.CheckCommand.Execute(null); }
         else if (modifiers != Avalonia.Input.KeyModifiers.Control) return;
         else if (e.Key == Avalonia.Input.Key.R) { if (model.ScanCommand.CanExecute(null)) model.ScanCommand.Execute(null); }
-        else if (e.Key == Avalonia.Input.Key.S && model.Page is "Settings" or "Themes") { if (model.SaveCommand.CanExecute(null)) model.SaveCommand.Execute(null); }
+        else if (e.Key == Avalonia.Input.Key.S && model.Page is "Settings" or "Themes")
+        {
+            var save = model.Page == "Themes" ? model.SaveAppearanceCommand : model.SaveSettingsCommand;
+            if (save.CanExecute(null)) save.Execute(null);
+        }
         else if (e.Key == Avalonia.Input.Key.F)
         {
-            if (!model.ShowCatalogFilter && model.Page is not ("Installed" or "Updates")) model.Page = "All Applications";
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => pageContent.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == "ApplicationSearch")?.Focus());
+            if (!model.ShowCatalogFilter && model.Page is not ("Installed" or "Updates" or "Help" or "About")) model.Page = "All Applications";
+            var searchName = model.Page == "Help" ? "HelpSearch" : model.Page == "About" ? "AboutSearch" : "ApplicationSearch";
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => pageContent.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == searchName)?.Focus());
         }
         else if (e.Key is >= Avalonia.Input.Key.D1 and <= Avalonia.Input.Key.D9 && e.Key - Avalonia.Input.Key.D1 < MainViewModel.Pages.Length)
             model.Page = MainViewModel.Pages[e.Key - Avalonia.Input.Key.D1];
@@ -484,24 +499,11 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var selfChannel = new ComboBox { ItemsSource = Enum.GetValues<ReleaseChannel>(), HorizontalAlignment = HorizontalAlignment.Stretch };
         selfChannel.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(model.SelfUpdateChannel)) { Source = model, Mode = BindingMode.TwoWay });
         Avalonia.Automation.AutomationProperties.SetName(selfChannel, "DegenHub update channel");
-        var manualDownloads = new Button { Content = "Open manual beta downloads" };
-        manualDownloads.Click += (_, _) =>
-        {
-            try { Process.Start(new ProcessStartInfo("https://github.com/remicks/DegenHub/releases") { UseShellExecute = true }); }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { model.Status = "Could not open the beta downloads page."; }
-        };
-        stack.Children.Add(Panel(Stack(Text("DegenHub updates", "heading"),
-            LabeledValue("Latest: ", nameof(model.SelfUpdateLatest), model),
-            Text("Release channel", "muted"), selfChannel,
-            BoundCheck("Check for DegenHub updates at launch and every six hours while open", nameof(model.AutomaticSelfUpdateChecks)),
-            SelfUpdateActions(manualDownloads),
-            BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
-            Text("Install update downloads the release, checks its publisher signature and hash, and restarts DegenHub. Your settings and apps stay as they are, and the previous version is kept so you can restore it.", "muted"))));
-        stack.Children.Add(Panel(Stack(Text("Window & navigation", "heading"),
+        stack.Children.Add(Panel(Stack(Text("General", "heading"),
             BoundCheck("Remember window position, size, page, filters and sorting", nameof(model.RememberWorkspace)),
             BoundText(nameof(model.WorkspaceStatus), model, "muted"),
             Text("Save applies this option. Turning it off clears remembered window and view data. Search text and unsaved settings are never included. Navigation side and compact navigation are on the Themes page.", "muted"))));
-        stack.Children.Add(Panel(Stack(Text("System tray", "heading"),
+        stack.Children.Add(Panel(Stack(Text("Startup & tray", "heading"),
             BoundCheck("Show DegenHub in the system tray", nameof(model.TrayEnabled)),
             BoundCheck("Start in tray", nameof(model.StartInTray)),
             BoundCheck("Keep DegenHub running in the tray when I close its window", nameof(model.CloseToTray)),
@@ -511,30 +513,27 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var appInterval = new ComboBox { ItemsSource = Preferences.AppCheckIntervals, HorizontalAlignment = HorizontalAlignment.Stretch };
         appInterval.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(model.AppCheckIntervalHours)) { Source = model, Mode = BindingMode.TwoWay });
         Avalonia.Automation.AutomationProperties.SetName(appInterval, "Installed-app check interval in hours");
-        stack.Children.Add(Panel(Stack(Text("Installed-app update checks", "heading"),
+        var updatePreferences = Panel(Stack(Text("Update preferences", "heading"),
+            Text("Managed app channels", "muted"),
+            Navigate("Choose channels on app cards", "All Applications"),
             BoundCheck("Check installed applications at launch and periodically while DegenHub is open", nameof(model.AutomaticAppUpdateChecks)),
             Text("Hours between checks", "muted"), appInterval,
             BoundText(nameof(model.AutomaticAppCheckStatus), model, "muted"),
             LabeledValue("Last check this session: ", nameof(model.LastChecked), model),
-            Text("Save to apply. Checks read official GitHub release information only, with no GitHub sign-in, and never download or run an installer. They pause during app operations or unsaved channel changes, and run in the background only when the tray keeps DegenHub open. Choose Stable or Beta on each app card.", "muted"))));
+            Text("DegenHub's own update channel", "muted"), selfChannel,
+            BoundCheck("Check for DegenHub updates at launch and every six hours while open", nameof(model.AutomaticSelfUpdateChecks)),
+            Navigate("Open DegenHub updates", "Updates", "HubUpdates"),
+            Text("Save settings to apply automatic checks. They read official release information only and never download or run an installer.", "muted")));
+        updatePreferences.Name = "UpdatePreferences"; stack.Children.Add(updatePreferences);
         stack.Children.Add(Panel(Stack(Text("Security", "heading"), Text(ExecutionPolicy.BlockReason, "muted"),
             Text("Manual app operations check official release metadata, size and SHA-256, and the publisher's offline signature on the release's checksum list, then ask you before execution. Releases made before an app signed its releases are marked as not publisher-signed. Launch and maintenance use validated local registrations. No credentials are stored.", "muted"))));
         var diagnostics = new Button { Content = "Preview diagnostic report", Name = "PreviewDiagnostics" };
         diagnostics.Click += (_, _) => UiErrors.Fire(() => ShowDiagnosticReportAsync());
-        stack.Children.Add(Panel(Stack(Text("Diagnostics", "heading"),
+        stack.Children.Add(Panel(Stack(Text("Diagnostics & support", "heading"),
+            Navigate("Open Help", "Help"),
             Text("Preview a report containing app versions, registration counts and operation outcomes. Paths, usernames, release notes, raw errors and credentials are excluded. Nothing is uploaded.", "muted"), diagnostics)));
         return stack;
     }
-    private static Control HelpPage() => Stack(
-        Panel(Stack(Text("Getting started", "heading"), Text("1. Refresh inventory to read supported standalone installation registrations.\n2. Browse apps and choose a release channel.\n3. Check for updates to retrieve official release information.\n4. Save your preferences from Settings or Themes.", "muted"))),
-        Panel(Stack(Text("Manage applications", "heading"), Text("Use Install, Update, Launch, Repair or Uninstall on an app card. Repairs use the installed version; downgrades are blocked. Close the target app first. Native setup owns progress, cancellation and data-removal choices. Rusty's PC Toolkit may request Windows administrator approval. Portable copies are not adopted automatically.", "muted"),
-            Text("Check Downloads for activity. A checksum failure, incomplete inventory, changed registration or unavailable exact repair version blocks execution.", "muted"))),
-        Panel(Stack(Text("Keyboard shortcuts", "heading"), Text("F5  Check for updates\nCtrl+R  Refresh inventory\nCtrl+F  Search applications\nCtrl+S  Save settings (Settings and Themes)\nCtrl+1 to Ctrl+9  Go to a page in navigation order", "muted"))));
-    private Control AboutPage() => Panel(Stack(BrandImage("degenerates-inc.png", 200), Text("DegenHub", "title"), Text("Bad Decisions. Great Software.", "gold"),
-        Text("A Degenerates Inc. Project.", "heading"), Text("Version " + DisplayVersion, "muted"),
-        Text("Copyright (C) 2026 remicks (Degenerates Inc.). Code is licensed under GPL-3.0, with no warranty. You may use, modify and share it under that license; read the included LICENSE file. Bundled third-party components and artwork retain their own terms.", "muted"),
-        Text("An optional home for Rusty's PC Toolkit, LootDrop, RustyLlama and future applications. Every application retains its own repository, release cycle and independent operation.", "muted"),
-        Text("No telemetry. No embedded credentials. Every app change and DegenHub update asks for your confirmation first.", "muted")));
     private Control LabelChoice(string label, string[] values, string property)
     {
         var choice = Choice(values, property, model);

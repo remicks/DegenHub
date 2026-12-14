@@ -73,7 +73,7 @@ internal static class AppearanceChecks
             "Rendered controls apply selected body font, size and light mode");
         check(window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Classes.Contains("heading") && t.FontFamily.ToString().Contains("Barlow")), "Rendered headings use the independent heading font");
         check(window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("navglyph")).All(t => t.FontFamily.ToString().Contains("Segoe")), "Changing fonts preserves navigation icon glyphs");
-        check(window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Save settings" && !b.GetVisualAncestors().OfType<ScrollViewer>().Any()), "Appearance Save remains outside scrolling content");
+        check(window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Save appearance" && b.IsVisible && !b.GetVisualAncestors().OfType<ScrollViewer>().Any()), "Appearance Save remains outside scrolling content");
         model.AlwaysOnTop = true; Settle(); check(window.Topmost, "Always-on-top preview applies to the hub window");
         var red = window.GetVisualDescendants().OfType<NumericUpDown>().Single(n => Avalonia.Automation.AutomationProperties.GetName(n) == "Red");
         red.Value = 12; Settle();
@@ -125,9 +125,9 @@ internal static class AppearanceChecks
         {
             model.SidebarSide = side; Settle(); Settle();
             var save = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Save settings");
-            var discard = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Discard preview");
+            var discard = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Discard settings");
             var footer = save.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel"));
-            var dirty = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == model.DirtyText);
+            var dirty = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == model.ScopedDirtyText);
             Rect Bounds(Control control) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
             check(Bounds(footer).Contains(Bounds(save)) && Bounds(footer).Contains(Bounds(discard)) && Bounds(footer).Contains(Bounds(dirty)), "Large-text settings footer fits Save, Discard and dirty state with " + side + " navigation");
             check(window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "PageScroll").Bounds.Height >= 100,

@@ -12,6 +12,51 @@ public sealed partial class MainWindow
     private Task ShowDiagnosticReportAsync() => ShowExportPreviewAsync("Diagnostic report", model.BuildDiagnosticReport(), "DegenHub-diagnostics.json",
         "Only the shown fields are included. Review before copying or saving. Nothing is uploaded automatically.");
 
+    private Control PaletteSharingControls()
+    {
+        var export = new Button { Name = "ExportFamilyPalette", Content = "Export family palette" };
+        export.Click += (_, _) => UiErrors.Fire(async () =>
+        {
+            if (model.UseCustomAccent && !model.AccentIsValid) { model.SaveStatus = "Fix the accent before exporting a palette."; return; }
+            var accent = model.UseCustomAccent ? model.Accent : DegenHub.Core.AppearanceCatalog.Theme(model.Theme).Accent;
+            var json = Encoding.UTF8.GetString(FamilyPaletteFormat.Export(accent));
+            await ShowExportPreviewAsync("Family palette", json, "DegenHub.palette.json", "Only the accent is included. Other apps keep their appearance settings and branding.");
+        });
+        var import = new Button { Name = "ImportFamilyPalette", Content = "Import family palette" };
+        import.Click += (_, _) => UiErrors.Fire(async () =>
+        {
+            import.IsEnabled = false;
+            try
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Choose a family palette", AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("Family palette") { Patterns = ["*.palette.json"] }]
+                });
+                if (files.Count != 1) return;
+                await using var input = await files[0].OpenReadAsync();
+                using var buffer = new MemoryStream();
+                byte[] chunk = new byte[FamilyPaletteFormat.MaximumBytes + 1];
+                while (buffer.Length <= FamilyPaletteFormat.MaximumBytes)
+                {
+                    int count = await input.ReadAsync(chunk.AsMemory(0, chunk.Length - (int)buffer.Length), lifetime.Token);
+                    if (count == 0) break;
+                    buffer.Write(chunk, 0, count);
+                }
+                var accent = FamilyPaletteFormat.Import(buffer.ToArray());
+                if (!await ConfirmSelfUpdateOnUiAsync("Preview family accent", accent + " will override only the accent. Save appearance to keep it, or Discard preview to undo it.", "Preview accent", "Family palette — DegenHub")) return;
+                model.UseCustomAccent = true; model.Accent = accent;
+                model.SaveStatus = "Family accent previewed. Save appearance to keep it.";
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
+            { model.SaveStatus = "Could not import the palette. Choose a version 1 .palette.json with a valid accent and no extra fields."; }
+            finally { import.IsEnabled = true; }
+        });
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; actions.Children.Add(import); actions.Children.Add(export);
+        return Panel(Stack(Text("Family palette", "heading"), Text("Share just the accent (.palette.json) across family apps. Themes, backgrounds, apps and settings stay unchanged.", "muted"), actions));
+    }
+
     private async Task ShowExportPreviewAsync(string title, string text, string suggestedName, string explanation)
     {
         var dialog = new Window { Title = title + " — DegenHub", Width = 720, Height = 640, MinWidth = 480, MinHeight = 400,
@@ -39,7 +84,7 @@ public sealed partial class MainWindow
             {
                 var file = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save " + title,
                     SuggestedFileName = suggestedName, DefaultExtension = "json", ShowOverwritePrompt = true,
-                    FileTypeChoices = [new FilePickerFileType("JSON document") { Patterns = ["*.json"] }] });
+                    FileTypeChoices = [new FilePickerFileType("JSON document") { Patterns = [suggestedName.EndsWith(".palette.json", StringComparison.Ordinal) ? "*.palette.json" : "*.json"] }] });
                 if (file is null) return;
                 await using var output = await file.OpenWriteAsync();
                 if (output.CanSeek) output.SetLength(0);

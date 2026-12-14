@@ -1,5 +1,7 @@
 # Updates and releases
 
+The **Updates** page separates **Installed app updates** from **DegenHub updates**. F5 and the main toolbar check managed apps only; use **Check DegenHub updates** for the hub itself. The tray check covers both. **Settings → Update preferences** controls channels and schedules. Reviewing an update plan does not skip consent or package verification.
+
 Source repository: https://github.com/remicks/DegenHub
 
 ## Automation in this repository

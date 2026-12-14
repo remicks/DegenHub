@@ -17,6 +17,11 @@ public partial class MainViewModel
     [ObservableProperty] private int accentRed = 234;
     [ObservableProperty] private int accentGreen = 199;
     [ObservableProperty] private int accentBlue = 95;
+    public bool AccentIsValid => AppearanceCatalog.ValidHex(Accent) && AccentRed is >= 0 and <= 255 &&
+        AccentGreen is >= 0 and <= 255 && AccentBlue is >= 0 and <= 255 &&
+        AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue) == Accent.ToUpperInvariant();
+    public string AccentFeedback => !UseCustomAccent ? "Using the selected palette accent." :
+        AccentIsValid ? "Custom accent is ready to save." : "Enter # followed by six hex digits, or adjust RGB to match. The last valid color stays on screen.";
     private bool AppearanceIsDirty => ThemeMode != saved.ThemeMode || UseCustomAccent != (saved.UseCustomAccent ?? saved.Accent != "#EAC75F") ||
         BodyFont != saved.BodyFont || HeadingFont != saved.HeadingFont || TextSize != saved.TextSize || Density != saved.Density ||
         RoundedCorners != saved.RoundedCorners || AlwaysOnTop != saved.AlwaysOnTop || NavigationWidth != saved.NavigationWidth;
@@ -44,6 +49,7 @@ public partial class MainViewModel
     {
         if (!syncingAccent && !loading && AccentRed is >= 0 and <= 255 && AccentGreen is >= 0 and <= 255 && AccentBlue is >= 0 and <= 255)
             Accent = AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue);
+        OnPropertyChanged(nameof(AccentFeedback));
     }
     private void SetPresetAccent()
     {
