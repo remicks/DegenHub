@@ -7,7 +7,7 @@ The 0.2.3 beta expands DegenHub's appearance controls using the currently publis
 - 39 palettes: the existing DegenHub basics, the shared RMPCS/RustyLlama accent/minimal palette family, and additional LootDrop palette directions.
 - System, Dark and Light modes. System follows Avalonia's platform theme and updates when that theme changes. Legacy Light/Dark/AMOLED settings keep their expected mode.
 - Preset or custom accent, synchronized six-digit hex and bounded RGB editors. Invalid input retains the last valid preview and cannot be saved.
-- Separate body and heading fonts: Outfit, Source Sans 3, Barlow, Rajdhani, Atkinson Hyperlegible, Lato, Poppins, Hind, PT Sans, Oxygen, Sora, IBM Plex Sans, Montserrat, Space Grotesk, Inter and Windows system.
+- Separate body and heading fonts: Barlow, Rajdhani, Atkinson Hyperlegible, Lato, Poppins, Hind, PT Sans, Oxygen, Outfit, Sora, IBM Plex Sans, Source Sans 3, Montserrat and Space Grotesk, followed by Windows system and the existing DegenHub-specific Inter option.
 - Text sizes 12–20, Comfortable/Compact control spacing, rounded/square corners, expanded navigation width 180–320, existing left/right and compact navigation, and a window-only always-on-top preference.
 - Live preview, fixed Save/Discard bar and Reset appearance preview. Reset affects appearance fields without enabling tray/check scheduling or changing application channels.
 - A compact icon/name header, original app icons, accent-aware navigation glyphs, themed input/action states and narrow-window card/header reflow. Fonts never replace the Segoe navigation glyph font.

@@ -43,6 +43,15 @@ internal static class WorkspaceUiChecks
             scroll.Offset = default; Pump();
         }
         window.RequestExit(); Pump();
+        var draftPrompt = window.OwnedWindows.Single();
+        check(window.IsVisible && state.Saves == 0 &&
+            draftPrompt.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsDefault),
+            "Real exit with an unsaved draft pauses with Cancel as the default");
+        draftPrompt.Close(false); Pump();
+        check(window.IsVisible && model.IsDirty && state.Saves == 0, "Cancelling exit preserves the draft without saving workspace");
+        window.RequestExit(); Pump();
+        var discard = window.OwnedWindows.Single().GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Discard and exit");
+        discard.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
         check(!window.IsVisible && state.Saves == 1 && state.Value?.Page == "Settings" && state.Value.Filter == "Not detected" && state.Value.Sort == "Detected first",
             "Normal exit writes the current view and waits for workspace persistence before closing");
         check(preferences.Writes == 0 && preferences.Value.Theme == "Degenerates Gold", "Workspace persistence cannot commit unsaved theme or app preferences");

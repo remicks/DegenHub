@@ -14,6 +14,12 @@ internal static class AppearanceChecks
 {
     public static async Task RunAsync(Action<bool, string> check)
     {
+        string[] familyOrder = ["Barlow", "Rajdhani", "Atkinson Hyperlegible", "Lato", "Poppins", "Hind", "PT Sans", "Oxygen",
+            "Outfit", "Sora", "IBM Plex Sans", "Source Sans 3", "Montserrat", "Space Grotesk", "Windows system", "Inter"];
+        check(AppearanceCatalog.Fonts.SequenceEqual(familyOrder), "Font pickers use shared family order, Windows fallback, then legacy Inter");
+        var unchangedFonts = (new Preferences { BodyFont = "Inter", HeadingFont = "Space Grotesk" }).Validate();
+        check(unchangedFonts.BodyFont == "Inter" && unchangedFonts.HeadingFont == "Space Grotesk" && new Preferences().HeadingFont == "Outfit",
+            "Font identities and the Outfit heading default survive picker reordering");
         check(AppearanceCatalog.Themes.Count == 39 && AppearanceCatalog.Themes.Select(t => t.Name).Distinct().Count() == 39, "Appearance includes 39 distinct family palettes");
         foreach (bool light in new[] { false, true })
         {

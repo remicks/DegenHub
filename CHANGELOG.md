@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.24 (unsigned testing prerelease)
+
+- Stage fresh installs before atomically committing app files and the uninstall file list.
+- Preserve in-flight preference edits, confirm dirty exit, and restore local startup state before optional network checks.
+- Match cross-app font order while preserving saved choices and legacy Inter.
+
 ## 0.2.23 (unsigned testing prerelease)
 
 - Separate settings and appearance drafts, managed-app and hub update checks, and add searchable Help & About with a private diagnostic preview.

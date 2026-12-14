@@ -15,7 +15,7 @@ public static class AppearanceCatalog
 {
     public static readonly string[] Modes = ["System", "Dark", "Light"];
     public static readonly string[] Densities = ["Comfortable", "Compact"];
-    public static readonly string[] Fonts = ["Outfit", "Source Sans 3", "Barlow", "Rajdhani", "Atkinson Hyperlegible", "Lato", "Poppins", "Hind", "PT Sans", "Oxygen", "Sora", "IBM Plex Sans", "Montserrat", "Space Grotesk", "Inter", "Windows system"];
+    public static readonly string[] Fonts = ["Barlow", "Rajdhani", "Atkinson Hyperlegible", "Lato", "Poppins", "Hind", "PT Sans", "Oxygen", "Outfit", "Sora", "IBM Plex Sans", "Source Sans 3", "Montserrat", "Space Grotesk", "Windows system", "Inter"];
     private static readonly SurfacePalette DefaultDark = SurfacePalette.From("#111019 #171522 #211E2D #171522 #F4F0FF #AEA6BD #655871 #393047");
     private static readonly SurfacePalette DefaultLight = SurfacePalette.From("#F5F7FA #EDF1F6 #FFFFFF #F5F7FA #202938 #526174 #8492A6 #E7ECF3");
     public static IReadOnlyList<ThemeChoice> Themes { get; } = BuildThemes();

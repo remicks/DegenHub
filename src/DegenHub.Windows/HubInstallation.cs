@@ -74,33 +74,56 @@ public sealed class HubInstallation
     {
         folder = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
         if (!IsSafeTarget(folder)) throw new InvalidOperationException("Choose a dedicated folder for DegenHub, not " + folder + ".");
-        if (!IsEmptyOrExistingInstall(folder)) throw new InvalidOperationException("That folder already has other files in it. Choose an empty folder or an existing DegenHub folder.");
-        UpdateCheckpointStore.SafePath(folder);
-        var info = new FileInfo(zipPath);
-        string sha;
-        using (var input = info.OpenRead()) sha = Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
-        var staged = SelfUpdateInstaller.Extract(new VerifiedUpdatePackage(info.FullName, version, info.Length, sha), Path.Combine(workFolder, "app-" + Guid.NewGuid().ToString("N")));
+        var parent = Path.GetDirectoryName(folder)!;
+        UpdateCheckpointStore.SafePath(parent);
+        Directory.CreateDirectory(parent);
+        var lockKey = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.ToUpperInvariant())));
+        using var gate = new Mutex(false, @"Global\DegenHub.Setup." + lockKey);
+        bool entered = false;
         try
         {
-            Directory.CreateDirectory(folder);
-            var files = Directory.EnumerateFiles(staged, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(staged, f)).ToList();
+            try { entered = gate.WaitOne(0); }
+            catch (AbandonedMutexException) { entered = true; }
+            if (!entered) throw new IOException("Another Setup is using this folder. Try again when it finishes.");
+            if (!IsEmptyOrExistingInstall(folder)) throw new InvalidOperationException("That folder already has other files in it. Choose an empty folder or an existing DegenHub folder.");
+            UpdateCheckpointStore.SafePath(folder);
+            var info = new FileInfo(zipPath);
+            string sha;
+            using (var input = info.OpenRead()) sha = Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
+            // Stage fresh installs on the destination volume so commit is one non-overwriting rename.
             var exe = Path.Combine(folder, ExecutableName);
-            if (File.Exists(exe))
+            bool existing = File.Exists(exe);
+            var scratch = Path.Combine(existing ? workFolder : parent, "DegenHub-stage-" + Guid.NewGuid().ToString("N"));
+            var staged = SelfUpdateInstaller.Extract(new VerifiedUpdatePackage(info.FullName, version, info.Length, sha), scratch);
+            try
             {
-                var from = FileVersionInfo.GetVersionInfo(exe).ProductVersion?.Split('+')[0] ?? "0.0.0";
-                SelfUpdateInstaller.Apply(staged, folder, from, version);
-                SelfUpdateInstaller.CleanTrash(folder);
-            }
-            else
-                foreach (var relative in files)
+                var files = Directory.EnumerateFiles(staged, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(staged, f)).ToArray();
+                if (existing)
                 {
-                    var target = Path.Combine(folder, relative);
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    File.Copy(Path.Combine(staged, relative), target, true);
+                    var from = FileVersionInfo.GetVersionInfo(exe).ProductVersion?.Split('+')[0] ?? "0.0.0";
+                    SelfUpdateInstaller.Apply(staged, folder, from, version);
+                    SelfUpdateInstaller.CleanTrash(folder);
+                    RecordProgramFiles(folder, files);
                 }
-            RecordProgramFiles(folder, files);
+                else
+                {
+                    RecordProgramFiles(staged, files);
+                    UpdateCheckpointStore.SafePath(folder);
+                    bool removedEmptyFolder = Directory.Exists(folder);
+                    if (removedEmptyFolder) Directory.Delete(folder, recursive: false);
+                    try { Directory.Move(staged, folder); }
+                    catch (IOException)
+                    {
+                        // Recreate only the empty placeholder, never displace a path created by somebody else.
+                        try { if (removedEmptyFolder && !Directory.Exists(folder) && !File.Exists(folder)) Directory.CreateDirectory(folder); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                        throw;
+                    }
+                }
+            }
+            finally { try { if (Directory.Exists(staged)) { UpdateCheckpointStore.SafePath(staged); Directory.Delete(staged, true); } } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         }
-        finally { try { Directory.Delete(staged, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        finally { if (entered) gate.ReleaseMutex(); }
     }
 
     /// <summary>The program files DegenHub put in an install folder, relative to it. Uninstall removes only these.</summary>

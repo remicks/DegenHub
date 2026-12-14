@@ -26,6 +26,7 @@ internal static class Program
         try
         {
             if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
+            if (args.Contains("--experience-checks")) { RunExperienceChecks(); Console.WriteLine($"PASS: {passed} file and preference checks."); return 0; }
             if (args.Contains("--startup-tray-checks")) { RunExperienceChecks(); RunUi(false, false); Console.WriteLine($"PASS: {passed} headless checks."); return 0; }
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -163,14 +164,19 @@ internal static class Program
     private static MainViewModel MakeModel() => new(new FixtureInventory(), new FixtureRelease(), new MemoryStore());
     private static void RunExperienceChecks()
     {
+        RunPendingSaveChecks();
+        RunFreshSetupFileChecks();
         const string canonical = """{"format":"family-palette","version":1,"accent":"#12ABEF"}""";
         Check(Encoding.UTF8.GetString(FamilyPaletteFormat.Export("#12abef")) == canonical &&
             FamilyPaletteFormat.Import(Encoding.UTF8.GetBytes(canonical)) == "#12ABEF", "Shared family palette round trips only the canonical accent");
+        string bom = "\uFEFF" + canonical;
+        string bomAtLimit = bom + new string(' ', FamilyPaletteFormat.MaximumBytes - Encoding.UTF8.GetByteCount(bom));
+        Check(FamilyPaletteFormat.Import(Encoding.UTF8.GetBytes(bomAtLimit)) == "#12ABEF", "Optional UTF-8 BOM is supported and counts toward the byte limit");
         foreach (var bad in new[]
         {
             "{", canonical.Replace("family-palette", "other"), canonical.Replace("version\":1", "version\":2"),
             canonical.Replace("#12ABEF", "#１２ABEF"), canonical.Insert(canonical.Length - 1, ",\"mode\":\"Dark\""),
-            canonical.Insert(canonical.Length - 1, ",\"accent\":\"#FFFFFF\""), canonical + new string(' ', 4096)
+            canonical.Insert(canonical.Length - 1, ",\"accent\":\"#FFFFFF\""), canonical + new string(' ', 4096), bomAtLimit + " "
         })
         {
             try { FamilyPaletteFormat.Import(Encoding.UTF8.GetBytes(bad)); Check(false, "Reject unsupported palette"); }
@@ -179,6 +185,11 @@ internal static class Program
         var store = new MemoryStore();
         var vm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), store);
         vm.InitializeAsync(default).GetAwaiter().GetResult();
+        vm.Accent = "#abcdef";
+        vm.SaveAppearanceCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(!vm.IsDirty && store.Value.Accent == "#ABCDEF", "Saving a lowercase valid accent normalizes it without marking the draft dirty");
+        vm.Accent = "#EAC75F"; vm.UseCustomAccent = false;
+        vm.SaveAppearanceCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         vm.Accent = "#12"; vm.StartInTray = true;
         vm.SaveSettingsCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         Check(store.Value.StartInTray && store.Value.Accent == "#EAC75F" && vm.Accent == "#12", "Saving settings preserves an invalid unsaved appearance preview without persisting it");
@@ -191,6 +202,79 @@ internal static class Program
         vm.StartInTray = false;
         vm.DiscardAppearanceCommand.Execute(null);
         Check(!vm.StartInTray && vm.Accent == "#12ABEF", "Discard appearance does not discard Settings edits");
+    }
+    private sealed class PendingSaveStore : IPreferencesStore
+    {
+        public Preferences Value { get; private set; } = new();
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<(Preferences Value, string? Warning)> LoadAsync(CancellationToken token) => Task.FromResult((Value, (string?)null));
+        public async Task SaveAsync(Preferences value, CancellationToken token) { await Release.Task.WaitAsync(token); Value = value; }
+    }
+    private static void RunPendingSaveChecks()
+    {
+        var store = new PendingSaveStore();
+        var vm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), store);
+        vm.InitializeAsync(default, checkOnStartup: false).GetAwaiter().GetResult();
+        vm.StartInTray = true;
+        var save = vm.SaveSettingsCommand.ExecuteAsync(null);
+        Check(!save.IsCompleted, "Fixture holds scoped write open");
+        vm.StartInTray = false; vm.Accent = "#12ABEF";
+        store.Release.SetResult();
+        save.GetAwaiter().GetResult();
+        Check(store.Value.StartInTray && !vm.StartInTray && vm.Accent == "#12ABEF" && vm.IsDirty, "Scoped save keeps new edits on both pages pending");
+    }
+    private static void RunFreshSetupFileChecks()
+    {
+        string parent = Path.Combine(Path.GetTempPath(), "DegenHub-fresh-fixture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(parent);
+        try
+        {
+            string destination = Path.Combine(parent, "fresh"), package = Path.Combine(parent, "app.zip");
+            Directory.CreateDirectory(destination);
+            File.WriteAllText(package, "not a package");
+            try
+            {
+                DegenHub.Windows.HubInstallation.InstallFiles(package, destination, parent, "1.0.0");
+                Check(false, "Malformed package is rejected");
+            }
+            catch (InvalidDataException)
+            {
+                Check(Directory.Exists(destination) && !Directory.EnumerateFileSystemEntries(destination).Any(), "Malformed fresh Setup leaves the empty target retryable");
+            }
+
+            File.Delete(package);
+            using (var zip = System.IO.Compression.ZipFile.Open(package, System.IO.Compression.ZipArchiveMode.Create))
+                foreach (string name in new[] { "DegenHub.App.exe", "DegenHub.App.dll" })
+                    using (var writer = new StreamWriter(zip.CreateEntry(name).Open())) writer.Write("fixture");
+            File.WriteAllText(Path.Combine(destination, "notes.txt"), "unchanged");
+            try
+            {
+                DegenHub.Windows.HubInstallation.InstallFiles(package, destination, parent, "1.0.0");
+                Check(false, "Nonempty unrelated target is rejected");
+            }
+            catch (InvalidOperationException)
+            {
+                Check(File.ReadAllText(Path.Combine(destination, "notes.txt")) == "unchanged" &&
+                    Directory.EnumerateFiles(destination).Count() == 1, "Fresh Setup preserves unrelated files");
+            }
+            File.Delete(Path.Combine(destination, "notes.txt"));
+            var lockKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(destination.ToUpperInvariant())));
+            using var setupLock = new Mutex(true, @"Global\DegenHub.Setup." + lockKey, out bool ownsLock);
+            try
+            {
+                Check(ownsLock && Task.Run(() =>
+                {
+                    try { HubInstallation.InstallFiles(package, destination, parent, "1.0.0"); return false; }
+                    catch (IOException ex) { return ex.Message.Contains("Another Setup", StringComparison.Ordinal); }
+                }).GetAwaiter().GetResult() && !Directory.EnumerateFileSystemEntries(destination).Any(),
+                    "A second Setup cannot write into the same target while the first holds its lease");
+            }
+            finally { if (ownsLock) setupLock.ReleaseMutex(); }
+            DegenHub.Windows.HubInstallation.InstallFiles(package, destination, parent, "1.0.0");
+            Check(DegenHub.Windows.HubInstallation.ReadProgramFiles(destination) is { Count: 2 } &&
+                !Directory.EnumerateDirectories(parent, "DegenHub-stage-*").Any(), "Fresh commit presents app files and uninstall manifest together");
+        }
+        finally { Directory.Delete(parent, true); }
     }
     private static void RunUi(bool screenshots, bool performance)
     {
