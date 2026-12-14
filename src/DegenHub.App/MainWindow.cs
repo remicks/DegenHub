@@ -31,6 +31,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private readonly Dictionary<string, Bitmap> imageAssets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (Button Button, StackPanel Label)> navigationButtons = new(StringComparer.Ordinal);
     private bool exitRequested;
+    private bool exitDraftApproved;
+    private bool exitPromptOpen;
+    private bool updateRestart;
     private bool startupStarted;
     private readonly bool hideOnLaunch;
     private bool explicitlyRevealed;
@@ -47,6 +50,20 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     {
         if (model.OperationBusy) { Reveal(); model.Status = "Finish or cancel the current operation before exiting DegenHub."; return; }
         exitRequested = true; Close();
+    }
+    private async Task ConfirmDraftExitAsync()
+    {
+        if (exitPromptOpen) return;
+        exitPromptOpen = true;
+        try
+        {
+            if (!await ConfirmSelfUpdateOnUiAsync("Unsaved changes",
+                "Go back to save your Settings or Themes changes, or discard them and exit.", "Discard and exit", "Exit DegenHub"))
+            { exitRequested = false; return; }
+            exitDraftApproved = true;
+            RequestExit();
+        }
+        finally { exitPromptOpen = false; }
     }
     public MainWindow(MainViewModel model, IReadOnlyList<string>? setupApps = null, IWorkspaceStore? workspace = null,
         IWindowsStartup? startup = null, bool startInTray = false)
@@ -139,9 +156,14 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             if (e.CloseReason == WindowCloseReason.OSShutdown) return;
             if (model.OperationBusy) { e.Cancel = true; model.Status = "Finish or cancel the current operation before closing DegenHub."; return; }
             if (!exitRequested && e.CloseReason != WindowCloseReason.ApplicationShutdown && model.SavedCloseToTray && IsTrayAvailable) { e.Cancel = true; Hide(); }
-            if (!e.Cancel && workspaceStore is not null && !workspaceSaved) { e.Cancel = true; _ = PersistWorkspaceAndCloseAsync(); }
+            if (e.Cancel) return;
+            if (!updateRestart && (model.SaveSettingsCommand.IsRunning || model.SaveAppearanceCommand.IsRunning))
+            { e.Cancel = true; exitRequested = false; model.Status = "Wait for the current save before closing DegenHub."; return; }
+            if (!updateRestart && !exitDraftApproved && model.IsDirty)
+            { e.Cancel = true; UiErrors.Fire(ConfirmDraftExitAsync); return; }
+            if (workspaceStore is not null && !workspaceSaved) { e.Cancel = true; _ = PersistWorkspaceAndCloseAsync(); }
         };
-        Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateInstallCommand.Cancel();
+        Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SaveSettingsCommand.Cancel(); model.SaveAppearanceCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateInstallCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
             model.PreferencesSaved -= WorkspacePreferencesSaved; startupReady.TrySetCanceled();
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
@@ -160,11 +182,12 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             }
             try
             {
-                await model.InitializeAsync(lifetime.Token); await RestoreWorkspaceAsync();
+                await model.InitializeAsync(lifetime.Token, checkOnStartup: false); await RestoreWorkspaceAsync();
                 if ((hideOnLaunch || model.SavedStartInTray) && !explicitlyRevealed && IsTrayAvailable &&
                     !model.OperationBusy && OwnedWindows.All(w => !w.IsVisible) && setupIds.Count == 0) Hide();
                 startupReady.TrySetResult();
                 if (setupIds.Count > 0) await ShowSetupAppsAsync(setupIds);
+                if (!lifetime.IsCancellationRequested) UiErrors.Fire(() => model.RunStartupChecksAsync(lifetime.Token));
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)

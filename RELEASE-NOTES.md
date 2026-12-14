@@ -1,12 +1,12 @@
-# DegenHub v0.2.23
+# DegenHub v0.2.24
 
-- **Settings and Appearance:** Save or discard changes independently. Windows sign-in registration still has its own explicit Apply action.
-- **Updates:** Check managed apps and DegenHub separately, with the hub's channel and signature information shown alongside its update controls.
-- **Help & About:** Search common tasks and review a privacy-safe diagnostic preview before exporting it.
-- **Share an accent:** Import or export an accent-only family palette without changing your theme or other settings. Full DegenHub appearance profiles remain available.
-- This remains an unsigned Windows testing beta. Its in-app update manifest is signed separately.
+- Fresh Setup stages app files and the uninstall file list before committing them together. Setup refuses a competing install to the same target and preserves unrelated files.
+- Scoped Settings and Appearance saves retain newer edits. Exiting with unsaved changes asks before discarding them.
+- Startup restores workspace and tray behavior before running optional network checks.
+- Font pickers follow the shared family order without changing saved choices. Inter remains available.
+- The Windows testing installer remains unsigned. The in-app update manifest is signed separately.
 
 ## Downloads
 
-- Installer: `DegenHub-Setup-0.2.23-x64.exe`
-- Portable: `DegenHub-0.2.23-win-x64.zip`
+- Installer: `DegenHub-Setup-0.2.24-x64.exe`
+- Portable: `DegenHub-0.2.24-win-x64.zip`

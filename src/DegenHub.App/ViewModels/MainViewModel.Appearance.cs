@@ -22,7 +22,7 @@ public partial class MainViewModel
         AppearanceCatalog.Rgb(AccentRed, AccentGreen, AccentBlue) == Accent.ToUpperInvariant();
     public string AccentFeedback => !UseCustomAccent ? "Using the selected palette accent." :
         AccentIsValid ? "Custom accent is ready to save." : "Enter # followed by six hex digits, or adjust RGB to match. The last valid color stays on screen.";
-    private bool AppearanceIsDirty => ThemeMode != saved.ThemeMode || UseCustomAccent != (saved.UseCustomAccent ?? saved.Accent != "#EAC75F") ||
+    private bool AppearanceIsDirty => UseCustomAccent && !AccentIsValid || ThemeMode != saved.ThemeMode || UseCustomAccent != (saved.UseCustomAccent ?? saved.Accent != "#EAC75F") ||
         BodyFont != saved.BodyFont || HeadingFont != saved.HeadingFont || TextSize != saved.TextSize || Density != saved.Density ||
         RoundedCorners != saved.RoundedCorners || AlwaysOnTop != saved.AlwaysOnTop || NavigationWidth != saved.NavigationWidth;
     partial void OnThemeModeChanged(string value)

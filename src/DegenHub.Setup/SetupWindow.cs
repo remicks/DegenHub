@@ -302,14 +302,14 @@ public sealed class SetupWindow : Window
         catch (OperationCanceledException)
         {
             Log("Setup was cancelled.");
-            doneText.Text = filesChanged ? "Setup stopped after copying the app files. Run setup again to finish." : "Setup was cancelled. Nothing was installed.";
+            doneText.Text = filesChanged ? "Setup stopped after the file installation started. Check the selected folder and run Setup again if needed." : "Setup was cancelled. Nothing was installed.";
             Go(Step.Done);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.SecurityException)
         {
             Log("Setup failed: " + ex.Message);
             doneText.Text = "DegenHub could not be installed:\n" + ex.Message + "\n\n" +
-                (existingFolder is not null ? "Your previous version was put back." : InstalledFolder.Length == 0 ? "No app files were changed." : "");
+                (InstalledFolder.Length > 0 ? "App files were installed, but setup could not finish registration. Run Setup again to finish." : filesChanged ? "Setup could not complete file installation. Review the error above before retrying." : "Setup did not start installing app files.");
             Go(Step.Done);
         }
         finally

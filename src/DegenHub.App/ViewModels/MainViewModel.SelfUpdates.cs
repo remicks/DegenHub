@@ -87,6 +87,7 @@ public partial class MainViewModel
         if (!SelfUpdateInstallAvailable || selfUpdateService is null) return;
         if (SelfUpdateHost is not { } host) { SelfUpdateStatus = "Installing updates is unavailable in this session."; return; }
         if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before updating DegenHub."; return; }
+        if (HasPendingPreferenceWork) { SelfUpdateStatus = "Save or discard preference changes before restarting DegenHub."; return; }
         var version = SelfUpdateLatest;
         if (!await host.ConfirmSelfUpdateAsync("Install DegenHub " + version + " now?",
             "DegenHub will download the update, check its publisher signature and file hash, replace its program files and restart. " +
@@ -103,6 +104,12 @@ public partial class MainViewModel
             extracted = Path.Combine(Path.GetDirectoryName(package.Path)!, "extracted-" + Guid.NewGuid().ToString("N"));
             await Task.Run(() => SelfUpdateInstaller.Extract(package, extracted), token);
             token.ThrowIfCancellationRequested();
+            if (HasPendingPreferenceWork)
+            {
+                SelfUpdateStatus = "Update not installed. Save or discard preference changes, then check for updates again.";
+                SelfUpdateInstallAvailable = true;
+                return;
+            }
             SelfUpdateStatus = "Installing DegenHub " + package.Version + "...";
             await Task.Run(() => SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version), CancellationToken.None);
             // Installs made by DegenHub-Setup list their program files so uninstall removes only those; add any new ones.
@@ -134,6 +141,7 @@ public partial class MainViewModel
         if (SelfUpdateHost is not { } host || OperationBusy || SelfUpdateInstaller.ReadJournal(host.AppDirectory) is not { } journal) { RefreshRollbackState(); return; }
         if (!await host.ConfirmSelfUpdateAsync("Restore DegenHub " + journal.FromVersion + "?",
             "DegenHub will put back the program files of version " + journal.FromVersion + " and restart. Your settings and managed apps are not changed.", "Restore and restart")) return;
+        if (HasPendingPreferenceWork) { SelfUpdateStatus = "Save or discard preference changes before restarting DegenHub."; return; }
         try { SelfUpdateInstaller.RestorePrevious(host.AppDirectory); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { SelfUpdateStatus = "Restore failed: " + ex.Message; RefreshRollbackState(); return; }
         Restart(host, host.CurrentVersion);

@@ -71,6 +71,7 @@ public sealed partial class MainWindow : ISelfUpdateHost
         info.ArgumentList.Add(SelfUpdateRestart.AfterUpdate); info.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         info.ArgumentList.Add(SelfUpdateRestart.PreviousVersion); info.ArgumentList.Add(previousVersion);
         using var started = Process.Start(info) ?? throw new InvalidOperationException("Windows did not start the updated app.");
+        updateRestart = true;
         RequestExit();
     }
 }
