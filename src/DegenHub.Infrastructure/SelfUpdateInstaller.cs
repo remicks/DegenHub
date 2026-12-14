@@ -31,6 +31,8 @@ public static class SelfUpdateInstaller
         public bool Completed { get; set; }
         public List<string> Replaced { get; set; } = [];
         public List<string> Added { get; set; } = [];
+        /// <summary>A staged addition remains here until its atomic move into the app directory succeeds.</summary>
+        public Guid? AdditionStagingId { get; set; }
     }
 
     /// <summary>Refuses development output, network or linked folders, and folders the current user cannot write.</summary>
@@ -167,13 +169,22 @@ public static class SelfUpdateInstaller
                 // Swap the entry assembly and launcher last so the old app stays whole for as long as possible.
                 .OrderBy(relative => relative.Equals(ExecutableName, StringComparison.OrdinalIgnoreCase) ? 2 :
                     relative.Equals(EntryAssemblyName, StringComparison.OrdinalIgnoreCase) ? 1 : 0).ToList();
-            // Journal the whole plan once, before touching any file, rather than rewriting and flushing it per file.
-            // Rollback already handles planned entries that were never reached: a replaced file without a backup copy
-            // is still the original, and an added file that is missing needs nothing.
+            // Stage additions on the target volume before recording the plan. A staged copy proves the atomic move
+            // never took place, even if another program created the destination in the meantime.
+            journal.AdditionStagingId = Guid.NewGuid();
+            var additionStaging = AdditionStaging(backup, journal.AdditionStagingId.Value);
             var replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var relative in files)
+            {
                 if (File.Exists(Inside(appDirectory, relative))) { journal.Replaced.Add(relative); replaced.Add(relative); }
-                else journal.Added.Add(relative);
+                else
+                {
+                    var staged = Inside(additionStaging, relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+                    File.Copy(Path.Combine(extractedDirectory, relative), staged, false);
+                    journal.Added.Add(relative);
+                }
+            }
             SaveJournal(appDirectory, journal);
             foreach (var relative in files)
             {
@@ -182,15 +193,13 @@ public static class SelfUpdateInstaller
                 {
                     if (!File.Exists(target)) throw new IOException("A program file changed during the update: " + relative);
                     MoveInto(target, Inside(backup, relative));
+                    File.Copy(Path.Combine(extractedDirectory, relative), target, false);
                 }
-                else if (File.Exists(target))
+                else
                 {
-                    // Not ours: keep rollback from moving a file that appeared after the plan was written.
-                    journal.Added.Remove(relative); SaveJournal(appDirectory, journal);
-                    throw new IOException("A program file changed during the update: " + relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Move(Inside(additionStaging, relative), target, false);
                 }
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(Path.Combine(extractedDirectory, relative), target, false);
             }
             journal.Completed = true; SaveJournal(appDirectory, journal);
         }
@@ -222,7 +231,8 @@ public static class SelfUpdateInstaller
             try
             {
                 var current = Inside(appDirectory, relative);
-                if (File.Exists(current)) MoveInto(current, Inside(trash, relative));
+                var stillStaged = journal.AdditionStagingId is { } id && File.Exists(Inside(AdditionStaging(backup, id), relative));
+                if (!stillStaged && File.Exists(current)) MoveInto(current, Inside(trash, relative));
                 journal.Added.Remove(relative); SaveJournal(appDirectory, journal);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add(relative + ": " + ex.Message); }
@@ -266,6 +276,7 @@ public static class SelfUpdateInstaller
     }
     private static void MoveInto(string source, string destination)
     { Directory.CreateDirectory(Path.GetDirectoryName(destination)!); File.Move(source, destination, true); }
+    private static string AdditionStaging(string backup, Guid id) => Path.Combine(backup, ".pending-additions-" + id.ToString("N"));
     private static void MoveDirectory(string source, string destination)
     {
         if (!Directory.Exists(source)) return;

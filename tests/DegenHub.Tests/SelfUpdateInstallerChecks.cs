@@ -58,6 +58,20 @@ internal static class SelfUpdateInstallerChecks
                 "Startup recovery rolls back an abandoned install once no process holds the lock");
             check(File.ReadAllText(Path.Combine(app, "DegenHub.App.exe")) == "old exe" && SelfUpdateInstaller.ReadJournal(app) is null,
                 "Recovery keeps an original that was never moved and tolerates missing journal lists");
+            // Simulate a crash after one new file was moved into place, but before a later addition could be moved.
+            // A separate writer supplied the later destination after the update planned to add it.
+            var backup = Path.Combine(app, SelfUpdateInstaller.BackupFolderName);
+            var pending = Path.Combine(backup, ".pending-additions-12345678123412341234123456789abc");
+            Directory.CreateDirectory(pending);
+            File.WriteAllText(Path.Combine(pending, "Later.dll"), "still staged");
+            File.WriteAllText(Path.Combine(app, "Later.dll"), "not installed by DegenHub");
+            File.WriteAllText(Path.Combine(app, "Applied.dll"), "installed by DegenHub");
+            File.WriteAllText(Path.Combine(backup, "update-journal.json"),
+                """{"FromVersion":"0.1.0","ToVersion":"0.2.0","Completed":false,"Added":["Applied.dll","Later.dll"],"AdditionStagingId":"12345678-1234-1234-1234-123456789abc"}""");
+            check(SelfUpdateInstaller.RecoverInterruptedInstall(app) == "0.1.0" &&
+                !File.Exists(Path.Combine(app, "Applied.dll")) &&
+                File.ReadAllText(Path.Combine(app, "Later.dll")) == "not installed by DegenHub",
+                "Recovery removes published additions but leaves files at destinations of additions still staged");
             File.WriteAllText(Path.Combine(app, "coreclr.dll"), "bundled runtime");
             Reject<InvalidDataException>(() => SelfUpdateInstaller.Apply(extracted, app, "0.1.0", "0.2.0"), check, "A framework-dependent package cannot replace a self-contained install");
             check(File.ReadAllText(Path.Combine(app, "DegenHub.App.exe")) == "old exe" && SelfUpdateInstaller.ReadJournal(app) is null, "A refused package changes no files");

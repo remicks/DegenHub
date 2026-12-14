@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.21 (unsigned testing prerelease)
+
+- Preserve files created by another process if a failed or interrupted update never installed them.
+
 ## 0.2.20 (unsigned testing prerelease)
 
 - Require each family-app installer to match a checksum list signed with that app's pinned offline key, and label never-signed older releases in the confirmation.
