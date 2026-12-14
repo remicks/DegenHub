@@ -39,13 +39,31 @@ public sealed partial class MainWindow : ISelfUpdateHost
         rollback.Bind(ContentProperty, new Avalonia.Data.Binding(nameof(model.SelfUpdateRollbackLabel)) { Source = model });
         rollback.Bind(IsVisibleProperty, new Avalonia.Data.Binding(nameof(model.SelfUpdateRollbackAvailable)) { Source = model });
         var row = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8 };
-        row.Children.Add(CommandButton("Check DegenHub updates", model.SelfUpdateCheckCommand, true));
+        row.Children.Add(CommandButton("Check DegenHub updates", model.SelfUpdateCheckCommand));
         row.Children.Add(install); row.Children.Add(rollback); row.Children.Add(manualDownloads);
         row.Children.Add(SetAsideButton(StateFile.UpdateCheckpoint, "Reset update checkpoint", nameof(model.CheckpointUnreadable),
             "The checkpoint remembers the newest signed DegenHub release this PC has seen, so an older signed release can't be passed off as an update. " +
             "Resetting it gives up that protection until the next check records a new one. The unreadable file is renamed and kept, not deleted. " +
             "Signatures, expiry dates and the rule that an update must be newer than this version still apply."));
         return row;
+    }
+    private Control UpdatesPage()
+    {
+        var hub = Panel(Stack(Text("DegenHub updates", "heading"),
+            Text("These updates replace the hub itself. Its Beta and Stable channels are separate from the channels on app cards.", "muted"),
+            Text("Installed: " + DisplayVersion),
+            LabeledValue("Selected channel: ", nameof(model.SelfUpdateChannel), model),
+            LabeledValue("Latest: ", nameof(model.SelfUpdateLatest), model),
+            BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
+            SelfUpdateActions(OpenOfficialLink("Open DegenHub releases", "https://github.com/remicks/DegenHub/releases")),
+            Navigate("DegenHub update settings", "Settings", "UpdatePreferences"),
+            Text("In-app updates require a verified publisher-signed manifest and matching download, plus confirmation. DegenHub's downloadable beta installer is not Windows code-signed.", "muted")));
+        hub.Name = "HubUpdates";
+        var managed = Stack(Text("Installed app updates", "heading"),
+            Text("App cards use their own saved channels. Review all updates builds a plan; each installer still requires approval.", "muted"),
+            CommandButton("Check managed app updates", model.CheckCommand), CatalogPage(false));
+        managed.Name = "ManagedAppUpdates";
+        return Stack(Navigate("Go to DegenHub updates", "Updates", "HubUpdates"), managed, hub);
     }
     public void RestartIntoInstalled(string previousVersion)
     {

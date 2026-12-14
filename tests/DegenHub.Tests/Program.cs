@@ -26,7 +26,7 @@ internal static class Program
         try
         {
             if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
-            if (args.Contains("--startup-tray-checks")) { RunUi(false, false); Console.WriteLine($"PASS: {passed} headless checks."); return 0; }
+            if (args.Contains("--startup-tray-checks")) { RunExperienceChecks(); RunUi(false, false); Console.WriteLine($"PASS: {passed} headless checks."); return 0; }
             RunAsync().GetAwaiter().GetResult();
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -48,6 +48,7 @@ internal static class Program
             AuditRegressionChecks.RunAsync(Check).GetAwaiter().GetResult();
             SupportFeatureChecks.RunAsync(Check).GetAwaiter().GetResult();
             WorkspaceChecks.RunAsync(Check).GetAwaiter().GetResult();
+            RunExperienceChecks();
             if (!args.Contains("--skip-native-ipc")) InstanceChecks.RunAsync(Check).GetAwaiter().GetResult();
             else Console.WriteLine("SKIP: Native named-pipe checks explicitly omitted in this host; normal CI must run them without this option.");
             RunUi(args.Contains("--screenshots"), args.Contains("--performance"));
@@ -160,6 +161,37 @@ internal static class Program
         Check(vm.TrayEnabled && vm.CloseToTray, "Discard restores saved tray preferences");
     }
     private static MainViewModel MakeModel() => new(new FixtureInventory(), new FixtureRelease(), new MemoryStore());
+    private static void RunExperienceChecks()
+    {
+        const string canonical = """{"format":"family-palette","version":1,"accent":"#12ABEF"}""";
+        Check(Encoding.UTF8.GetString(FamilyPaletteFormat.Export("#12abef")) == canonical &&
+            FamilyPaletteFormat.Import(Encoding.UTF8.GetBytes(canonical)) == "#12ABEF", "Shared family palette round trips only the canonical accent");
+        foreach (var bad in new[]
+        {
+            "{", canonical.Replace("family-palette", "other"), canonical.Replace("version\":1", "version\":2"),
+            canonical.Replace("#12ABEF", "#１２ABEF"), canonical.Insert(canonical.Length - 1, ",\"mode\":\"Dark\""),
+            canonical.Insert(canonical.Length - 1, ",\"accent\":\"#FFFFFF\""), canonical + new string(' ', 4096)
+        })
+        {
+            try { FamilyPaletteFormat.Import(Encoding.UTF8.GetBytes(bad)); Check(false, "Reject unsupported palette"); }
+            catch (InvalidDataException) { Check(true, "Reject malformed, oversized or out-of-scope palette data"); }
+        }
+        var store = new MemoryStore();
+        var vm = new MainViewModel(new FixtureInventory(), new FixtureRelease(), store);
+        vm.InitializeAsync(default).GetAwaiter().GetResult();
+        vm.Accent = "#12"; vm.StartInTray = true;
+        vm.SaveSettingsCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(store.Value.StartInTray && store.Value.Accent == "#EAC75F" && vm.Accent == "#12", "Saving settings preserves an invalid unsaved appearance preview without persisting it");
+        vm.Accent = "#12ABEF"; vm.StartInTray = false;
+        vm.SaveAppearanceCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(store.Value.StartInTray && store.Value.Accent == "#12ABEF" && !vm.StartInTray, "Saving appearance preserves an unsaved Settings draft without persisting it");
+        vm.Accent = "#ABCDEF";
+        vm.DiscardSettingsCommand.Execute(null);
+        Check(vm.StartInTray && vm.Accent == "#ABCDEF", "Discard settings does not discard the current appearance preview");
+        vm.StartInTray = false;
+        vm.DiscardAppearanceCommand.Execute(null);
+        Check(!vm.StartInTray && vm.Accent == "#12ABEF", "Discard appearance does not discard Settings edits");
+    }
     private static void RunUi(bool screenshots, bool performance)
     {
         AppBuilder.Configure<DegenHub.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -262,6 +294,7 @@ internal static class Program
         window.Close(); Settle();
         RunTrayUi();
         AppearanceChecks.RunUi(Check, screenshots);
+        RunExperienceUi();
         SetupAvailabilityUiChecks.Run(Check, screenshots);
         WorkspaceUiChecks.Run(Check, screenshots);
         var cacheModel = MakeModel(); var cacheWindow = new MainWindow(cacheModel); cacheWindow.Show(); Settle();
@@ -280,6 +313,44 @@ internal static class Program
             var benchmarkModel = MakeModel(); var benchmarkWindow = new MainWindow(benchmarkModel); benchmarkWindow.Show(); Settle();
             NavigationBenchmark.Run(benchmarkWindow, benchmarkModel); benchmarkWindow.RequestExit(); Settle();
         }
+    }
+    private static void RunExperienceUi()
+    {
+        void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        var vm = MakeModel(); var window = new MainWindow(vm); window.Show(); Settle();
+        vm.Page = "Settings"; Settle();
+        var hubLink = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Open DegenHub updates");
+        hubLink.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        Check(vm.Page == "Updates" &&
+            window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == "ManagedAppUpdates") &&
+            window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == "HubUpdates") &&
+            window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Check DegenHub updates"),
+            "Settings opens a hub update section separate from managed app updates");
+        vm.Page = "Help"; Settle();
+        var help = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "HelpSearch");
+        help.Text = "diagnostics credentials"; Settle();
+        var helpResults = window.GetVisualDescendants().OfType<StackPanel>().Single(t => t.Name == "HelpSearchResults");
+        Check(helpResults.Children.Count(c => c.IsVisible) == 1, "Help searches actionable topic headings and descriptions");
+        var diagnostic = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "HelpDiagnostics");
+        diagnostic.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var dialog = window.OwnedWindows.Single();
+        var preview = dialog.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ExportPreview");
+        Check(preview.IsReadOnly && preview.Text?.Contains("AppData", StringComparison.OrdinalIgnoreCase) == false,
+            "Help opens the existing redacted diagnostics preview without uploading");
+        dialog.Close(); Settle();
+        vm.Page = "About"; Settle();
+        window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "AboutSearch").Text = "GPL";
+        Settle();
+        Check(window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "AboutSearchResults").Children.Count(c => c.IsVisible) == 1,
+            "About searches the version, licenses and privacy topics");
+        vm.Page = "Themes"; Settle();
+        var export = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ExportFamilyPalette");
+        export.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var palette = window.OwnedWindows.Single();
+        Check(palette.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ExportPreview").Text ==
+            """{"format":"family-palette","version":1,"accent":"#EAC75F"}""", "Themes previews just the interoperable accent before Copy or Save file");
+        palette.Close(); Settle();
+        window.RequestExit(); Settle();
     }
     private static void RunTrayUi()
     {

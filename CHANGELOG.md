@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.23 (unsigned testing prerelease)
+
+- Separate settings and appearance drafts, managed-app and hub update checks, and add searchable Help & About with a private diagnostic preview.
+- Share accent-only family palettes separately from full DegenHub appearance profiles.
+
 ## 0.2.22 (unsigned testing prerelease)
 
 - Add opt-in Windows sign-in startup and an independent Start in tray preference for fresh launches.
