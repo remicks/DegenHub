@@ -26,7 +26,13 @@ internal static class MalformedDataTests
         try
         {
             var host = new Host(appFolder); model.SelfUpdateHost = host;
-            self.BadCheck = false; await model.SelfUpdateCheckCommand.ExecuteAsync(null); await model.SelfUpdateInstallCommand.ExecuteAsync(null);
+            self.BadCheck = false;
+            await model.SelfUpdateCheckCommand.ExecuteAsync(null);
+            await model.SelfUpdateInstallCommand.ExecuteAsync(null);
+            check(model.SelfUpdateInstallAvailable && !model.OperationBusy && host.Restarts == 0 &&
+                model.SelfUpdateStatus.Contains("Save or discard"), "Self-update will not restart over an unsaved draft");
+            model.DiscardAppearanceCommand.Execute(null);
+            await model.SelfUpdateInstallCommand.ExecuteAsync(null);
             check(!model.SelfUpdateInstallAvailable && !model.OperationBusy && host.Restarts == 0 && model.SelfUpdateStatus.Contains("not installed") &&
                 File.ReadAllText(Path.Combine(appFolder, "DegenHub.App.exe")) == "fixture", "Invalid update bytes remain a recoverable UI failure and never touch program files");
         }
