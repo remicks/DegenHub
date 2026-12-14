@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.25 (unsigned testing prerelease)
+
+- Show scoped Update Health with session-local timestamps and separate manifest verification.
+- Give Setup recovery steps that distinguish committed files, registration, and optional integration.
+- Preview and explicitly restore a bounded, view-only workspace backup.
+
 ## 0.2.24 (unsigned testing prerelease)
 
 - Stage fresh installs before atomically committing app files and the uninstall file list.

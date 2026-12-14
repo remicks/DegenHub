@@ -165,7 +165,41 @@ internal static class Program
     private static void RunExperienceChecks()
     {
         RunPendingSaveChecks();
+        var healthyApps = new FixtureRelease();
+        var healthyHub = new HealthFixture();
+        var health = new MainViewModel(new FixtureInventory(), healthyApps, new MemoryStore(), healthyHub);
+        health.InitializeAsync(default).GetAwaiter().GetResult();
+        Check(healthyApps.Checks == 0 && healthyHub.Checks == 0, "Default preferences make no startup update requests");
+        health.CheckCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        string lastApps = health.ManagedUpdateLastSuccess;
+        healthyApps.RateLimited = true;
+        health.CheckCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(lastApps != "None this session." && health.ManagedUpdateLastSuccess == lastApps && health.ManagedUpdateHealth.Contains("failed"),
+            "A limited managed-app request cannot replace the last successful timestamp");
+        health.SelfUpdateCheckCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(health.HubUpdateLastSuccess != "None this session." && health.HubUpdateLastVerifiedManifest == "None this session.",
+            "An up-to-date metadata result is not presented as new package verification");
+        healthyHub.Verified = true;
+        health.SelfUpdateCheckCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(health.HubUpdateLastVerifiedManifest != "None this session." && healthyHub.Downloads == 0,
+            "An authenticated manifest updates the trust label without downloading the package");
         RunFreshSetupFileChecks();
+        var safe = new WorkspaceState { Page = "Installed", Filter = "Detected", Sort = "Updates first" };
+        var json = Encoding.UTF8.GetString(WorkspaceBackupFormat.Export(safe with { Window = new(40, 50, 1000, 700) }));
+        Check(WorkspaceBackupFormat.Import(Encoding.UTF8.GetBytes(json)) == safe && !json.Contains("window", StringComparison.OrdinalIgnoreCase),
+            "Workspace format exports only enumerated portable view choices");
+        foreach (var forbidden in new[] { "startup", "channels", "path", "search", "trust", "page" })
+        {
+            var invalid = json.Insert(json.Length - 1, ",\"" + forbidden + "\":\"other\"");
+            try { WorkspaceBackupFormat.Import(Encoding.UTF8.GetBytes(invalid)); Check(false, "Reject extra or duplicate workspace fields"); }
+            catch (InvalidDataException) { Check(true, "Workspace rejects forbidden or duplicate field: " + forbidden); }
+        }
+        try { WorkspaceBackupFormat.Import(Encoding.UTF8.GetBytes(json + new string(' ', WorkspaceBackupFormat.MaximumBytes))); Check(false, "Reject oversized workspace"); }
+        catch (InvalidDataException) { Check(true, "Workspace file is bounded before parsing"); }
+        Check(DegenHub.Setup.SetupRecovery.Describe(true, false, false).Contains("did not confirm") &&
+            DegenHub.Setup.SetupRecovery.Describe(true, true, false).Contains("registration was not confirmed") &&
+            DegenHub.Setup.SetupRecovery.Describe(true, true, true).Contains("optional integration"),
+            "Setup distinguishes interrupted file work, committed files awaiting registration, and optional integration");
         const string canonical = """{"format":"family-palette","version":1,"accent":"#12ABEF"}""";
         Check(Encoding.UTF8.GetString(FamilyPaletteFormat.Export("#12abef")) == canonical &&
             FamilyPaletteFormat.Import(Encoding.UTF8.GetBytes(canonical)) == "#12ABEF", "Shared family palette round trips only the canonical accent");
@@ -270,9 +304,14 @@ internal static class Program
                     "A second Setup cannot write into the same target while the first holds its lease");
             }
             finally { if (ownsLock) setupLock.ReleaseMutex(); }
+            string abandonedStage = Path.Combine(parent, "DegenHub-stage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(abandonedStage);
+            File.WriteAllText(Path.Combine(abandonedStage, "partial.txt"), "interrupted fixture");
             DegenHub.Windows.HubInstallation.InstallFiles(package, destination, parent, "1.0.0");
             Check(DegenHub.Windows.HubInstallation.ReadProgramFiles(destination) is { Count: 2 } &&
-                !Directory.EnumerateDirectories(parent, "DegenHub-stage-*").Any(), "Fresh commit presents app files and uninstall manifest together");
+                Directory.EnumerateDirectories(parent, "DegenHub-stage-*").SequenceEqual([abandonedStage]) &&
+                File.ReadAllText(Path.Combine(abandonedStage, "partial.txt")) == "interrupted fixture",
+                "Retry after interrupted staging commits app files and manifest without touching an unowned stage");
         }
         finally { Directory.Delete(parent, true); }
     }
@@ -401,7 +440,10 @@ internal static class Program
     private static void RunExperienceUi()
     {
         void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
-        var vm = MakeModel(); var window = new MainWindow(vm); window.Show(); Settle();
+        var hubFixture = new HealthFixture();
+        var appFixture = new FixtureRelease();
+        var vm = new MainViewModel(new FixtureInventory(), appFixture, new MemoryStore(), hubFixture);
+        var window = new MainWindow(vm); window.Show(); Settle();
         vm.Page = "Settings"; Settle();
         var hubLink = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Open DegenHub updates");
         hubLink.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
@@ -434,6 +476,43 @@ internal static class Program
         Check(palette.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ExportPreview").Text ==
             """{"format":"family-palette","version":1,"accent":"#EAC75F"}""", "Themes previews just the interoperable accent before Copy or Save file");
         palette.Close(); Settle();
+        vm.Page = "Updates"; Settle();
+        Check(window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == "UpdateHealth") &&
+            vm.ManagedUpdateLastSuccess == "None this session." && vm.HubUpdateLastSuccess == "None this session.",
+            "Update Health renders scopes without initiating an unapproved startup network check");
+        var retryApps = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Retry managed app checks");
+        Check(ReferenceEquals(retryApps.Command, vm.CheckCommand) && retryApps.Command.CanExecute(null), "Managed retry is wired to the managed check command");
+        retryApps.Command!.Execute(null); Settle();
+        Check(vm.ManagedUpdateLastSuccess.Contains("All managed catalog apps") && vm.HubUpdateLastSuccess == "None this session.",
+            "Retry updates only the chosen metadata scope");
+        int managedCalls = appFixture.Checks;
+        var retryHub = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Retry DegenHub check");
+        Check(ReferenceEquals(retryHub.Command, vm.SelfUpdateCheckCommand) && retryHub.Command.CanExecute(null), "Hub retry is wired to the hub check command");
+        retryHub.Command!.Execute(null); Settle();
+        Check(appFixture.Checks == managedCalls && hubFixture.Checks == 1 && hubFixture.Downloads == 0 &&
+            vm.HubUpdateLastSuccess != "None this session." && vm.HubUpdateLastVerifiedManifest == "None this session.",
+            "Hub retry checks only DegenHub metadata and never installs or downloads");
+        vm.Page = "Settings"; Settle();
+        var workspaceBackup = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "WorkspaceBackup");
+        workspaceBackup.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        var backupDialog = window.OwnedWindows.Single();
+        var backupText = backupDialog.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ExportPreview").Text!;
+        Check(WorkspaceBackupFormat.Import(Encoding.UTF8.GetBytes(backupText)).Page == "Updates",
+            "Workspace backup previews the prior page instead of the Settings export location");
+        backupDialog.Close(); Settle();
+        vm.StartInTray = true; vm.Search = "local private search";
+        WorkspaceState restore = new() { Page = "Installed", Filter = "Detected", Sort = "Updates first" };
+        var cancelled = window.PreviewWorkspaceRestoreAsync(restore); Settle();
+        window.OwnedWindows.Single().Close(false); Settle();
+        Check(cancelled.IsCompletedSuccessfully && vm.Page == "Settings" && vm.StartInTray,
+            "Cancel leaves workspace and preference draft untouched");
+        var accepted = window.PreviewWorkspaceRestoreAsync(restore); Settle();
+        window.OwnedWindows.Single().GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Apply view")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
+        Check(accepted.IsCompletedSuccessfully && vm.Page == "Installed" && vm.Filter == "Detected" && vm.Sort == "Updates first" &&
+            vm.StartInTray && !vm.SavedStartInTray && vm.Search == "local private search",
+            "Explicit workspace Apply changes only whitelisted view fields");
+        vm.DiscardSettingsCommand.Execute(null); Settle();
         window.RequestExit(); Settle();
     }
     private static void RunTrayUi()
@@ -580,8 +659,26 @@ internal static class Program
     }
     private sealed class FixtureRelease : IReleaseDiscovery
     {
-        public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken cancellationToken) =>
-            Task.FromResult(new ReleaseResult(new("v1.0.0", V("1.0.0"), false, DateTimeOffset.UnixEpoch, 1024, "Fixture notes"), "Fixture"));
+        public int Checks { get; private set; }
+        public bool RateLimited { get; set; }
+        public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken cancellationToken)
+        {
+            Checks++;
+            return Task.FromResult(RateLimited ? new ReleaseResult(null, "Fixture rate limit") { MetadataAvailable = false } :
+                new ReleaseResult(new("v1.0.0", V("1.0.0"), false, DateTimeOffset.UnixEpoch, 1024, "Fixture notes"), "Fixture"));
+        }
+    }
+    private sealed class HealthFixture : ISelfUpdateService
+    {
+        public int Checks { get; private set; }
+        public int Downloads { get; private set; }
+        public bool Verified { get; set; }
+        public Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken token)
+        {
+            Checks++;
+            return Task.FromResult(new SelfUpdateResult("Fixture", "1.0.0", Verified, Verified) { MetadataCheckSucceeded = true });
+        }
+        public Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken token) { Downloads++; throw new InvalidOperationException("No downloads in this fixture."); }
     }
     private sealed class MemoryStore : IPreferencesStore
     {

@@ -24,3 +24,7 @@ Before enabling executable self-updates, establish signed catalog/manifest trust
 No signing secret, GitHub user credential or Discord webhook belongs in source. No additional secret is needed for the current CI or draft workflow. Release manifests are signed offline with `scripts/Sign-Release.ps1` and the maintainer's key, which never leaves the maintainer's PC. Do not place private signing keys in issues or chat.
 
 The owner explicitly authorized incremental public unsigned testing betas and the configured Discord announcements. That authorization does not enable unattended app installation, pin signing keys or bypass the self-update trust requirements above.
+
+## Update Health
+
+Updates shows separate status and retry controls for managed-app release metadata, DegenHub update checks, and DegenHub manifest verification. The last-success labels are session-local and do not advance on rate limits or failed checks. Metadata lookup does not verify a managed installer; a signed update manifest and matching package hash are separate from Windows publisher signing. The downloadable DegenHub beta installer is not Windows code-signed. Opening this page does not start a check.

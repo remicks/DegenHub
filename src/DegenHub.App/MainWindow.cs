@@ -524,7 +524,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Avalonia.Automation.AutomationProperties.SetName(selfChannel, "DegenHub update channel");
         stack.Children.Add(Panel(Stack(Text("General", "heading"),
             BoundCheck("Remember window position, size, page, filters and sorting", nameof(model.RememberWorkspace)),
-            BoundText(nameof(model.WorkspaceStatus), model, "muted"),
+            BoundText(nameof(model.WorkspaceStatus), model, "muted"), WorkspaceBackupActions(),
             Text("Save applies this option. Turning it off clears remembered window and view data. Search text and unsaved settings are never included. Navigation side and compact navigation are on the Themes page.", "muted"))));
         stack.Children.Add(Panel(Stack(Text("Startup & tray", "heading"),
             BoundCheck("Show DegenHub in the system tray", nameof(model.TrayEnabled)),

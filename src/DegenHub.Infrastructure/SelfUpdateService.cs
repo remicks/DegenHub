@@ -35,8 +35,8 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
             if (result.Release is not { } release)
                 return new(channel == ReleaseChannel.Stable && GitHubReleaseDiscovery.Parse(json, definition, ReleaseChannel.Beta).Release is not null
                     ? "No stable DegenHub release has been published yet; every release so far is a beta. Choose the Beta channel in Settings and save to get in-app updates."
-                    : "No DegenHub release found in the selected channel.", "Unavailable", false, false);
-            if (release.Version.CompareTo(currentVersion) <= 0) return new("You are using the latest version found in this channel.", release.Version.ToString(), false, false);
+                    : "No DegenHub release found in the selected channel.", "Unavailable", false, false) { MetadataCheckSucceeded = true };
+            if (release.Version.CompareTo(currentVersion) <= 0) return new("You are using the latest version found in this channel.", release.Version.ToString(), false, false) { MetadataCheckSucceeded = true };
             if (!verifier.HasTrustedKeys) return new("A newer release is listed, but no trusted publisher key is configured. Downloads and installation are blocked.", release.Version.ToString(), false, false);
             var raw = await transport.GetBytesAsync(AssetUri(release.Tag, "update-manifest.json"), UpdateManifestVerifier.MaximumManifestBytes, deadline.Token).ConfigureAwait(false);
             var signature = await transport.GetBytesAsync(AssetUri(release.Tag, "update-manifest.sig.json"), 2048, deadline.Token).ConfigureAwait(false);

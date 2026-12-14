@@ -2,6 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using DegenHub.Core;
+using DegenHub.Infrastructure;
+using Avalonia.Platform.Storage;
+using System.Text;
 namespace DegenHub.App;
 
 public sealed partial class MainWindow
@@ -88,5 +91,50 @@ public sealed partial class MainWindow
             Dispatcher.UIThread.Post(Close);
         }
     }
+    private Control WorkspaceBackupActions()
+    {
+        var export = new Button { Content = "Preview workspace backup", Name = "WorkspaceBackup" };
+        export.Click += (_, _) => UiErrors.Fire(async () =>
+        {
+            var backup = new WorkspaceState { Page = model.LastWorkspacePage, Filter = model.Filter, Sort = model.Sort };
+            await ShowExportPreviewAsync("Workspace backup", Encoding.UTF8.GetString(WorkspaceBackupFormat.Export(backup)),
+                "DegenHub.workspace.json", "Only the last non-Settings page, catalog filter and sort are included. No paths, searches, permissions, or settings.");
+        });
+        var import = new Button { Content = "Preview workspace restore", Name = "WorkspaceRestore" };
+        import.Click += (_, _) => UiErrors.Fire(async () =>
+        {
+            import.IsEnabled = false;
+            try
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Choose a workspace backup", AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("Workspace backup") { Patterns = ["*.workspace.json"] }]
+                });
+                if (files.Count != 1) return;
+                await using var input = await files[0].OpenReadAsync();
+                var data = new byte[WorkspaceBackupFormat.MaximumBytes + 1]; int used = 0, read;
+                while (used < data.Length && (read = await input.ReadAsync(data.AsMemory(used), lifetime.Token)) > 0) used += read;
+                await PreviewWorkspaceRestoreAsync(WorkspaceBackupFormat.Import(data.AsMemory(0, used)));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+            { model.Status = "Workspace backup could not be read. Choose a valid DegenHub workspace file. No changes were applied."; }
+            finally { import.IsEnabled = true; }
+        });
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        actions.Children.Add(export); actions.Children.Add(import); return actions;
+    }
+
+    public async Task PreviewWorkspaceRestoreAsync(WorkspaceState state)
+    {
+        state.Validate();
+        if (!await ConfirmSelfUpdateOnUiAsync("Restore workspace view?",
+            $"Page: {state.Page}\nFilter: {state.Filter}\nSort: {state.Sort}\n\nOnly these view choices change. Other drafts and settings stay as they are. The choices are remembered on normal exit only if that option is already enabled.",
+            "Apply view", "Workspace restore - DegenHub")) return;
+        model.Filter = state.Filter; model.Sort = state.Sort; model.Page = state.Page;
+        model.Status = "Workspace view applied. No preferences were changed.";
+    }
+
     private bool lastUnminimizedMaximized;
 }

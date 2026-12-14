@@ -251,7 +251,7 @@ public sealed class SetupWindow : Window
         var target = Path.GetFullPath((folder.Text ?? "").Trim()).TrimEnd(Path.DirectorySeparatorChar);
         var temp = Path.Combine(Path.GetTempPath(), "DegenHub-setup-" + Guid.NewGuid().ToString("N"));
         var problems = new List<string>();
-        bool filesChanged = false;
+        bool filesChanged = false, registered = false;
         try
         {
             while (true)
@@ -261,6 +261,9 @@ public sealed class SetupWindow : Window
                 foreach (var process in running) process.Dispose();
                 if (Ask("DegenHub is running from " + target + ".\n\nChoose Exit from its tray menu, then press OK. Press Cancel to stop setup.") != 1) throw new OperationCanceledException();
             }
+            if (File.Exists(Path.Combine(target, HubInstallation.ExecutableName)) &&
+                !string.Equals(install.ExistingFolder(), target, StringComparison.OrdinalIgnoreCase))
+                Log("App files are already present, but Setup could not confirm matching Windows registration. Continue to verify and finish Setup.");
             Directory.CreateDirectory(temp);
             Log("Unpacking DegenHub " + Version + "…"); bar.Value = 10;
             var zip = Path.Combine(temp, "app.zip");
@@ -275,6 +278,7 @@ public sealed class SetupWindow : Window
             Log("Adding the Installed apps entry…");
             bool legacy = install.HasLegacyRegistration();
             install.Register(target, Version);
+            registered = true;
             if (existingFolder is not null)
             {
                 try { WindowsStartup.RelocateOwnedEntry(Path.Combine(existingFolder, HubInstallation.ExecutableName), Path.Combine(target, HubInstallation.ExecutableName)); }
@@ -302,14 +306,14 @@ public sealed class SetupWindow : Window
         catch (OperationCanceledException)
         {
             Log("Setup was cancelled.");
-            doneText.Text = filesChanged ? "Setup stopped after the file installation started. Check the selected folder and run Setup again if needed." : "Setup was cancelled. Nothing was installed.";
+            doneText.Text = "Setup was cancelled. " + SetupRecovery.Describe(filesChanged, InstalledFolder.Length > 0, registered);
             Go(Step.Done);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.SecurityException)
         {
             Log("Setup failed: " + ex.Message);
             doneText.Text = "DegenHub could not be installed:\n" + ex.Message + "\n\n" +
-                (InstalledFolder.Length > 0 ? "App files were installed, but setup could not finish registration. Run Setup again to finish." : filesChanged ? "Setup could not complete file installation. Review the error above before retrying." : "Setup did not start installing app files.");
+                SetupRecovery.Describe(filesChanged, InstalledFolder.Length > 0, registered);
             Go(Step.Done);
         }
         finally

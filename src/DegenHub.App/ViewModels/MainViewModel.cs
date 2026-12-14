@@ -109,7 +109,8 @@ public partial class MainViewModel : ObservableObject
         if (token.IsCancellationRequested) return;
         if (saved.AutomaticAppUpdateChecks && !AutomaticAppCheckCommand.IsRunning) await AutomaticAppCheckCommand.ExecuteAsync(null);
     }
-    partial void OnPageChanged(string value) { OnPropertyChanged(nameof(ShowCatalogFilter)); OnPropertyChanged(nameof(ScopedDirtyText)); RefreshVisible(); }
+    public string LastWorkspacePage { get; private set; } = "Home";
+    partial void OnPageChanged(string value) { if (value != "Settings") LastWorkspacePage = value; OnPropertyChanged(nameof(ShowCatalogFilter)); OnPropertyChanged(nameof(ScopedDirtyText)); RefreshVisible(); }
     partial void OnSearchChanged(string value) => RefreshVisible();
     partial void OnFilterChanged(string value) => RefreshVisible();
     partial void OnSortChanged(string value) => RefreshVisible();
@@ -183,12 +184,15 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException)
         { ApplyInventory(new([], ["Inventory unavailable."])); Status = "Inventory could not be read. No system changes were made."; }
     }
+    [ObservableProperty] private string managedUpdateHealth = "No managed-app check this session.";
+    [ObservableProperty] private string managedUpdateLastSuccess = "None this session.";
     private Task CheckAsync(CancellationToken token) => CheckReleasesAsync(token, false);
     private async Task CheckReleasesAsync(CancellationToken token, bool automatic)
     {
         bool entered = false;
         var options = saved;
-        int failures = 0;
+        int failures = 0, completed = 0;
+        string scope = automatic ? "Detected installed apps" : "All managed catalog apps";
         try
         {
             entered = await releaseCheckGate.WaitAsync(0, token);
@@ -206,6 +210,7 @@ public partial class MainViewModel : ObservableObject
                     var result = await releases.FindAsync(app.Definition, channel, token);
                     if (app.Channel != channel || automatic && !AutomaticOptionsCurrent(options)) continue;
                     app.Release = result.Release; app.ReleaseStatus = result.Status;
+                    if (result.MetadataAvailable) completed++; else failures++;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or TaskCanceledException)
                 {
@@ -216,6 +221,9 @@ public partial class MainViewModel : ObservableObject
             }
             if (automatic && !AutomaticOptionsCurrent(options)) { AutomaticAppCheckStatus = "Scheduled check paused; saved preferences changed."; return; }
             LastChecked = DateTimeOffset.Now.ToString("g");
+            ManagedUpdateHealth = failures > 0 ? $"{scope}: {failures} checks failed; retry this scope."
+                : completed == 0 ? $"{scope}: no current release results were returned." : $"{scope}: {completed} metadata checks completed.";
+            if (failures == 0 && completed > 0) ManagedUpdateLastSuccess = LastChecked + " (" + scope + ")";
             if (automatic) AutomaticAppCheckStatus = failures == 0 ? "Installed-app metadata checked: " + LastChecked : $"{failures} scheduled check(s) failed. The next attempt uses the saved interval.";
             Status = failures == 0 ? "Release checks completed. Each app operation requires your confirmation."
                 : $"{failures} release check(s) failed. No packages were downloaded.";
@@ -226,6 +234,7 @@ public partial class MainViewModel : ObservableObject
             {
                 foreach (var app in Applications.Where(a => a.ReleaseStatus == "Checking.")) app.ReleaseStatus = "Cancelled";
                 Status = "Release checks cancelled.";
+                ManagedUpdateHealth = scope + ": cancelled.";
                 if (automatic) AutomaticAppCheckStatus = "Scheduled check cancelled.";
             }
         }

@@ -33,3 +33,7 @@ An opt-in `dotnet tests/DegenHub.Tests/bin/Release/net10.0-windows/DegenHub.Test
 Full visible desktop/accessibility/high-contrast and 100/125/150/200% mixed-monitor validation, elevated-versus-normal launch behavior, live installers and reboot/crash cases remain pending. The native smoke is not evidence that those cases passed. See Native-Validation-Checklist.md.
 
 Saved app-install profiles and desktop notifications are the following feature increment, not part of this release.
+
+## Backup a workspace view
+
+Settings can preview a portable workspace backup or preview restoring one. The format contains only the last non-Settings page, catalog filter and sort. Window geometry, search text, paths, update/security settings and Windows startup are excluded. Restore changes only the current view after explicit Apply; ordinary workspace persistence still follows the separately saved Remember setting.

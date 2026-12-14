@@ -24,7 +24,7 @@ public sealed class GitHubReleaseDiscovery(HttpClient client) : IReleaseLookup
         request.Headers.UserAgent.ParseAdd("DegenHub"); request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) return new(null, "GitHub rate limit or access restriction. Try again later.");
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) return new(null, "GitHub rate limit or access restriction. Try again later.") { MetadataAvailable = false };
         if (response.StatusCode == HttpStatusCode.NotFound) return new(null, "No matching published release.");
         if ((int)response.StatusCode is >= 300 and < 400) throw new InvalidDataException("Unexpected API redirect blocked.");
         response.EnsureSuccessStatusCode();

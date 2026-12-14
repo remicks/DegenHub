@@ -65,6 +65,8 @@ public partial class MainViewModel
         SelfUpdateRollbackAvailable = journal is not null && journal.ToVersion == SelfUpdateHost!.CurrentVersion;
         SelfUpdateRollbackLabel = journal is null ? "Restore previous version" : "Restore " + journal.FromVersion;
     }
+    [ObservableProperty] private string hubUpdateLastSuccess = "None this session.";
+    [ObservableProperty] private string hubUpdateLastVerifiedManifest = "None this session.";
     private async Task CheckSelfUpdateAsync(CancellationToken token)
     {
         SelfUpdateInstallAvailable = false;
@@ -74,6 +76,12 @@ public partial class MainViewModel
         {
             var result = await selfUpdateService.CheckAsync(channel, token);
             if (channel != SelfUpdateChannel) return;
+            if (result.Authenticated || result.MetadataCheckSucceeded)
+            {
+                var timestamp = DateTimeOffset.Now.ToString("g") + " (" + channel + ")";
+                HubUpdateLastSuccess = timestamp;
+                if (result.Authenticated) HubUpdateLastVerifiedManifest = timestamp;
+            }
             SelfUpdateLatest = result.LatestVersion; SelfUpdateStatus = result.Status; SelfUpdateInstallAvailable = result.Authenticated && result.DownloadAvailable; CheckpointUnreadable = false;
         }
         catch (OperationCanceledException) { SelfUpdateStatus = token.IsCancellationRequested ? "Update check cancelled." : "Update check timed out."; }

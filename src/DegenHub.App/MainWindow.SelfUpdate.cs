@@ -63,7 +63,19 @@ public sealed partial class MainWindow : ISelfUpdateHost
             Text("App cards use their own saved channels. Review all updates builds a plan; each installer still requires approval.", "muted"),
             CommandButton("Check managed app updates", model.CheckCommand), CatalogPage(false));
         managed.Name = "ManagedAppUpdates";
-        return Stack(Navigate("Go to DegenHub updates", "Updates", "HubUpdates"), managed, hub);
+        var health = Panel(Stack(Text("Update Health", "heading"),
+            Text("Check history shown below is for this session only.", "muted"),
+            LabeledValue("Managed-app last successful metadata check: ", nameof(model.ManagedUpdateLastSuccess), model),
+            BoundText(nameof(model.ManagedUpdateHealth), model, "muted"),
+            BoundText(nameof(model.AutomaticAppCheckStatus), model, "muted"),
+            CommandButton("Retry managed app checks", model.CheckCommand),
+            LabeledValue("DegenHub last successful check: ", nameof(model.HubUpdateLastSuccess), model),
+            LabeledValue("DegenHub last verified manifest: ", nameof(model.HubUpdateLastVerifiedManifest), model),
+            BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
+            CommandButton("Retry DegenHub check", model.SelfUpdateCheckCommand),
+            Text("Manual managed-app retry checks the whole catalog; scheduled checks only look at detected installed apps. Metadata checks do not authenticate a managed installer. Signed manifests and package hashes verify updates separately from Windows publisher signing. The DegenHub beta installer is not Windows code-signed.", "muted")));
+        health.Name = "UpdateHealth";
+        return Stack(health, Navigate("Go to DegenHub updates", "Updates", "HubUpdates"), managed, hub);
     }
     public void RestartIntoInstalled(string previousVersion)
     {
