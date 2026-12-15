@@ -1,4 +1,5 @@
-param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]*)?$')][string]$Version = '0.1.2-beta.1')
+param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]*)?$')][string]$Version = '0.1.2-beta.1',
+  [ValidateSet('beta','stable')][string]$Channel = 'beta')
 $ErrorActionPreference = 'Stop'
 $priorHook = $env:DISCORD_WEBHOOK_URL
 $priorSummary = $env:GITHUB_STEP_SUMMARY
@@ -10,7 +11,7 @@ $global:DegenHubTestDraft = $false
 $global:DegenHubTestMissing = $false
 $tag = 'v' + $Version
 $global:DegenHubTestRelease = [pscustomobject]@{
-  draft=$false; prerelease=$true; tag_name=$tag
+  draft=$false; prerelease=($Channel -eq "beta"); tag_name=$tag
   html_url="https://github.com/remicks/DegenHub/releases/tag/$tag"
   published_at='2026-12-02T00:00:00Z'
   assets=@(
@@ -43,7 +44,8 @@ try {
   & (Join-Path $PSScriptRoot 'Announce-Release.ps1') -Tag $tag -Repository remicks/DegenHub -NotesPath $notes
   if ($global:DegenHubTestPosts -ne 1 -or $global:DegenHubTestPayload.allowed_mentions.parse.Count -ne 0 -or $global:DegenHubTestPayload.allowed_mentions.users.Count -ne 0 -or $global:DegenHubTestPayload.allowed_mentions.roles.Count -ne 0) { throw 'Mention safeguard failed.' }
   $embed = $global:DegenHubTestPayload.embeds[0]
-  if ($embed.title -notmatch 'DegenHub' -or $embed.description -notmatch 'Unsigned beta' -or ([regex]::Matches($embed.description,'• ')).Count -ne 3 -or $embed.description.Contains('@everyone') -or $embed.description.Contains('Fourth change') -or $embed.footer.text -notmatch 'Bad Decisions. Great Software.') { throw 'Summary format failed.' }
+  $heading = if ($Channel -eq "beta") { "Unsigned beta" } else { "New release" }
+  if ($embed.title -notmatch 'DegenHub' -or $embed.description -notmatch $heading -or ([regex]::Matches($embed.description,'• ')).Count -ne 3 -or $embed.description.Contains('@everyone') -or $embed.description.Contains('Fourth change') -or $embed.footer.text -notmatch 'Bad Decisions. Great Software.') { throw 'Summary format failed.' }
   $global:DegenHubTestDraft = $true; $blocked = $false
   try { & (Join-Path $PSScriptRoot 'Announce-Release.ps1') -Tag $tag -Repository remicks/DegenHub -NotesPath $notes } catch { $blocked = $true }
   if (-not $blocked -or $global:DegenHubTestPosts -ne 1) { throw 'Draft announcement was not blocked.' }

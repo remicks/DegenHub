@@ -40,9 +40,10 @@ internal static class ReleaseSigningChecks
             script.Contains("RSASignaturePadding]::Pss", StringComparison.Ordinal) && !script.Contains("BEGIN PRIVATE KEY", StringComparison.Ordinal) && !script.Contains("--latest", StringComparison.Ordinal),
             "Sign-Release.ps1 signs the exact manifest bytes with RSA-PSS, writes the same JSON, holds no key and keeps betas as prereleases");
         var workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "beta-release.yml"));
-        check(workflow.Contains("artifacts/beta/update-manifest.json", StringComparison.Ordinal) && workflow.Contains("--draft --prerelease", StringComparison.Ordinal) &&
+        check(workflow.Contains("artifacts/beta/update-manifest.json", StringComparison.Ordinal) && workflow.Contains("--draft --prerelease", StringComparison.Ordinal) && workflow.Contains("DegenHubReleaseChannel", StringComparison.Ordinal) &&
+            workflow.Contains('"' + "manifest" + '"', StringComparison.Ordinal) && script.Contains("Draft prerelease status", StringComparison.Ordinal) &&
             !workflow.Contains("--draft=false", StringComparison.Ordinal) && !workflow.Contains("discord-release.yml", StringComparison.Ordinal),
-            "The beta workflow stops at a draft with an unsigned manifest; publishing and the announcement happen only after offline signing");
+            "The stable and beta flows both stop at a draft with an unsigned manifest; publishing and the announcement happen only after offline signing");
         var announce = File.ReadAllText(Path.Combine(root, "scripts", "Announce-Release.ps1"));
         check(announce.Contains("'update-manifest.sig.json'", StringComparison.Ordinal), "Discord announces a release only once its manifest signature is uploaded");
     }

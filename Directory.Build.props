@@ -4,8 +4,9 @@
     <Deterministic>true</Deterministic><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAudit>true</NuGetAudit><NuGetAuditMode>all</NuGetAuditMode>
-    <!-- A version change on main runs the audited beta publication pipeline. -->
-    <Version>0.2.25</Version><Company>Degenerates Inc.</Company>
+    <!-- A version change on main can build an audited draft. Only the maintainer signs and publishes it. -->
+    <Version>1.0.0</Version><Company>Degenerates Inc.</Company>
+    <DegenHubReleaseChannel>stable</DegenHubReleaseChannel>
     <!-- The .NET runtime bundled into self-contained beta packages. Raise it with each runtime security update. -->
     <BundledRuntimeVersion>10.0.15</BundledRuntimeVersion>
   </PropertyGroup>

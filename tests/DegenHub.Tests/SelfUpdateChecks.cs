@@ -73,6 +73,18 @@ internal static class SelfUpdateChecks
             check(await UpdateCheckpointStore.ForStable(channels).LoadAsync(default) is null, "A Beta checkpoint never blocks a lower-numbered Stable release");
             await new UpdateCheckpointStore(Path.Combine(temp, "legacy")).SaveAsync(new(5, new string('d', 64), now), default);
             check((await UpdateCheckpointStore.ForBeta(Path.Combine(temp, "legacy")).LoadAsync(default))?.Sequence == 5, "Beta continues from the pre-0.2.16 shared checkpoint");
+            AppVersion.TryParse("0.2.25", out var previousBeta);
+            var stable = manifest with { Tag = "v1.0.0", Version = "1.0.0", Sequence = 1_000_000_999,
+                Asset = "DegenHub-1.0.0-win-x64.zip" };
+            var stableBytes = Raw(stable);
+            var transitionBeta = UpdateCheckpointStore.ForBeta(Path.Combine(temp, "beta-to-stable"));
+            await transitionBeta.SaveAsync(new(2_025_999, new('d', 64), now.AddMinutes(-2)), default);
+            using var stableClient = new HttpClient(new UpdateFixture(stableBytes, Sign(stableBytes), package, tag: stable.Tag));
+            var transition = new SelfUpdateService(new(stableClient), verifier, UpdateCheckpointStore.ForStable(Path.Combine(temp, "beta-to-stable")),
+                previousBeta!, Path.Combine(temp, "stable-cache"), betaCheckpoints: transitionBeta);
+            var fromBeta = await transition.CheckAsync(ReleaseChannel.Beta, default);
+            check(fromBeta.Authenticated && fromBeta.LatestVersion == "1.0.0" &&
+                (await transition.DownloadAsync(default)).Version == "1.0.0", "Existing Beta subscribers can authenticate and stage the first stable release without changing preference.");
             var linkTarget = Directory.CreateDirectory(Path.Combine(temp, "real")).FullName;
             var link = Path.Combine(temp, "junction");
             // A junction needs no admin rights, unlike a symbolic link.
@@ -104,14 +116,14 @@ internal static class SelfUpdateChecks
         }
         finally { Directory.Delete(temp, true); }
     }
-    private sealed class UpdateFixture(byte[] manifest, byte[] signature, byte[] package, bool prerelease = false) : HttpMessageHandler
+    private sealed class UpdateFixture(byte[] manifest, byte[] signature, byte[] package, bool prerelease = false, string tag = "v0.2.0") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var path = request.RequestUri!.AbsolutePath;
             var bytes = path.EndsWith("/releases", StringComparison.Ordinal)
-                ? Encoding.UTF8.GetBytes("[{\"tag_name\":\"v0.2.0\",\"draft\":false,\"prerelease\":" + (prerelease ? "true" : "false") + ",\"assets\":[]}]")
+                ? Encoding.UTF8.GetBytes("[{\"tag_name\":\"" + tag + "\",\"draft\":false,\"prerelease\":" + (prerelease ? "true" : "false") + ",\"assets\":[]}]")
                 : path.EndsWith("update-manifest.sig.json", StringComparison.Ordinal) ? signature
                 : path.EndsWith("update-manifest.json", StringComparison.Ordinal) ? manifest : package;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });

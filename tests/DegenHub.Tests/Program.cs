@@ -25,6 +25,22 @@ internal static class Program
         if (args.Length == 4 && args[0] == "--verify-release") return ReleaseSigningChecks.VerifyRelease(args[1], args[2], args[3]);
         try
         {
+            if (args is ["--release-gates"])
+            {
+                SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
+                ReleaseSigningChecks.Run(Check);
+                Console.WriteLine($"PASS: {passed} update and release gates.");
+                return 0;
+            }
+            if (args is ["--installer-family-checks"])
+            {
+                HubInstallationChecks.RunAsync(Check).GetAwaiter().GetResult();
+                AppBuilder.Configure<DegenHub.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                    .WithInterFont().SetupWithoutStarting();
+                HubInstallationChecks.RunUi(Check, false);
+                Console.WriteLine($"PASS: {passed} isolated installer checks.");
+                return 0;
+            }
             if (args.Contains("--instance-checks")) { InstanceChecks.RunAsync(Check).GetAwaiter().GetResult(); return 0; }
             if (args.Contains("--experience-checks")) { RunExperienceChecks(); Console.WriteLine($"PASS: {passed} file and preference checks."); return 0; }
             if (args.Contains("--startup-tray-checks")) { RunExperienceChecks(); RunUi(false, false); Console.WriteLine($"PASS: {passed} headless checks."); return 0; }

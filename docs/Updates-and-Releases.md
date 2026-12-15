@@ -10,7 +10,7 @@ Build and checks runs on main pushes and pull requests. It restores locked depen
 
 Dependabot proposes weekly NuGet and Actions updates. Pull requests still require review; they are not automatically merged.
 
-Publish unsigned beta runs on version changes on main or manual dispatch, using audited checks and self-contained installer/portable packages. All assets and the unsigned update manifest upload to a draft; the maintainer signs the manifest offline and publishes with `scripts/Sign-Release.ps1`. The reusable Discord workflow follows successful publication and requires delivery acknowledgement. See [incremental beta publication](Beta-Publishing.md).
+Prepare DegenHub release draft runs on version changes on main or manual dispatch, using audited checks and self-contained installer/portable packages. The explicit publication channel in Directory.Build.props controls both GitHub prerelease status and signed manifest channel. Beta subscribers can receive a stable release. All assets and the unsigned update manifest upload to a draft; the maintainer signs the manifest offline and publishes with `scripts/Sign-Release.ps1`. The reusable Discord workflow follows successful publication and requires delivery acknowledgement. See [incremental beta publication](Beta-Publishing.md).
 
 ## Auto-update foundation
 
