@@ -4,6 +4,9 @@ using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DegenHub.Setup;
+using DegenHub.Core;
+using DegenHub.Infrastructure;
+using System.Security.Cryptography;
 using DegenHub.Windows;
 using Microsoft.Win32;
 
@@ -40,6 +43,9 @@ internal static class HubInstallationChecks
                 !HubInstallation.IsSafeTarget(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) &&
                 !HubInstallation.IsSafeTarget(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub")) &&
                 HubInstallation.IsSafeTarget(HubInstallation.DefaultFolder), "Setup refuses drive roots, network paths, relative paths, shared folders and the settings folder");
+            var familyRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Degenerate Apps");
+            check(HubInstallation.DefaultFolder == Path.Combine(familyRoot, "DegenHub") && !HubInstallation.IsSafeTarget(familyRoot),
+                "Fresh default is DegenHub's dedicated per-user family child, never the shared parent.");
             var busy = Path.Combine(temp, "busy"); Directory.CreateDirectory(busy); File.WriteAllText(Path.Combine(busy, "other.txt"), "x");
             check(!HubInstallation.IsEmptyOrExistingInstall(busy) && HubInstallation.IsEmptyOrExistingInstall(Path.Combine(temp, "new")), "Setup installs only into an empty folder or an existing DegenHub folder");
 
@@ -56,18 +62,55 @@ internal static class HubInstallationChecks
             Reject(() => HubInstallation.InstallFiles(Package(temp, "v1b.zip", "1"), busy, temp, "1.0.0"), check, "Installing into a folder with unrelated files is refused");
 
             // Update over it: files swap with a backup like an in-app update, and the version follows.
-            HubInstallation.InstallFiles(Package(temp, "v2.zip", "2"), folder, temp, "2.0.0");
-            check(File.ReadAllText(Path.Combine(folder, "DegenHub.App.exe")) == "exe 2" && Directory.Exists(Path.Combine(folder, "_previous-version")), "Setup over an existing install swaps files and keeps a rollback copy");
+            var updateZip = Package(temp, "v2.zip", "2");
+            var staged = SelfUpdateInstaller.Extract(new VerifiedUpdatePackage(updateZip, "2.0.0", new FileInfo(updateZip).Length,
+                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(updateZip))).ToLowerInvariant()), Path.Combine(temp, "staged-update"));
+            SelfUpdateInstaller.Apply(staged, folder, "1.0.0", "2.0.0");
+            check(File.ReadAllText(Path.Combine(folder, "DegenHub.App.exe")) == "exe 2" && Directory.Exists(Path.Combine(folder, "_previous-version")),
+                "The real signed-ZIP apply entry point swaps synthetic files and retains rollback.");
             install.RefreshVersion(folder, "2.0.0");
             using (var key = Registry.CurrentUser.OpenSubKey(install.UninstallKey)) check(key?.GetValue("DisplayVersion") as string == "2.0.0", "In-app updates keep the Installed apps version current");
             install.RefreshVersion(Path.Combine(temp, "elsewhere"), "9.9.9");
             using (var key = Registry.CurrentUser.OpenSubKey(install.UninstallKey)) check(key?.GetValue("DisplayVersion") as string == "2.0.0", "A copy in another folder never changes the registered version");
 
+            var ownExe = Path.Combine(folder, HubInstallation.ExecutableName);
+            var peer = Path.Combine(install.StartMenuFolder, HubInstallation.FamilyFolderName, "LootDrop.lnk");
+            File.WriteAllText(peer, "other app");
+            File.Move(install.StartMenuShortcut, install.LegacyStartMenuShortcut);
+            var oldLink = File.ReadAllBytes(install.LegacyStartMenuShortcut);
+            install.RefreshVersion(folder, "2.0.0");
+            install.RefreshVersion(Path.Combine(temp, "portable-copy"), "2.0.0", updatedFrom: "1.0.0");
+            install.RefreshVersion(folder, "2.0.0", updatedFrom: "0.5.0");
+            check(File.Exists(install.LegacyStartMenuShortcut) && !File.Exists(install.StartMenuShortcut),
+                "Ordinary launch, a portable path and a mismatched journal do not migrate shortcuts.");
+            install.RefreshVersion(folder, "2.0.0", updatedFrom: "1.0.0");
+            check(!File.Exists(install.LegacyStartMenuShortcut) && File.ReadAllBytes(install.StartMenuShortcut).SequenceEqual(oldLink),
+                "An installed update relocates only its exact verified legacy link with its bytes intact.");
+            var foreignExe = Path.Combine(install.DesktopFolder, "OtherApp.exe");
+            File.WriteAllText(foreignExe, "fixture for another app");
+            Shortcut.Create(install.LegacyStartMenuShortcut, foreignExe, install.DesktopFolder, "Other link");
+            var foreignLegacy = File.ReadAllBytes(install.LegacyStartMenuShortcut);
+            install.CreateShortcuts(folder, startMenu: true, desktop: true);
+            check(File.ReadAllBytes(install.LegacyStartMenuShortcut).SequenceEqual(foreignLegacy) && Shortcut.TargetOf(install.StartMenuShortcut) == ownExe,
+                "A same-named link to anything except this exact executable is preserved.");
+            File.Delete(install.StartMenuShortcut);
+            Shortcut.Create(install.StartMenuShortcut, foreignExe, install.DesktopFolder, "Other grouped link");
+            var foreignGrouped = File.ReadAllBytes(install.StartMenuShortcut);
+            Reject(() => install.CreateShortcuts(folder, startMenu: true, desktop: true), check, "A conflicting grouped link blocks replacement.");
+            check(File.ReadAllBytes(install.StartMenuShortcut).SequenceEqual(foreignGrouped) &&
+                File.ReadAllBytes(install.LegacyStartMenuShortcut).SequenceEqual(foreignLegacy) && File.ReadAllText(peer) == "other app",
+                "Conflict leaves the grouped link, foreign legacy link, and all peer shortcuts unchanged.");
+            File.Delete(install.StartMenuShortcut);
+            install.RefreshVersion(folder, "2.0.0", updatedFrom: "1.0.0");
+            check(!File.Exists(install.StartMenuShortcut), "An updater does not create a shortcut when no existing owned link is present.");
+            install.CreateShortcuts(folder, startMenu: true, desktop: true);
             File.WriteAllText(Path.Combine(folder, "my-notes.txt"), "user file");
             install.Uninstall(folder, Path.Combine(temp, "trash1"));
             check(File.Exists(Path.Combine(folder, "my-notes.txt")) && !File.Exists(Path.Combine(folder, "DegenHub.App.exe")) && !Directory.Exists(Path.Combine(folder, "_previous-version")) &&
                 !Directory.Exists(Path.Combine(folder, "licenses")), "Uninstall removes program files and update backups but keeps files it did not install");
             check(install.ExistingFolder() is null && !File.Exists(install.StartMenuShortcut) && !File.Exists(install.DesktopShortcut), "Uninstall removes the Installed apps entry and shortcuts");
+
+            check(File.Exists(install.LegacyStartMenuShortcut) && File.Exists(peer), "Uninstall does not remove foreign same-name or peer shortcuts.");
 
             // An install made by the old Inno Setup installer moves over to the new one.
             var legacy = Fixture(temp, "legacy");
@@ -110,7 +153,8 @@ internal static class HubInstallationChecks
             SetupWindow.ApplyLook(Avalonia.Application.Current!);
             var install = Fixture(temp, "ui");
             var zip = Package(temp, "ui.zip", "1");
-            var window = new SetupWindow(install, Path.Combine(temp, "ui", "DegenHub"), () => File.OpenRead(zip), launchAllowed: false);
+            var destination = Path.Combine(temp, "ui", HubInstallation.FamilyFolderName, "DegenHub");
+            var window = new SetupWindow(install, destination, () => File.OpenRead(zip), launchAllowed: false);
             window.Show();
             void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
             void Wait(Task task) { var until = DateTime.UtcNow.AddSeconds(30); while (!task.IsCompleted && DateTime.UtcNow < until) { Settle(); Thread.Sleep(10); } Settle(); task.GetAwaiter().GetResult(); }
@@ -132,7 +176,7 @@ internal static class HubInstallationChecks
             window.SetFolder("C:\\"); Wait(window.NextAsync()); Settle();
             check(window.CurrentStep == SetupWindow.Step.Options && window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsVisible && t.Text?.StartsWith("Choose a dedicated", StringComparison.Ordinal) == true),
                 "Setup explains an unsafe install folder on the page instead of continuing");
-            window.SetFolder(Path.Combine(temp, "ui", "DegenHub"));
+            window.SetFolder(destination);
             Wait(window.NextAsync());
             window.SetApp("lootdrop", true); Snap("3-Apps");
             check(window.CurrentStep == SetupWindow.Step.Apps && window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Install"), "Your apps page offers the family apps before installing");
@@ -141,9 +185,29 @@ internal static class HubInstallationChecks
                 install.ExistingFolder() == window.InstalledFolder && File.Exists(install.StartMenuShortcut), "Setup installs, registers and adds a Start menu shortcut, then shows All set");
             check(window.DoneText.Contains("review of the apps you picked", StringComparison.Ordinal) && window.LogText.Contains("is ready", StringComparison.Ordinal), "Setup tells the user DegenHub opens a review of the picked apps");
             window.Close(); Settle();
+            // Simulate an earlier installed release whose Start link still lives at the Programs root.
+            File.Move(install.StartMenuShortcut, install.LegacyStartMenuShortcut);
+            var legacyLink = File.ReadAllBytes(install.LegacyStartMenuShortcut);
+            var separateSettings = Path.Combine(temp, "settings");
+            Directory.CreateDirectory(separateSettings);
+            var settings = Path.Combine(separateSettings, "fixture.txt");
+            File.WriteAllText(settings, "keep settings");
+            var inFolder = Path.Combine(destination, "user-note.txt");
+            File.WriteAllText(inFolder, "keep extra");
             var update = new SetupWindow(install, Path.Combine(temp, "unused"), () => File.OpenRead(zip), launchAllowed: false);
             update.Show(); Settle();
             check(update.HeadingText.StartsWith("Update DegenHub", StringComparison.Ordinal), "Setup recognises an existing install and offers to update it");
+            Wait(update.NextAsync());
+            update.SetFolder(Path.Combine(temp, "unused"));
+            Wait(update.NextAsync());
+            Wait(update.NextAsync());
+            check(update.CurrentStep == SetupWindow.Step.Done && update.InstalledFolder == destination &&
+                !Directory.Exists(Path.Combine(temp, "unused")) && install.ExistingFolder() == destination,
+                "Registered Setup updates in place even when given a different fresh default.");
+            check(File.ReadAllText(settings) == "keep settings" && File.ReadAllText(inFolder) == "keep extra",
+                "Existing Setup preserves out-of-install fixture data and unrelated files in the installation.");
+            check(!File.Exists(install.LegacyStartMenuShortcut) &&
+                File.ReadAllBytes(install.StartMenuShortcut).SequenceEqual(legacyLink), "Setup migrates the owned link atomically from the Programs root.");
             update.Close(); Settle();
         }
         finally

@@ -1,11 +1,10 @@
-# DegenHub v0.2.25
+# DegenHub v1.0.0
 
-- **Update Health:** See separate session-only check history and retry managed-app or hub checks without installing anything. A verified update manifest is not the same as Windows publisher signing.
-- **Setup recovery:** See whether Setup confirmed file installation, Windows registration, or optional integration, and what to do next.
-- **Workspace backup:** Preview and restore only the page, filter, and sort. Search text, paths, startup, and trust settings are not exported.
-- The Windows testing installer remains unsigned. The in-app update manifest is signed separately.
+- Fresh installs now default to the current user’s **Degenerate Apps** folder under LocalAppData; existing registered installs update in place and keep their settings and history.
+- DegenHub’s Start menu link moves into **Degenerate Apps** only when its old target is verified. Conflicting or unrelated shortcuts are left alone.
+- This is the first stable release. Beta subscribers can still receive it without changing their settings. Windows Setup remains unsigned; the in-app update manifest is separately publisher-signed.
 
 ## Downloads
 
-- Installer: `DegenHub-Setup-0.2.25-x64.exe`
-- Portable: `DegenHub-0.2.25-win-x64.zip`
+- Installer: `DegenHub-Setup-1.0.0-x64.exe`
+- Portable: `DegenHub-1.0.0-win-x64.zip`

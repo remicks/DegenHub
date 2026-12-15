@@ -2,6 +2,8 @@
 
 DegenHub-Setup is a custom setup program modelled on RustyLlama's. It replaces the Inno Setup installer used up to 0.2.17. It is one self-contained EXE with the portable ZIP embedded, so it needs no .NET runtime and no download. It installs for the current Windows user and never asks for administrator rights.
 
+Fresh setup defaults to %LOCALAPPDATA%\Degenerate Apps\DegenHub. An already registered copy is updated in place; it never moves its binaries or data. DegenHub’s Start menu link belongs in the current user’s **Degenerate Apps** folder. An existing link moves only if it targets that exact install, and a conflicting link is left untouched. Other apps’ shortcuts, desktop placement, and portable copies are unchanged.
+
 ## Look
 
 Setup uses the app's own look. `FamilyStyles.axaml` and `FamilyTheme.cs` are shared with DegenHub.App, so buttons, fields, checkboxes, fonts (Outfit and Source Sans 3) and the Degenerates Gold palette match the app exactly. The window has a brand panel on the left with the DegenHub name, tagline, crown logo and version, and the page on the right with a large heading, a one-line intro, Cancel at the bottom left and Back/Next at the bottom right.

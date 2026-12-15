@@ -2,7 +2,7 @@
 <#
 Signs DegenHub releases for in-app self-updates and publishes them.
 
-The "Publish unsigned beta" workflow builds each release as a draft with an unsigned update-manifest.json. This
+The "Prepare DegenHub release draft" workflow builds each release as a draft with an unsigned update-manifest.json. This
 script runs on the maintainer's PC, where the private signing key lives (never on GitHub). It checks the draft
 against the pushed commit, its SHA256SUMS.txt and the manifest, signs the exact manifest bytes (RSA-PSS SHA-256),
 uploads update-manifest.sig.json and publishes the release, which sends the Discord announcement. DegenHub only
@@ -129,11 +129,15 @@ try {
     $head = (git rev-parse HEAD).Trim(); $remote = (git rev-parse "origin/$Branch").Trim()
     if (git status --porcelain --untracked-files=no) { throw "The working tree has uncommitted changes. Sign only from a clean checkout of $Branch." }
     if ($head -ne $remote) { throw "This checkout ($head) isn't origin/$Branch ($remote)." }
+    [xml]$props = Get-Content -LiteralPath Directory.Build.props -Raw
+    $channel = [string]$props.Project.PropertyGroup.DegenHubReleaseChannel
+    if ([string]$props.Project.PropertyGroup.Version -cne $Version -or $channel -cnotin @('beta', 'stable')) { throw 'Version or publication channel does not match the signed checkout.' }
 } finally { Pop-Location }
 
 $release = gh release view $tag --repo $Repo --json isDraft,isPrerelease,targetCommitish,assets | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $release) { throw "No release $tag found. Wait for the release workflow to finish building the draft." }
 if (-not $release.isDraft) { throw "$tag is already published. Signatures are added only to drafts." }
+if ($release.isPrerelease -ne ($channel -ceq 'beta')) { throw 'Draft prerelease status does not match the release channel in this checkout.' }
 if ($release.targetCommitish -ne $head) { throw "The draft was built from $($release.targetCommitish), not this checkout ($head). Nothing was signed." }
 $assetNames = @($release.assets | ForEach-Object name)
 if ($assetNames -contains $SignatureName) { throw "$tag already has a signature. Delete it by hand only if you're sure it's wrong." }

@@ -46,7 +46,11 @@ public partial class App : Application
             window.EnableSelfUpdates(version!.ToString());
             if (SelfUpdateRestart.UpdatedFrom is { } previous) model.ShowSelfUpdateResult(previous);
             // Keeps the version in Windows Installed apps right after in-app updates and restores.
-            try { new HubInstallation().RefreshVersion(AppContext.BaseDirectory, version!.ToString()); }
+            try
+            {
+                new HubInstallation().RefreshVersion(AppContext.BaseDirectory, version!.ToString(),
+                    SelfUpdateRestart.RecoveryMessage is null ? SelfUpdateRestart.UpdatedFrom : null);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
             if (SelfUpdateRestart.RecoveryMessage is { } recovery) model.SelfUpdateStatus = recovery;
             desktop.MainWindow = window;

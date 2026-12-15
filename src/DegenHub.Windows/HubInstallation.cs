@@ -20,12 +20,14 @@ public sealed class HubInstallation
     public const string LegacyInnoKeyName = "{AEAF7B1C-4E20-4999-AF36-8982E24C8AA8}_is1";
     public const string ManifestName = ".degenhub-files.json";
     private const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
-    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "DegenHub");
+    public const string FamilyFolderName = "Degenerate Apps";
+    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FamilyFolderName, ProductName);
     public string UninstallKey { get; init; } = UninstallRoot + "DegenHub";
     public string LegacyUninstallKey { get; init; } = UninstallRoot + LegacyInnoKeyName;
     public string StartMenuFolder { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
     public string DesktopFolder { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-    public string StartMenuShortcut => Path.Combine(StartMenuFolder, "DegenHub.lnk");
+    public string StartMenuShortcut => Path.Combine(StartMenuFolder, FamilyFolderName, "DegenHub.lnk");
+    public string LegacyStartMenuShortcut => Path.Combine(StartMenuFolder, "DegenHub.lnk");
     public string DesktopShortcut => Path.Combine(DesktopFolder, "DegenHub.lnk");
 
     /// <summary>Folder of an existing install from its Installed apps entry, including one made by the old Inno Setup installer.</summary>
@@ -56,7 +58,7 @@ public sealed class HubInstallation
         catch (ArgumentException) { return false; }
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string[] forbidden = [Path.GetPathRoot(full)!, Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            local, Path.Combine(local, "Programs"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            local, Path.Combine(local, "Programs"), Path.Combine(local, FamilyFolderName), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             // DegenHub's own data folder holds settings and history, never program files.
             Path.Combine(local, "DegenHub")];
@@ -164,12 +166,19 @@ public sealed class HubInstallation
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
     }
     /// <summary>After an in-app update, keeps the Installed apps entry's version current. Only touches an entry for this folder.</summary>
-    public void RefreshVersion(string folder, string version)
+    public void RefreshVersion(string folder, string version, string? updatedFrom = null)
     {
         using var key = Registry.CurrentUser.OpenSubKey(UninstallKey, writable: true);
-        if (key?.GetValue("InstallLocation") is string registered && string.Equals(Path.GetFullPath(registered).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
-            && key.GetValue("DisplayVersion") as string != version)
-            key.SetValue("DisplayVersion", version);
+        if (key?.GetValue("InstallLocation") is not string registered ||
+            !string.Equals(Path.GetFullPath(registered).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
+            !IsSafeTarget(folder)) return;
+        if (key.GetValue("DisplayVersion") as string != version) key.SetValue("DisplayVersion", version);
+        // Existing in-app update/restore paths never move binaries. Relocate only an existing, owned link.
+        if (updatedFrom is not null && SelfUpdateInstaller.ReadJournal(folder) is { Completed: true } completed &&
+            string.Equals(completed.FromVersion, updatedFrom, StringComparison.Ordinal) &&
+            string.Equals(completed.ToVersion, version, StringComparison.Ordinal) &&
+            IsOwnedShortcut(LegacyStartMenuShortcut, folder))
+            EnsureFamilyStartMenuShortcut(folder, "Install, update and manage your Degenerates Inc. apps", allowCreate: false);
     }
 
     /// <summary>
@@ -186,17 +195,70 @@ public sealed class HubInstallation
         Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, false);
     }
 
+    public bool HasOwnedStartMenuShortcut(string folder) =>
+        IsOwnedShortcut(StartMenuShortcut, folder) || IsOwnedShortcut(LegacyStartMenuShortcut, folder);
+
     public void CreateShortcuts(string folder, bool startMenu, bool desktop)
     {
         var exe = Path.Combine(folder, ExecutableName);
         const string description = "Install, update and manage your Degenerates Inc. apps";
-        if (startMenu) Shortcut.Create(StartMenuShortcut, exe, folder, description); else RemoveShortcut(StartMenuShortcut, folder);
+        if (startMenu) EnsureFamilyStartMenuShortcut(folder, description);
+        else
+        {
+            RemoveShortcut(StartMenuShortcut, folder);
+            RemoveShortcut(LegacyStartMenuShortcut, folder);
+        }
         if (desktop) Shortcut.Create(DesktopShortcut, exe, folder, description); else RemoveShortcut(DesktopShortcut, folder);
     }
+
+    private void EnsureFamilyStartMenuShortcut(string folder, string description, bool allowCreate = true)
+    {
+        var exe = Path.Combine(folder, ExecutableName);
+        UpdateCheckpointStore.SafePath(StartMenuShortcut);
+        if (File.Exists(StartMenuShortcut))
+        {
+            if (!IsOwnedShortcut(StartMenuShortcut, folder))
+                throw new IOException("The Degenerate Apps shortcut already belongs to another install or application. No shortcut was replaced.");
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StartMenuShortcut)!);
+            UpdateCheckpointStore.SafePath(StartMenuShortcut);
+            // Preserve the verified old link and its arguments. An atomic no-overwrite move keeps it usable on failure.
+            if (IsOwnedShortcut(LegacyStartMenuShortcut, folder))
+                File.Move(LegacyStartMenuShortcut, StartMenuShortcut);
+            else
+            {
+                if (!allowCreate) return;
+                var staged = Path.Combine(Path.GetDirectoryName(StartMenuShortcut)!, ".DegenHub-" + Guid.NewGuid().ToString("N") + ".lnk");
+                try
+                {
+                    Shortcut.Create(staged, exe, folder, description);
+                    if (!IsOwnedShortcut(staged, folder)) throw new IOException("Setup could not verify the new DegenHub shortcut.");
+                    File.Move(staged, StartMenuShortcut);
+                }
+                finally { try { File.Delete(staged); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            }
+        }
+        if (!IsOwnedShortcut(StartMenuShortcut, folder)) throw new IOException("Setup could not verify the family Start menu shortcut.");
+        RemoveShortcut(LegacyStartMenuShortcut, folder);
+    }
+
+    private static bool IsOwnedShortcut(string link, string folder)
+    {
+        if (!File.Exists(link)) return false;
+        try
+        {
+            UpdateCheckpointStore.SafePath(link);
+            return Shortcut.TargetOf(link) is { } target && Path.IsPathFullyQualified(target) &&
+                string.Equals(Path.GetFullPath(target), Path.GetFullPath(Path.Combine(folder, ExecutableName)), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or COMException) { return false; }
+    }
+
     private static void RemoveShortcut(string link, string folder)
     {
-        if (File.Exists(link) && Shortcut.TargetOf(link) is { } target && target.StartsWith(Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            File.Delete(link);
+        if (IsOwnedShortcut(link, folder)) File.Delete(link);
     }
 
     /// <summary>Where uninstall moves files that are in use: a folder on the same drive, so the move never becomes a copy.</summary>
@@ -245,7 +307,7 @@ public sealed class HubInstallation
         foreach (var dir in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
             try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (IOException) { }
         try { if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); } catch (IOException) { }
-        foreach (var link in new[] { StartMenuShortcut, DesktopShortcut }) RemoveShortcut(link, folder);
+        foreach (var link in new[] { StartMenuShortcut, LegacyStartMenuShortcut, DesktopShortcut }) RemoveShortcut(link, folder);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
         using (var legacy = Registry.CurrentUser.OpenSubKey(LegacyUninstallKey))
             if (legacy?.GetValue("InstallLocation") is string old && string.Equals(Path.GetFullPath(old).TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase))

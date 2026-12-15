@@ -61,6 +61,8 @@ public sealed class SetupWindow : Window
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
         folder.Text = existingFolder ?? defaultFolder;
+        folder.IsReadOnly = existingFolder is not null;
+        if (existingFolder is not null) startMenu.IsChecked = install.HasOwnedStartMenuShortcut(existingFolder);
         desktop.IsChecked = File.Exists(install.DesktopShortcut);
         folder.TextChanged += (_, _) => { if (folder.Text != problemText) folderProblem.IsVisible = false; };
         pages[Step.Welcome] = Welcome(); pages[Step.Options] = Options(); pages[Step.Apps] = AppsPage(); pages[Step.Installing] = Installing(); pages[Step.Done] = Done();
@@ -153,6 +155,7 @@ public sealed class SetupWindow : Window
         };
         var row = new DockPanel(); DockPanel.SetDock(browse, Dock.Right); row.Children.Add(browse); row.Children.Add(folder);
         panel.Children.Add(row); panel.Children.Add(folderProblem);
+        if (existingFolder is not null) panel.Children.Add(Muted("This update keeps the current install folder."));
         panel.Children.Add(Muted("Settings and history are stored separately and are kept when you update or uninstall."));
         startMenu.Margin = new(0, 20, 0, 10); desktop.Margin = new(0, 0, 0, 10);
         panel.Children.Add(startMenu); panel.Children.Add(desktop);
@@ -213,7 +216,7 @@ public sealed class SetupWindow : Window
         {
             case Step.Welcome: Go(Step.Options); break;
             case Step.Options:
-                var path = (folder.Text ?? "").Trim();
+                var path = existingFolder ?? (folder.Text ?? "").Trim();
                 if (!HubInstallation.IsSafeTarget(path)) { Problem("Choose a dedicated local folder for DegenHub, for example " + HubInstallation.DefaultFolder + "."); return; }
                 bool usable;
                 try { usable = HubInstallation.IsEmptyOrExistingInstall(Path.GetFullPath(path)); }
@@ -228,7 +231,7 @@ public sealed class SetupWindow : Window
         }
     }
     public void SetApp(string id, bool selected) => apps[id].IsChecked = selected;
-    public void SetFolder(string path) => folder.Text = path;
+    public void SetFolder(string path) { if (existingFolder is null) folder.Text = path; }
     private string? problemText;
     private void Problem(string text) { problemText = folder.Text; folderProblem.Text = text; folderProblem.IsVisible = true; }
 
@@ -248,7 +251,7 @@ public sealed class SetupWindow : Window
     private async Task InstallAsync()
     {
         work = new CancellationTokenSource();
-        var target = Path.GetFullPath((folder.Text ?? "").Trim()).TrimEnd(Path.DirectorySeparatorChar);
+        var target = existingFolder ?? Path.GetFullPath((folder.Text ?? "").Trim()).TrimEnd(Path.DirectorySeparatorChar);
         var temp = Path.Combine(Path.GetTempPath(), "DegenHub-setup-" + Guid.NewGuid().ToString("N"));
         var problems = new List<string>();
         bool filesChanged = false, registered = false;
@@ -279,12 +282,6 @@ public sealed class SetupWindow : Window
             bool legacy = install.HasLegacyRegistration();
             install.Register(target, Version);
             registered = true;
-            if (existingFolder is not null)
-            {
-                try { WindowsStartup.RelocateOwnedEntry(Path.Combine(existingFolder, HubInstallation.ExecutableName), Path.Combine(target, HubInstallation.ExecutableName)); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
-                { problems.Add("Windows startup: " + ex.Message); Log("Windows startup could not be moved. Review Startup Apps in Windows."); }
-            }
             if (legacy)
             {
                 try { install.RemoveLegacyRegistration(target); Log("Moved the install over from the previous installer."); }
