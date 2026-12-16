@@ -62,6 +62,8 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             throw new InvalidOperationException(FamilyReleaseSignatures.UnsignedRefusal(app, release.Version, action));
         return new(app, action, installed, release, $"{action} {app.Name}");
     }
+    // Exact MSI ProductCode verified from both publisher-signed RMPCS v2.0.3 Setup wrappers.
+    private static readonly Guid Rmpcs230Product = new("71B155E9-51B8-4C5E-A090-2D11A61F4F3F");
     private static string? ReviewedQuietVersion(string appId) => appId switch
     {
         "lootdrop" or "rustyllama" => "1.0.3",
@@ -88,7 +90,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         string previous = plan.App.Id == "rmpcs" ? "2.0.3" : "1.0.2";
         if (current.ToString() != previous)
             return "Quiet mode requires the reviewed preceding installation (" + previous + ").";
-        if (plan.App.Id == "rmpcs" ? installed.Scope != "Machine / MSI" || !Guid.TryParseExact(installed.ProductCode, "B", out _) :
+        if (plan.App.Id == "rmpcs" ? installed.Scope != "Machine / MSI" || !Guid.TryParseExact(installed.ProductCode, "B", out var product) || product != Rmpcs230Product :
             installed.Scope != "Current user" || installed.IsLegacyInstaller || installed.Uninstaller is not null)
             return "This registration requires the regular interactive updater.";
         if (plan.App.Id == "rmpcs")

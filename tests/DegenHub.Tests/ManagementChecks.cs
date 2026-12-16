@@ -177,6 +177,13 @@ internal static class ManagementChecks
                 quietPlan with { Release = Legacy(app, "1.0.4") }, quietPlan with { Release = quietRelease with { Prerelease = true } } })
                 check((await quietService.ExecuteReviewedQuietUpdateAsync(blocked, progress, default)).Skipped && quietRunner.Calls == 0,
                     "Quiet mode refuses unsupported actions, missing/legacy install or unreviewed release pair without running anything");
+            var rmpcsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Degenerates Inc", "RMPCS", rmpcs.Executable);
+            var rmpcsSource = new DetectedInstallation(rmpcs.Id, "2.0.3", rmpcsPath, "Machine / MSI", "Fixture", "{71B155E9-51B8-4C5E-A090-2D11A61F4F3F}");
+            var rmpcsPlan = new ManagementPlan(rmpcs, AppAction.Update, rmpcsSource, Legacy(rmpcs, "2.0.4"), "Fixture");
+            check(quietService.QuietUpdateBlock(rmpcsPlan) is null &&
+                quietService.QuietUpdateBlock(rmpcsPlan with { Installation = rmpcsSource with { ProductCode = Guid.NewGuid().ToString("B") } }) is not null &&
+                quietService.QuietUpdateBlock(rmpcsPlan with { Installation = rmpcsSource with { Path = Path.Combine(root, rmpcs.Executable) } }) is not null,
+                "RMPCS quiet eligibility requires the exact predecessor MSI ProductCode and protected standard location");
             quietRunner.Running = true;
             check((await quietService.ExecuteReviewedQuietUpdateAsync(quietPlan, progress, default)).Skipped && quietRunner.Calls == 0, "Quiet mode skips a running app without killing it");
             quietRunner.Running = false; quietRunner.ExitCode = 1618;
