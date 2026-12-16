@@ -113,7 +113,7 @@ public sealed class WindowsInventory : IInstallationInventory
             if (Path.IsPathFullyQualified(candidate) && Path.GetDirectoryName(Path.GetFullPath(candidate))?.Equals(Path.GetDirectoryName(executable), StringComparison.OrdinalIgnoreCase) == true &&
                 IsInnoUninstallerName(Path.GetFileName(candidate))) uninstaller = candidate;
         }
-        result.Add(new(app.Id, version is { Length: <= 128 } ? version : "Unknown", executable, scope, evidence, productCode, uninstaller, present));
+        result.Add(new(app.Id, version is { Length: <= 128 } ? version : "Unknown", executable, scope, evidence, productCode, uninstaller, present) { IsLegacyInstaller = innoRegistration });
     }
     [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint MsiEnumRelatedProductsW(string upgradeCode, uint reserved, uint index, StringBuilder productCode);

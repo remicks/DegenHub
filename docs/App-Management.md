@@ -31,3 +31,10 @@ Tests use fixture HTTP, temporary non-executable bytes, fake inventory and a fak
 ## Launch confirmation
 
 Clicking Launch skips DegenHub's duplicate prompt only for a standard protected RMPCS machine MSI whose complete runtime matches the publisher build. RMPCS 2.0.0 uses the built-in reviewed inventory hash, offline. For compatible versions starting at 2.0.2, DegenHub gives the exact version's small checksum list and signature a combined three-second deadline. It verifies the pinned RMPCS publisher key and exact release tag, and compares the signed `RMPCS.files.txt` digest to the locally installed file list and runtime. It never downloads an installer, portable ZIP, or the standalone inventory on Launch and keeps only the last verified tag in memory. Missing proof (including offline later versions without a verified reference in this session), changed files, extra runtime content, or unsupported installs retain the Launch prompt. LootDrop and RustyLlama do not have equivalent launch proof. Windows permission prompts still apply, and nothing starts automatically after updating.
+
+
+### Reviewed quiet updates
+
+Open **Review quiet updates** to opt into a single, exact batch. The review lists the current installation, target version, installer digest and skipped reasons. No decision is saved for later batches. Ordinary **Review all updates** is unchanged. DegenHub checks publisher signatures and hashes before native execution, checks for conflicts again, and never switches to an interactive installer if the quiet mode is refused.
+
+The quiet contract is reviewed for the standard RMPCS MSI (2.0.3 to 2.0.4) and registered current-user LootDrop and RustyLlama (1.0.2 to 1.0.3). Other versions and legacy, relocated machine, or unsupported registrations keep the ordinary update path. Windows can still prompt for administrator permission for RMPCS. Busy apps are skipped, and an unconfirmed result, declined Windows permission or restart requirement stops the remaining plan. A native operation already under way is not force-terminated or replayed.

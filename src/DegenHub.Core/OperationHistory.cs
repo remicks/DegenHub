@@ -1,6 +1,6 @@
 namespace DegenHub.Core;
 
-public enum OperationStage { Preparing, Downloading, AwaitingConsent, StartingNative, Verifying, Completed, Cancelled, Failed, NeedsReview, Reviewed }
+public enum OperationStage { Preparing, Downloading, AwaitingConsent, StartingNative, Verifying, Completed, Cancelled, Failed, NeedsReview, Reviewed, QuietReviewAccepted }
 public sealed record OperationEntry(Guid Id, string AppId, AppAction Action, string? PreviousVersion, string? TargetVersion,
     DateTimeOffset StartedUtc, DateTimeOffset UpdatedUtc, OperationStage Stage, string? NativeFileName = null, int? ExitCode = null, bool RestartRequired = false)
 {
@@ -34,7 +34,8 @@ public sealed record OperationEntry(Guid Id, string AppId, AppAction Action, str
     }
     public bool CanAdvanceTo(OperationStage next) => !IsFinal && (next == OperationStage.Reviewed || Stage switch {
         OperationStage.Preparing => next is OperationStage.Downloading or OperationStage.AwaitingConsent or OperationStage.Failed or OperationStage.Cancelled,
-        OperationStage.Downloading => next is OperationStage.AwaitingConsent or OperationStage.Failed or OperationStage.Cancelled,
+        OperationStage.Downloading => next is OperationStage.AwaitingConsent or OperationStage.QuietReviewAccepted or OperationStage.Failed or OperationStage.Cancelled,
+        OperationStage.QuietReviewAccepted => next is OperationStage.StartingNative or OperationStage.Failed or OperationStage.Cancelled,
         OperationStage.AwaitingConsent => next is OperationStage.StartingNative or OperationStage.Failed or OperationStage.Cancelled,
         OperationStage.StartingNative => next is OperationStage.Verifying or OperationStage.Completed or OperationStage.Cancelled or OperationStage.NeedsReview,
         OperationStage.Verifying => next is OperationStage.Completed or OperationStage.NeedsReview,

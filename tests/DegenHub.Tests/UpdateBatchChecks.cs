@@ -31,6 +31,13 @@ internal static class UpdateBatchChecks
         f = await Create(); await f.Model.ReviewUpdateBatchAsync();
         check(f.Manager.Executed == 3 && f.Manager.MaximumActive == 1 && f.Consent.Individual == 3 && f.Model.UpdateBatchOutcomes.All(o => o.State == "Completed"), "Reviewed updates execute sequentially with individual consent and outcomes");
         check(!f.Model.OperationBusy && f.Model.Status.Contains("completed: 3"), "Finished plans release the operation guard and report their outcomes");
+        f = await Create(); f.Consent.ApprovePlan = false;
+        await f.Model.ReviewQuietUpdateBatchAsync();
+        check(f.Consent.QuietPlans == 1 && f.Consent.Plans == 0 && f.Consent.Individual == 0 && f.Manager.QuietExecuted == 0, "Unapproved quiet review makes no execution request");
+        f = await Create();
+        await f.Model.ReviewQuietUpdateBatchAsync();
+        check(f.Consent.QuietPlans == 1 && f.Consent.QuietSkipped == 2 && f.Consent.Plans == 0 && f.Consent.Individual == 0 && f.Manager.QuietExecuted == 1 &&
+            f.Model.UpdateBatchOutcomes.Count(o => o.State == "Skipped") == 2, "Quiet review executes only eligible updates and never uses generic or per-app consent");
         f = await Create(); f.Consent.DeclineIndividualAt = 2; await f.Model.ReviewUpdateBatchAsync();
         check(f.Manager.Executed == 2 && f.Model.UpdateBatchOutcomes[0].State == "Completed" && f.Model.UpdateBatchOutcomes[1].State == "Stopped" && f.Model.UpdateBatchOutcomes[2].State == "Not started", "Declining one app stops the remainder while preserving completed results");
         f = await Create(); f.Manager.RestartAt = 1; await f.Model.ReviewUpdateBatchAsync();
@@ -63,18 +70,22 @@ internal static class UpdateBatchChecks
         public Task<(Preferences Value, string? Warning)> LoadAsync(CancellationToken token) => Task.FromResult((value, (string?)null));
         public Task SaveAsync(Preferences next, CancellationToken token) => Task.CompletedTask;
     }
-    private sealed class Consent : IManagementConsent, IUpdateBatchConsent
+    private sealed class Consent : IManagementConsent, IUpdateBatchConsent, IQuietUpdateBatchConsent
     {
-        public bool ApprovePlan = true; public int Plans, Individual, DeclineIndividualAt; public Action? OnPlan; public TaskCompletionSource? Pending;
+        public bool ApprovePlan = true; public int Plans, QuietPlans, QuietSkipped, Individual, DeclineIndividualAt; public Action? OnPlan; public TaskCompletionSource? Pending;
         public async Task<bool> ConfirmUpdateBatchAsync(IReadOnlyList<UpdateBatchStep> steps)
         { Plans++; if (Pending is not null) await Pending.Task; OnPlan?.Invoke(); return ApprovePlan; }
+        public Task<bool> ConfirmQuietUpdateBatchAsync(IReadOnlyList<UpdateBatchStep> steps, IReadOnlyList<UpdateBatchOutcome> skipped) { QuietPlans++; QuietSkipped = skipped.Count; return Task.FromResult(ApprovePlan); }
         public Task<bool> ConfirmAsync(ManagementPlan plan, string details) => Task.FromResult(++Individual != DeclineIndividualAt);
     }
-    private sealed class Manager : IAppManagement
+    private sealed class Manager : IAppManagement, IQuietUpdateManagement
     {
-        public int Prepared, Executed, MaximumActive, FailPrepareAt, FailExecuteAt, RestartAt; private int active; public string Target = "1.0.0"; public bool SubstituteIdentity;
+        public int Prepared, Executed, QuietExecuted, MaximumActive, FailPrepareAt, FailExecuteAt, RestartAt; private int active; public string Target = "1.0.0"; public bool SubstituteIdentity;
         public Task<ManagementPlan> PrepareAsync(AppDefinition app, AppAction action, ReleaseChannel channel, IProgress<ManagementProgress> progress, CancellationToken token)
         { token.ThrowIfCancellationRequested(); if (++Prepared == FailPrepareAt) throw new InvalidDataException("Fixture metadata failure"); return Task.FromResult(Plan(SubstituteIdentity ? BuiltInCatalog.Applications[1] : app, Target)); }
+        public string? QuietUpdateBlock(ManagementPlan plan) => plan.App.Id == "lootdrop" ? null : "Not a supported fixture";
+        public Task<ManagementResult> ExecuteReviewedQuietUpdateAsync(ManagementPlan plan, IProgress<ManagementProgress> progress, CancellationToken token)
+        { QuietExecuted++; return Task.FromResult(new ManagementResult(true, false, "Fixture completed")); }
         public async Task<ManagementResult> ExecuteAsync(ManagementPlan plan, IManagementConsent consent, IProgress<ManagementProgress> progress, CancellationToken token)
         {
             token.ThrowIfCancellationRequested(); Executed++; MaximumActive = Math.Max(MaximumActive, ++active);

@@ -17,7 +17,7 @@ using DegenHub.Windows;
 
 namespace DegenHub.App;
 
-public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatchConsent
+public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatchConsent, IQuietUpdateBatchConsent
 {
     private static string DisplayVersion => HubVersion.Current ?? "Development";
     private readonly MainViewModel model;
@@ -355,6 +355,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         updateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
         updateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewUpdateBatchAsync()); Grid.SetColumn(updateAll, 1); counts.Children.Add(updateAll);
         stack.Children.Add(counts);
+        var quietUpdateAll = new Button { Content = "Review quiet updates", Name = "ReviewQuietUpdates", HorizontalAlignment = HorizontalAlignment.Right };
+        quietUpdateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
+        quietUpdateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewQuietUpdateBatchAsync());
+        stack.Children.Add(quietUpdateAll);
         var apps = new ItemsControl { ItemsSource = model.VisibleApplications,
             ItemTemplate = new FuncDataTemplate<AppCardViewModel>((app, _) => app is null ? new Border() : AppCard(app)) };
         stack.Children.Add(apps);

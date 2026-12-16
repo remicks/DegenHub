@@ -25,6 +25,13 @@ internal static class Program
         if (args.Length == 4 && args[0] == "--verify-release") return ReleaseSigningChecks.VerifyRelease(args[1], args[2], args[3]);
         try
         {
+            if (args is ["--quiet-update-checks"])
+            {
+                ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
+                UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
+                Console.WriteLine($"PASS: {passed} management and batch checks.");
+                return 0;
+            }
             if (args is ["--release-gates"])
             {
                 SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
