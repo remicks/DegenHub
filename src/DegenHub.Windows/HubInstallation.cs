@@ -80,7 +80,8 @@ public sealed class HubInstallation
         UpdateCheckpointStore.SafePath(parent);
         Directory.CreateDirectory(parent);
         var lockKey = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.ToUpperInvariant())));
-        using var gate = new Mutex(false, @"Global\DegenHub.Setup." + lockKey);
+        // Per session: installs are per user, and a Global name could be taken first by any other session to block Setup.
+        using var gate = new Mutex(false, @"Local\DegenHub.Setup." + lockKey);
         bool entered = false;
         try
         {

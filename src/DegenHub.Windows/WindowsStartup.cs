@@ -62,19 +62,6 @@ public sealed class WindowsStartup(string executable) : IWindowsStartup
             throw new InvalidOperationException("Choose an installed DegenHub copy in a short local path for Windows startup.");
     }
 
-    public static void RelocateOwnedEntry(string previousExecutable, string newExecutable)
-    {
-        if (string.Equals(previousExecutable, newExecutable, StringComparison.OrdinalIgnoreCase)) return;
-        using var key = Registry.CurrentUser.OpenSubKey(KeyPath, writable: true);
-        if (key is null) return;
-        var value = key.GetValue(EntryName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-        var previous = new WindowsStartup(previousExecutable);
-        if (!previous.Matches(value)) return;
-        var command = Command(newExecutable);
-        RequireUsable(newExecutable, command);
-        key.SetValue(EntryName, command, RegistryValueKind.String);
-    }
-
     private bool Matches(object? value) =>
         value is string text && string.Equals(text, Command(executable), StringComparison.OrdinalIgnoreCase);
 

@@ -310,7 +310,7 @@ internal static class Program
             }
             File.Delete(Path.Combine(destination, "notes.txt"));
             var lockKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(destination.ToUpperInvariant())));
-            using var setupLock = new Mutex(true, @"Global\DegenHub.Setup." + lockKey, out bool ownsLock);
+            using var setupLock = new Mutex(true, @"Local\DegenHub.Setup." + lockKey, out bool ownsLock);
             try
             {
                 Check(ownsLock && Task.Run(() =>
