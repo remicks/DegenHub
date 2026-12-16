@@ -34,6 +34,17 @@ internal static class HistoryChecks
             check(true, "LootDrop uninstall history accepts its new --uninstall program and an older install's uninsNNN.exe");
             try { (entry with { AppId = "rustyllama", Action = AppAction.Uninstall, TargetVersion = null, Stage = OperationStage.StartingNative, NativeFileName = "unins000.exe" }).Validate(); check(false, "Inno uninstall identity"); }
             catch (InvalidDataException) { check(true, "Only apps that used Inno Setup accept an uninsNNN.exe in their history"); }
+            var verified = new OperationEntry(Guid.NewGuid(), "rmpcs", AppAction.Launch, "2.0.0", "2.0.0", now, now, OperationStage.Preparing);
+            await store.SaveAsync(verified, default);
+            check(!verified.CanAdvanceTo(OperationStage.StartingNative) && !entry.CanAdvanceTo(OperationStage.VerifiedLaunchAccepted),
+                "Journal still rejects a direct native start or using verified Launch to approve an install");
+            verified = verified with { Stage = OperationStage.VerifiedLaunchAccepted };
+            await store.SaveAsync(verified, default);
+            verified = verified with { Stage = OperationStage.StartingNative, NativeFileName = "RMPCS.exe" };
+            await store.SaveAsync(verified, default);
+            await store.SaveAsync(verified with { Stage = OperationStage.Completed }, default);
+            check((await store.ReadAsync(default)).Single(e => e.Id == verified.Id).IsFinal,
+                "Verified Launch can persist its approval, native boundary and completion without a second consent");
             for (int i = 1; i <= 70; i++)
             {
                 var item = entry with { Id = Guid.NewGuid(), StartedUtc = now.AddTicks(i), UpdatedUtc = now.AddTicks(i) };

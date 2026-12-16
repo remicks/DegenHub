@@ -24,7 +24,15 @@ public static class DownloadMetrics
         return progress with { BytesPerSecond = rate, EstimatedRemaining = TimeSpan.FromSeconds(seconds) };
     }
 }
-public sealed record ManagementResult(bool Completed, bool RestartRequired, string Message);
+public sealed record ManagementResult(bool Completed, bool RestartRequired, string Message)
+{
+    public bool Skipped { get; init; }
+}
+public interface IQuietUpdateManagement
+{
+    string? QuietUpdateBlock(ManagementPlan plan);
+    Task<ManagementResult> ExecuteReviewedQuietUpdateAsync(ManagementPlan plan, IProgress<ManagementProgress> progress, CancellationToken token);
+}
 public interface IAppManagement
 {
     Task<ManagementPlan> PrepareAsync(AppDefinition app, AppAction action, ReleaseChannel channel, IProgress<ManagementProgress> progress, CancellationToken token);

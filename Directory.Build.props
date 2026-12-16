@@ -5,7 +5,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAudit>true</NuGetAudit><NuGetAuditMode>all</NuGetAuditMode>
     <!-- A version change on main can build an audited draft. Only the maintainer signs and publishes it. -->
-    <Version>1.0.4</Version><Company>Degenerates Inc.</Company>
+    <Version>1.0.5</Version><Company>Degenerates Inc.</Company>
     <DegenHubReleaseChannel>stable</DegenHubReleaseChannel>
     <!-- The .NET runtime bundled into self-contained beta packages. Raise it with each runtime security update. -->
     <BundledRuntimeVersion>10.0.15</BundledRuntimeVersion>

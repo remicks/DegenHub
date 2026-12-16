@@ -34,7 +34,7 @@ public sealed class NativeRunner : INativeRunner
 
 /// <summary>Interactive, user-confirmed management of the family apps. Nothing here runs unattended.</summary>
 public sealed class WindowsAppManagement(IInstallationInventory inventory, IReleaseLookup releases,
-    ManagedPackageDownload downloads, INativeRunner runner, IOperationHistoryStore history) : IAppManagement, IManagementActivity
+    ManagedPackageDownload downloads, INativeRunner runner, IOperationHistoryStore history) : IAppManagement, IManagementActivity, IQuietUpdateManagement
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     public async Task<ManagementPlan> PrepareAsync(AppDefinition app, AppAction action, ReleaseChannel channel,
@@ -62,8 +62,62 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             throw new InvalidOperationException(FamilyReleaseSignatures.UnsignedRefusal(app, release.Version, action));
         return new(app, action, installed, release, $"{action} {app.Name}");
     }
-    public async Task<ManagementResult> ExecuteAsync(ManagementPlan plan, IManagementConsent consent,
-        IProgress<ManagementProgress> progress, CancellationToken token)
+    // Exact MSI ProductCode verified from both publisher-signed RMPCS v2.0.3 Setup wrappers.
+    private static readonly Guid Rmpcs230Product = new("71B155E9-51B8-4C5E-A090-2D11A61F4F3F");
+    private static string? ReviewedQuietVersion(string appId) => appId switch
+    {
+        "lootdrop" or "rustyllama" => "1.0.3",
+        "rmpcs" => "2.0.4",
+        _ => null
+    };
+
+    public string? QuietUpdateBlock(ManagementPlan plan)
+    {
+        if (plan.Action != AppAction.Update || !BuiltInCatalog.Applications.Contains(plan.App) ||
+            plan.Release is not { Prerelease: false } release || release.Version.Prerelease.Length != 0 ||
+            release.Version.ToString() != ReviewedQuietVersion(plan.App.Id))
+            return "This exact release does not support quiet updates.";
+        PackagePolicy.Validate(plan.App, release);
+        if (!FamilyReleaseSignatures.RequiresSignature(plan.App, release.Version))
+            return "Quiet updates require a publisher-signed release.";
+        if (plan.Installation is not { ExecutablePresent: true } installed || installed.AppId != plan.App.Id ||
+            !PackagePolicy.TryInstalledVersion(installed.Version, out var current) || current is null ||
+            current.Prerelease.Length != 0 || release.Version.CompareTo(current) <= 0 ||
+            !Path.IsPathFullyQualified(installed.Path) || installed.Path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            Path.GetFullPath(installed.Path) != installed.Path ||
+            !Path.GetFileName(installed.Path).Equals(plan.App.Executable, StringComparison.OrdinalIgnoreCase))
+            return "The current installation cannot be matched safely.";
+        string previous = plan.App.Id == "rmpcs" ? "2.0.3" : "1.0.2";
+        if (current.ToString() != previous)
+            return "Quiet mode requires the reviewed preceding installation (" + previous + ").";
+        if (plan.App.Id == "rmpcs" ? installed.Scope != "Machine / MSI" || !Guid.TryParseExact(installed.ProductCode, "B", out var product) || product != Rmpcs230Product :
+            installed.Scope != "Current user" || installed.IsLegacyInstaller || installed.Uninstaller is not null)
+            return "This registration requires the regular interactive updater.";
+        if (plan.App.Id == "rmpcs")
+        {
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (!Path.IsPathFullyQualified(programFiles) || !installed.Path.Equals(
+                Path.Combine(programFiles, WindowsInventory.RmpcsVendorFolder, WindowsInventory.RmpcsFolderName, plan.App.Executable), StringComparison.OrdinalIgnoreCase))
+                return "Quiet mode needs the standard protected machine installation.";
+        }
+        else
+        {
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(profile) || !installed.Path.StartsWith(Path.TrimEndingDirectorySeparator(profile) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return "Quiet mode needs the registered current-user install inside your Windows profile.";
+        }
+        if (runner.IsRunning(plan.App.Executable)) return "Close the app before trying a quiet update.";
+        return null;
+    }
+
+    public Task<ManagementResult> ExecuteAsync(ManagementPlan plan, IManagementConsent consent,
+        IProgress<ManagementProgress> progress, CancellationToken token) => ExecuteCoreAsync(plan, consent, progress, token, quiet: false);
+
+    public Task<ManagementResult> ExecuteReviewedQuietUpdateAsync(ManagementPlan plan,
+        IProgress<ManagementProgress> progress, CancellationToken token) => ExecuteCoreAsync(plan, null, progress, token, quiet: true);
+
+    private async Task<ManagementResult> ExecuteCoreAsync(ManagementPlan plan, IManagementConsent? consent,
+        IProgress<ManagementProgress> progress, CancellationToken token, bool quiet)
     {
         if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("Another application operation is still active.");
         string? package = null;
@@ -93,8 +147,9 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             if ((await history.ReadAsync(token).ConfigureAwait(false)).Any(e => !e.IsFinal))
                 throw new InvalidOperationException("An unfinished operation needs review in Downloads before another program can start.");
             if (!BuiltInCatalog.Applications.Contains(plan.App)) throw new InvalidDataException("Unsupported application.");
+            if (quiet && QuietUpdateBlock(plan) is { } blocked) return new(false, false, blocked) { Skipped = true };
             PackagePolicy.ValidateOperation(plan.Action, plan.Installation, plan.Release);
-            await RecheckAsync(plan, token).ConfigureAwait(false);
+            await RecheckAsync(plan, token, checkRunning: !quiet).ConfigureAwait(false);
             string? previous = PackagePolicy.TryInstalledVersion(plan.Installation?.Version, out var parsed) ? parsed!.ToString() : null;
             var now = DateTimeOffset.UtcNow;
             entry = new(Guid.NewGuid(), plan.App.Id, plan.Action, previous, plan.Action == AppAction.Uninstall ? null : plan.Release?.Version.ToString() ?? previous, now, now, OperationStage.Preparing);
@@ -109,7 +164,12 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                     throw new InvalidDataException(FamilyReleaseSignatures.UnsignedRefusal(plan.App, plan.Release.Version, plan.Action));
                 package = await downloads.DownloadAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
             }
-            var command = Command(plan, package);
+            if (quiet)
+            {
+                if (publisher != PublisherCheck.Signed) throw new InvalidDataException("Quiet update requires a verified publisher signature.");
+                await StageAsync(OperationStage.QuietReviewAccepted, token).ConfigureAwait(false);
+            }
+            var command = quiet ? QuietCommand(plan, package!) : Command(plan, package);
             if (plan.Action == AppAction.Launch) progress.Report(new(plan.App.Name, "Checking the installed program"));
             using var launchProof = plan.Action == AppAction.Launch
                 ? await Task.Run(() => ManagedLaunchProof.TryAcquireAsync(plan, (version, cancel) => downloads.SignedRmpcsRuntimeDigestAsync(plan.App, version, cancel), token), token).ConfigureAwait(false) : null;
@@ -125,27 +185,41 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 : plan.Action == AppAction.Launch
                     ? "This opens the locally registered application, not its installer. DegenHub could not authenticate the installed program as a reviewed publisher build. Continue only if you recognize the app and its location. Windows may separately ask for permission."
                     : "This runs the locally registered uninstall program. Its publisher identity is not authenticated. Review any data-removal choices in its window.";
-            if (launchProof is null)
+            if (!quiet && launchProof is null)
             {
                 progress.Report(new(plan.App.Name, "Awaiting your confirmation"));
                 await StageAsync(OperationStage.AwaitingConsent, token).ConfigureAwait(false);
-                if (!await consent.ConfirmAsync(plan, details).ConfigureAwait(false))
+                if (!await consent!.ConfirmAsync(plan, details).ConfigureAwait(false))
                     return await FinishAsync(new(false, false, "Cancelled. No program was started."), OperationStage.Cancelled).ConfigureAwait(false);
             }
-            else progress.Report(new(plan.App.Name, "Installed publisher build verified"));
+            else if (launchProof is not null)
+            {
+                progress.Report(new(plan.App.Name, "Installed publisher build verified"));
+                await StageAsync(OperationStage.VerifiedLaunchAccepted, token).ConfigureAwait(false);
+            }
             token.ThrowIfCancellationRequested();
-            await RecheckAsync(plan, token).ConfigureAwait(false);
+            await RecheckAsync(plan, token, checkRunning: !quiet).ConfigureAwait(false);
             using var held = package is null ? null : new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (held is not null && Convert.ToHexString(await SHA256.HashDataAsync(held, token).ConfigureAwait(false)).ToLowerInvariant() != plan.Release!.Installer!.Sha256)
                 throw new InvalidDataException("The downloaded installer changed. Execution blocked.");
             CheckPath(command.Path);
+            if (quiet)
+            {
+                CheckPath(plan.Installation!.Path);
+                if (runner.IsRunning(plan.App.Executable))
+                    return await FinishAsync(new(false, false, "The app started during preparation. Nothing ran.") { Skipped = true }, OperationStage.Cancelled).ConfigureAwait(false);
+            }
             // Persist the boundary BEFORE starting the process. Recovery never replays this record.
             await StageAsync(OperationStage.StartingNative, token, Path.GetFileName(command.Path)).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             nativeMayHaveStarted = true;
-            progress.Report(new(plan.App.Name, plan.Action == AppAction.Launch ? "Launching application" : "Native setup is open — use its window to continue or cancel"));
+            progress.Report(new(plan.App.Name, plan.Action == AppAction.Launch ? "Launching application" : quiet ? "Waiting for quiet updater" : "Native setup is open — use its window to continue or cancel"));
             int code = await runner.RunAsync(command, plan.Action != AppAction.Launch).ConfigureAwait(false);
             if (code == NativeRunner.ElevationDeclined) return await FinishAsync(new(false, false, "Windows permission was declined, so nothing ran."), OperationStage.Cancelled, code).ConfigureAwait(false);
+            if (quiet && code == 1618)
+                return await FinishAsync(new(false, false, "The app or another installer is busy. No update was started.") { Skipped = true }, OperationStage.Cancelled, code).ConfigureAwait(false);
+            if (quiet && code == 1641)
+                return await FinishAsync(new(false, true, "The updater reported an unexpected restart. Review the operation in Downloads."), OperationStage.NeedsReview, code).ConfigureAwait(false);
             // A launched app is not waited for, so there is no exit code to record.
             if (plan.Action == AppAction.Launch) return await FinishAsync(new(true, false, plan.App.Name + " launched."), OperationStage.Completed).ConfigureAwait(false);
             if (IsCancelCode(plan.App, code)) return await FinishAsync(new(false, false, "Native setup was cancelled."), OperationStage.Cancelled, code).ConfigureAwait(false);
@@ -153,6 +227,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             await StageAsync(OperationStage.Verifying, CancellationToken.None, exitCode: code, restart: code is 3010 or 1641).ConfigureAwait(false);
             var current = await FindAsync(plan.App, CancellationToken.None).ConfigureAwait(false);
             bool success = plan.Action == AppAction.Uninstall ? current is null : current is { ExecutablePresent: true } &&
+                (!quiet || current.Scope == plan.Installation!.Scope && current.Path.Equals(plan.Installation.Path, StringComparison.OrdinalIgnoreCase)) &&
                 PackagePolicy.TryInstalledVersion(current.Version, out var actual) && actual is not null &&
                 PackagePolicy.TryInstalledVersion(plan.Release?.Version.ToString() ?? plan.Installation?.Version, out var expected) && actual.CompareTo(expected) == 0;
             return await FinishAsync(new(success, code is 3010 or 1641, success ? $"{plan.App.Name}: {plan.Action} completed." + (code is 3010 or 1641 ? " Windows restart required." : "") : "Setup closed, but the expected installation state was not confirmed. Review the operation in Downloads."), success ? OperationStage.Completed : OperationStage.NeedsReview, code).ConfigureAwait(false);
@@ -207,11 +282,19 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         if (matches.Length > 1) throw new InvalidOperationException("Multiple installations found. Resolve them in Windows Settings before continuing.");
         return matches.SingleOrDefault();
     }
-    private async Task RecheckAsync(ManagementPlan plan, CancellationToken token)
+    private async Task RecheckAsync(ManagementPlan plan, CancellationToken token, bool checkRunning = true)
     {
         if (await FindAsync(plan.App, token).ConfigureAwait(false) != plan.Installation) throw new InvalidOperationException("Installation changed. Refresh and try again.");
-        if (plan.Action != AppAction.Launch && runner.IsRunning(plan.App.Executable)) throw new InvalidOperationException("Close " + plan.App.Name + " before changing its installation.");
+        if (checkRunning && plan.Action != AppAction.Launch && runner.IsRunning(plan.App.Executable)) throw new InvalidOperationException("Close " + plan.App.Name + " before changing its installation.");
     }
+    private static NativeCommand QuietCommand(ManagementPlan plan, string package)
+    {
+        if (!PackagePolicy.TryInstalledVersion(plan.Installation?.Version, out var version) || version is null)
+            throw new InvalidDataException("Missing exact installed version.");
+        return new(package, ["--quiet-update-only", "--expected-install-dir", Path.GetDirectoryName(plan.Installation!.Path)!,
+            "--expected-installed-version", version.ToString()], plan.App.Id == "rmpcs");
+    }
+
     public static NativeCommand Command(ManagementPlan plan, string? package)
     {
         if (plan.Release is not null) return new(package ?? throw new InvalidDataException("Installer missing."), []);

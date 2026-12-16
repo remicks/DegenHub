@@ -54,9 +54,9 @@ internal static class WorkspaceUiChecks
         discard.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
         check(!window.IsVisible && state.Saves == 1 && state.Value?.Page == "Settings" && state.Value.Filter == "Not detected" && state.Value.Sort == "Detected first",
             "Normal exit writes the current view and waits for workspace persistence before closing");
-        check(preferences.Writes == 0 && preferences.Value.Theme == "Degenerates Gold", "Workspace persistence cannot commit unsaved theme or app preferences");
+        check(preferences.Writes == 0 && preferences.Value.Theme == "Studio Gold", "Workspace persistence cannot commit unsaved theme or app preferences");
         var restored = Model(preferences); var reopened = new MainWindow(restored, workspace: state); reopened.Show(); Pump();
-        check(restored.Page == "Settings" && restored.Search.Length == 0 && restored.Theme == "Degenerates Gold", "A later window restores only persisted workspace and saved settings");
+        check(restored.Page == "Settings" && restored.Search.Length == 0 && restored.Theme == "Studio Gold", "A later window restores only persisted workspace and saved settings");
         var remember = reopened.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content is TextBlock text && text.Text == "Remember window position, size, page, filters and sorting");
         check(remember.IsChecked == true, "The rendered workspace option reflects the saved enabled preference");
         remember.IsChecked = false; Pump();

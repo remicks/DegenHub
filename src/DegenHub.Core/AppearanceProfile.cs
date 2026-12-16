@@ -4,7 +4,7 @@ namespace DegenHub.Core;
 public sealed record AppearanceProfile
 {
     public int SchemaVersion { get; init; } = 1;
-    public string Theme { get; init; } = "Degenerates Gold";
+    public string Theme { get; init; } = "Studio Gold";
     public string Accent { get; init; } = "#EAC75F";
     public string ThemeMode { get; init; } = "Dark";
     public bool UseCustomAccent { get; init; }

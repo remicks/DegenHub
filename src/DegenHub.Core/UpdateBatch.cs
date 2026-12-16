@@ -9,3 +9,7 @@ public interface IUpdateBatchConsent
 {
     Task<bool> ConfirmUpdateBatchAsync(IReadOnlyList<UpdateBatchStep> steps);
 }
+public interface IQuietUpdateBatchConsent
+{
+    Task<bool> ConfirmQuietUpdateBatchAsync(IReadOnlyList<UpdateBatchStep> steps, IReadOnlyList<UpdateBatchOutcome> skipped);
+}

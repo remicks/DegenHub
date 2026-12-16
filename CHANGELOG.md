@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5
+
+- Preview any of the 53 shared themes and 26 font choices before saving, including 20 bundled families and four bundled theme backgrounds.
+
+- Review and approve a quiet batch for specifically supported app updates; keep ordinary updates unchanged.
+- Record verified RMPCS Launch approval before starting its process, avoiding a duplicate prompt.
+
 ## 1.0.4
 
 - Match Setup to the family installer layout with a balanced footer, equal-width centered Back and Next buttons, and pill switches for shortcuts.

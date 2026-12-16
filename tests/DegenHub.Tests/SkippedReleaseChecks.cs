@@ -18,7 +18,7 @@ internal static class SkippedReleaseChecks
         check(app.HasUpdate && app.CanSkipRelease, "Newer release initially appears as an available update");
         await model.SetSkippedReleaseAsync(app, false);
         check(app.IsCurrentReleaseSkipped && !app.HasUpdate && model.UpdateCount == "0" && app.LatestText == "1.0.0", "Skipping removes only that recommendation while retaining visible latest-version metadata");
-        check(store.Value.Theme == "Degenerates Gold" && store.Value.BodyFont == "Source Sans 3" && !store.Value.AutomaticAppUpdateChecks && store.Value.Channels.GetValueOrDefault("rmpcs") == ReleaseChannel.Stable && model.IsDirty,
+        check(store.Value.Theme == "Studio Gold" && store.Value.BodyFont == "Source Sans 3" && !store.Value.AutomaticAppUpdateChecks && store.Value.Channels.GetValueOrDefault("rmpcs") == ReleaseChannel.Stable && model.IsDirty,
             "Saving a skip cannot commit unsaved appearance, scheduling or channel previews");
         model.Page = "Updates"; check(model.VisibleApplications.Count == 0, "Skipped version is excluded from the Updates page");
         model.Page = "All Applications"; check(model.VisibleApplications.Count == 3, "Skipped application remains available in the full catalog");

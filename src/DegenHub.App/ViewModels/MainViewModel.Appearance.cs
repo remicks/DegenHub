@@ -27,7 +27,7 @@ public partial class MainViewModel
         RoundedCorners != saved.RoundedCorners || AlwaysOnTop != saved.AlwaysOnTop || NavigationWidth != saved.NavigationWidth;
     partial void OnThemeModeChanged(string value)
     {
-        if (!loading && (Theme == "Light" && value != "Light" || Theme is "Dark" or "AMOLED Black" && value != "Dark")) Theme = "Degenerates Gold";
+        if (!loading && (Theme == "Light" && value != "Light" || Theme is "Dark" or "AMOLED Black" && value != "Dark")) Theme = "Studio Gold";
         ChangedAppearance();
     }
     partial void OnUseCustomAccentChanged(bool value)

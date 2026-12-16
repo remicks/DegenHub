@@ -28,7 +28,10 @@ public static class BuiltInCatalog
 }
 
 public sealed record DetectedInstallation(string AppId, string Version, string Path, string Scope, string Evidence,
-    string? ProductCode = null, string? Uninstaller = null, bool ExecutablePresent = true);
+    string? ProductCode = null, string? Uninstaller = null, bool ExecutablePresent = true)
+{
+    public bool IsLegacyInstaller { get; init; }
+}
 public sealed record InventoryResult(IReadOnlyList<DetectedInstallation> Installations, IReadOnlyList<string> Warnings);
 public sealed record ReleaseInfo(string Tag, AppVersion Version, bool Prerelease, DateTimeOffset Published,
     long? DownloadBytes, string Notes, ReleaseAsset? Installer = null);
@@ -52,7 +55,7 @@ public interface IReleaseDiscovery
 }
 public static class ExecutionPolicy
 {
-    public const string BlockReason = "DegenHub never installs anything unattended. Each install, update, repair and uninstall asks first. Launch asks too, unless DegenHub has verified the installed program against its publisher's signed release (Windows may still ask for permission). DegenHub updates itself only after you confirm a release signed with its publisher key.";
+    public const string BlockReason = "DegenHub never installs anything unattended. Install, repair, uninstall and ordinary updates ask first. Quiet updates only run after you review and approve the exact batch. Launch asks too, unless DegenHub has verified the installed program against its publisher's signed release (Windows may still ask for permission). DegenHub updates itself only after you confirm a release signed with its publisher key.";
     // Never accept a caller-supplied "verified" flag as authority.
     public static bool CanExecutePackage => false;
 }

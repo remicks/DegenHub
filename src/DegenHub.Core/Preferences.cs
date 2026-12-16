@@ -3,7 +3,7 @@ namespace DegenHub.Core;
 public sealed record Preferences
 {
     public int SchemaVersion { get; init; } = 1;
-    public string Theme { get; init; } = "Degenerates Gold";
+    public string Theme { get; init; } = "Studio Gold";
     public string Accent { get; init; } = "#EAC75F";
     public string ThemeMode { get; init; } = "Dark";
     public bool? UseCustomAccent { get; init; }
@@ -35,14 +35,14 @@ public sealed record Preferences
     public static readonly string[] Themes = AppearanceCatalog.Themes.Select(t => t.Name).ToArray();
     public Preferences Validate()
     {
-        if (SchemaVersion != 1 || !AppCheckIntervals.Contains(AppCheckIntervalHours) || CloseToTray && !TrayEnabled || !Enum.IsDefined(SelfUpdateChannel) || !Themes.Contains(Theme) || SidebarSide is not ("Left" or "Right") ||
+        if (SchemaVersion != 1 || !AppCheckIntervals.Contains(AppCheckIntervalHours) || CloseToTray && !TrayEnabled || !Enum.IsDefined(SelfUpdateChannel) || !Themes.Contains(AppearanceCatalog.CanonicalThemeName(Theme)) || SidebarSide is not ("Left" or "Right") ||
             !AppearanceCatalog.Modes.Contains(ThemeMode) || !AppearanceCatalog.Fonts.Contains(BodyFont) || !AppearanceCatalog.Fonts.Contains(HeadingFont) ||
             !AppearanceCatalog.Densities.Contains(Density) || TextSize is < 12 or > 20 || NavigationWidth is < 180 or > 320 ||
             Accent is null || Accent.Length != 7 || Accent[0] != '#' || !Accent.AsSpan(1).ToArray().All(char.IsAsciiHexDigit) ||
             Channels is null || Channels.Count > 100 || Channels.Any(p => !BuiltInCatalog.Applications.Any(a => a.Id == p.Key) || !Enum.IsDefined(p.Value)) ||
             !ValidVersionRecords(SkippedReleases) || !ValidVersionRecords(AcknowledgedUpdates))
             throw new InvalidDataException("Unsupported preferences.");
-        return this with { Accent = Accent.ToUpperInvariant(), Channels = new(Channels, StringComparer.Ordinal), SkippedReleases = new(SkippedReleases, StringComparer.Ordinal), AcknowledgedUpdates = new(AcknowledgedUpdates, StringComparer.Ordinal),
+        return this with { Theme = AppearanceCatalog.CanonicalThemeName(Theme), Accent = Accent.ToUpperInvariant(), Channels = new(Channels, StringComparer.Ordinal), SkippedReleases = new(SkippedReleases, StringComparer.Ordinal), AcknowledgedUpdates = new(AcknowledgedUpdates, StringComparer.Ordinal),
             ThemeMode = Theme == "Light" ? "Light" : Theme is "Dark" or "AMOLED Black" ? "Dark" : ThemeMode,
             UseCustomAccent = UseCustomAccent ?? !Accent.Equals("#EAC75F", StringComparison.OrdinalIgnoreCase) };
     }

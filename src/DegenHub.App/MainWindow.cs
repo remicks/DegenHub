@@ -17,7 +17,7 @@ using DegenHub.Windows;
 
 namespace DegenHub.App;
 
-public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatchConsent
+public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatchConsent, IQuietUpdateBatchConsent
 {
     private static string DisplayVersion => HubVersion.Current ?? "Development";
     private readonly MainViewModel model;
@@ -152,7 +152,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var fullStatus = BoundText(nameof(model.Status), model); fullStatus.MaxWidth = 480; ToolTip.SetTip(status, fullStatus);
         status.Classes.Add("small"); Grid.SetRow(status, 4); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
+        Grid.SetColumnSpan(themeBackdrop, 2); layout.Children.Add(themeBackdrop);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
+        if (Application.Current?.PlatformSettings is { } platformColors) platformColors.ColorValuesChanged += SystemColorValuesChanged;
         if (Application.Current is { } application) application.PropertyChanged += ApplicationThemeChanged;
         Closing += (_, e) => {
             if (e.CloseReason == WindowCloseReason.OSShutdown) return;
@@ -167,6 +169,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         };
         Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SaveSettingsCommand.Cancel(); model.SaveAppearanceCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateInstallCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
+            if (Application.Current?.PlatformSettings is { } closingColors) closingColors.ColorValuesChanged -= SystemColorValuesChanged;
+            appearanceWindowClosed = true;
+            ReleaseThemeBackground();
             model.PreferencesSaved -= WorkspacePreferencesSaved; startupReady.TrySetCanceled();
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
             foreach (var bitmap in imageAssets.Values) bitmap.Dispose(); imageAssets.Clear();
@@ -355,6 +360,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         updateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
         updateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewUpdateBatchAsync()); Grid.SetColumn(updateAll, 1); counts.Children.Add(updateAll);
         stack.Children.Add(counts);
+        var quietUpdateAll = new Button { Content = "Review quiet updates", Name = "ReviewQuietUpdates", HorizontalAlignment = HorizontalAlignment.Right };
+        quietUpdateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
+        quietUpdateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewQuietUpdateBatchAsync());
+        stack.Children.Add(quietUpdateAll);
         var apps = new ItemsControl { ItemsSource = model.VisibleApplications,
             ItemTemplate = new FuncDataTemplate<AppCardViewModel>((app, _) => app is null ? new Border() : AppCard(app)) };
         stack.Children.Add(apps);

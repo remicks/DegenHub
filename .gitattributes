@@ -1,0 +1,5 @@
+
+# Keep the shared catalog and bundled OFL notices byte-identical.
+src/DegenHub.Core/SuiteAppearanceCatalog.cs -text
+src/DegenHub.App/Assets/Fonts/*-OFL.txt -text whitespace=-blank-at-eol
+src/DegenHub.App/Assets/Fonts/OFL-*.txt -text whitespace=-blank-at-eol

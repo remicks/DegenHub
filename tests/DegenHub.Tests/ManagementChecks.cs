@@ -159,6 +159,50 @@ internal static class ManagementChecks
             catch (InvalidOperationException ex) { check(ex.Message.Contains("administrator") && runner.Calls == callsBefore, "An unsigned installer that runs as administrator is refused, even for repair"); }
             try { await elevated.ExecuteAsync(new(rmpcs, AppAction.Repair, elevatedInventory.Value[0], Legacy(rmpcs, "1.0.8"), "Fixture"), new Consent(true), progress, default); check(false, "Unsigned elevated execution"); }
             catch (InvalidDataException) { check(runner.Calls == callsBefore, "Execution also refuses an unsigned elevated installer before downloading or asking"); }
+            var quietRelease = Legacy(app, "1.0.3");
+            var quietInstalled = installed with { Version = "1.0.2", Path = executable, Scope = "Current user" };
+            var quietInventory = new Inventory { Value = [quietInstalled] };
+            var quietRunner = new Runner();
+            var quietPlan = new ManagementPlan(app, AppAction.Update, quietInstalled, quietRelease, "Fixture");
+            var quietSums = System.Text.Encoding.UTF8.GetBytes(quietRelease.Installer!.Sha256 + "  " + quietRelease.Installer.Name + "\n");
+            var quietSignature = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(signer.SignData(FamilyReleaseSignatures.Payload(app, quietRelease.Tag, quietSums), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
+            var keys = new Dictionary<string, string> { [app.Id] = Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo()) };
+            using var quietClient = new HttpClient(new Handler(payload, quietSums, quietSignature));
+            var quietService = new WindowsAppManagement(quietInventory, new Lookup(quietRelease),
+                new ManagedPackageDownload(quietClient, root, publisherKeys: keys), quietRunner, new OperationHistoryStore(Path.Combine(root, "Quiet")));
+            foreach (var blocked in new[] {
+                quietPlan with { Action = AppAction.Install }, quietPlan with { Action = AppAction.Repair }, quietPlan with { Installation = null },
+                quietPlan with { Installation = quietInstalled with { Version = "1.0.1" } },
+                quietPlan with { Installation = quietInstalled with { IsLegacyInstaller = true } },
+                quietPlan with { Release = Legacy(app, "1.0.4") }, quietPlan with { Release = quietRelease with { Prerelease = true } } })
+                check((await quietService.ExecuteReviewedQuietUpdateAsync(blocked, progress, default)).Skipped && quietRunner.Calls == 0,
+                    "Quiet mode refuses unsupported actions, missing/legacy install or unreviewed release pair without running anything");
+            var rmpcsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Degenerates Inc", "RMPCS", rmpcs.Executable);
+            var rmpcsSource = new DetectedInstallation(rmpcs.Id, "2.0.3", rmpcsPath, "Machine / MSI", "Fixture", "{71B155E9-51B8-4C5E-A090-2D11A61F4F3F}");
+            var rmpcsPlan = new ManagementPlan(rmpcs, AppAction.Update, rmpcsSource, Legacy(rmpcs, "2.0.4"), "Fixture");
+            check(quietService.QuietUpdateBlock(rmpcsPlan) is null &&
+                quietService.QuietUpdateBlock(rmpcsPlan with { Installation = rmpcsSource with { ProductCode = Guid.NewGuid().ToString("B") } }) is not null &&
+                quietService.QuietUpdateBlock(rmpcsPlan with { Installation = rmpcsSource with { Path = Path.Combine(root, rmpcs.Executable) } }) is not null,
+                "RMPCS quiet eligibility requires the exact predecessor MSI ProductCode and protected standard location");
+            quietRunner.Running = true;
+            check((await quietService.ExecuteReviewedQuietUpdateAsync(quietPlan, progress, default)).Skipped && quietRunner.Calls == 0, "Quiet mode skips a running app without killing it");
+            quietRunner.Running = false; quietRunner.ExitCode = 1618;
+            check((await quietService.ExecuteReviewedQuietUpdateAsync(quietPlan, progress, default)).Skipped && quietRunner.Calls == 1,
+                "Quiet native busy status is skipped without falling back to setup");
+            check(quietRunner.LastWait && quietRunner.LastCommand is { Elevate: false } q &&
+                q.Arguments.SequenceEqual(new[] { "--quiet-update-only", "--expected-install-dir", root, "--expected-installed-version", "1.0.2" }),
+                "Quiet trusted runner receives only exact identity arguments and never relaunches");
+            using var wrongTagClient = new HttpClient(new Handler(payload, quietSums, signature));
+            var wrongTag = new WindowsAppManagement(quietInventory, new Lookup(quietRelease), new ManagedPackageDownload(wrongTagClient, root, publisherKeys: keys),
+                quietRunner, new OperationHistoryStore(Path.Combine(root, "Quiet-wrong-tag")));
+            try { await wrongTag.ExecuteReviewedQuietUpdateAsync(quietPlan, progress, default); check(false, "Quiet wrong tag"); }
+            catch (InvalidDataException) { check(quietRunner.Calls == 1, "A mismatched publisher signature cannot run in quiet mode"); }
+            quietRunner.ExitCode = 3010;
+            quietRunner.OnRun = () => quietInventory.Value = [quietInstalled with { Version = "1.0.3" }];
+            var quietResult = await quietService.ExecuteReviewedQuietUpdateAsync(quietPlan, progress, default);
+            check(quietResult.Completed && quietResult.RestartRequired &&
+                (await quietService.ReadActivityAsync(default)).Any(e => e.Stage == OperationStage.Completed && e.ExitCode == 3010 && e.RestartRequired),
+                "Quiet success checks installed state and preserves restart metadata");
             check(!ExecutionPolicy.CanExecutePackage, "Interactive beta management does not enable unattended self-update execution");
         }
         finally { foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file); foreach (string dir in Directory.EnumerateDirectories(root)) Directory.Delete(dir); Directory.Delete(root); }
@@ -181,7 +225,7 @@ internal static class ManagementChecks
         public Task<ReleaseResult> FindVersionAsync(AppDefinition app, AppVersion version, CancellationToken token) { ExactLookups++; return FindAsync(app, ReleaseChannel.Beta, token); }
     }
     private sealed class Runner : INativeRunner
-    { public int Calls; public int ExitCode; public bool Running; public bool LastWait; public Action? OnRun; public bool IsRunning(string executable) => Running; public Task<int> RunAsync(NativeCommand command, bool wait) { Calls++; LastWait = wait; OnRun?.Invoke(); return Task.FromResult(ExitCode); } }
+    { public int Calls; public int ExitCode; public bool Running; public bool LastWait; public NativeCommand? LastCommand; public Action? OnRun; public bool IsRunning(string executable) => Running; public Task<int> RunAsync(NativeCommand command, bool wait) { Calls++; LastWait = wait; LastCommand = command; OnRun?.Invoke(); return Task.FromResult(ExitCode); } }
     private sealed class Consent(bool accept) : IManagementConsent
     { public string? LastDetails { get; private set; } public Task<bool> ConfirmAsync(ManagementPlan plan, string details) { LastDetails = details; return Task.FromResult(accept); } }
     private sealed class UnwritableHistory : IOperationHistoryStore
