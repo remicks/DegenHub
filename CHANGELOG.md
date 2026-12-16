@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Match Setup to the family installer layout with a balanced footer, equal-width centered Back and Next buttons, and pill switches for shortcuts.
+
 ## 1.0.3
 
 - Install and update only publisher-signed family releases; never run an unsigned elevated installer, and warn before an unsigned repair.
