@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,78 +10,52 @@ namespace DegenHub.Tests;
 internal static class ManagedLaunchProofChecks
 {
     private static AppVersion V(string text) => AppVersion.TryParse(text, out var v) ? v! : throw new InvalidDataException(text);
-    /// <summary>The installed file list's reference comes from the signed release of whatever version is installed.</summary>
     private static async Task SignedReferenceAsync(Action<bool, string> check, string folder, byte[] list, string expected)
     {
         var app = BuiltInCatalog.Applications.Single(a => a.Id == "rmpcs");
-        var version = V("2.1.0"); var tag = "v" + version; var archiveName = ManagedLaunchProof.ArchiveName(version);
-        byte[] Zip(string member, byte[] content)
-        {
-            using var memory = new MemoryStream();
-            using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                using var entry = zip.CreateEntry(member).Open(); entry.Write(content);
-            }
-            return memory.ToArray();
-        }
+        var version = V("2.0.2"); var tag = "v" + version;
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var keys = new Dictionary<string, string> { [app.Id] = Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo()) };
-        (byte[] Sums, byte[] Signature) Signed(byte[] archive)
+        string line = Convert.ToHexString(SHA256.HashData(list)).ToLowerInvariant() + "  " + ManagedLaunchProof.ManifestName + "\r\n";
+        async Task<(string? Digest, Release Handler)> Derive(string checksumLines, string signedTag, AppVersion? request = null, bool valid = true)
         {
-            var sums = Encoding.ASCII.GetBytes(Convert.ToHexString(SHA256.HashData(archive)).ToLowerInvariant() + "  " + archiveName + "\r\n");
-            return (sums, Encoding.ASCII.GetBytes(Convert.ToBase64String(signer.SignData(FamilyReleaseSignatures.Payload(app, tag, sums), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))));
+            var sums = Encoding.ASCII.GetBytes(checksumLines);
+            var signature = Encoding.ASCII.GetBytes(Convert.ToBase64String(valid ? signer.SignData(
+                FamilyReleaseSignatures.Payload(app, signedTag, sums), HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation) : new byte[64]));
+            var handler = new Release(sums, signature);
+            using var client = new HttpClient(handler);
+            var downloads = new ManagedPackageDownload(client, "unused", publisherKeys: keys);
+            try { return (await downloads.SignedRmpcsRuntimeDigestAsync(app, request ?? version, default), handler); }
+            catch (InvalidDataException) { return (null, handler); }
         }
-        var cache = Path.Combine(Path.GetTempPath(), "DegenHub-launch-reference-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            async Task<(string? Digest, Release Handler)> Derive(byte[] served, byte[] signedFor, AppVersion? other = null)
-            {
-                var (sums, signature) = Signed(signedFor);
-                var handler = new Release(sums, signature, served);
-                using var client = new HttpClient(handler);
-                var downloads = new ManagedPackageDownload(client, cache, publisherKeys: keys);
-                try { return (await downloads.SignedArchiveMemberDigestAsync(app, other ?? version, archiveName, ManagedLaunchProof.ManifestName, new Progress<ManagementProgress>(), default), handler); }
-                catch (InvalidDataException) { return (null, handler); }
-            }
-            var archive = Zip(ManagedLaunchProof.ManifestName, list);
-            var (digest, served) = await Derive(archive, archive);
-            check(digest == expected && served.Paths.SequenceEqual(new[] { "/remicks/RMPCS-Windows/releases/download/v2.1.0/SHA256SUMS.txt",
-                "/remicks/RMPCS-Windows/releases/download/v2.1.0/SHA256SUMS.txt.sig", "/remicks/RMPCS-Windows/releases/download/v2.1.0/" + archiveName }),
-                "The installed version's file list reference comes from its archive in the signed release");
-            var (sumsOnce, signatureOnce) = Signed(archive);
-            var repeat = new Release(sumsOnce, signatureOnce, archive);
-            using (var client = new HttpClient(repeat))
-            {
-                var downloads = new ManagedPackageDownload(client, cache, publisherKeys: keys);
-                var first = await downloads.SignedArchiveMemberDigestAsync(app, version, archiveName, ManagedLaunchProof.ManifestName, new Progress<ManagementProgress>(), default);
-                var again = await downloads.SignedArchiveMemberDigestAsync(app, version, archiveName, ManagedLaunchProof.ManifestName, new Progress<ManagementProgress>(), default);
-                check(first == expected && again == expected && repeat.Paths.Count == 3, "A verified reference is reused for the rest of the session without another download");
-            }
-            bool accepted = false;
-            if (digest is not null) { using (await ManagedLaunchProof.VerifyInventoryAsync(folder, digest, default)) accepted = true; }
-            check(accepted, "A program folder that matches the signed release's file list passes the inventory check");
-            check((await Derive(Zip(ManagedLaunchProof.ManifestName, [.. list, (byte)'x']), archive)).Digest is null,
-                "An archive that differs from the signed checksum list is refused");
-            check((await Derive(Zip("other.txt", list), Zip("other.txt", list))).Digest is null, "A signed archive without the file list gives no reference");
-            var unsigned = await Derive(archive, archive, V("1.0.8"));
-            check(unsigned.Digest is null && unsigned.Handler.Paths.Count == 0, "Releases from before RMPCS signed them never give a reference");
-            var (sums, _) = Signed(archive);
-            using (var client = new HttpClient(new Release(sums, Encoding.ASCII.GetBytes(Convert.ToBase64String(new byte[64])), archive)))
-            {
-                try { await new ManagedPackageDownload(client, cache, publisherKeys: keys).SignedArchiveMemberDigestAsync(app, version, archiveName, ManagedLaunchProof.ManifestName, new Progress<ManagementProgress>(), default); check(false, "Bad signature"); }
-                catch (InvalidDataException) { check(true, "A checksum list without a valid publisher signature gives no reference"); }
-            }
-            check(!Directory.Exists(cache) || !Directory.EnumerateFileSystemEntries(cache, "*", SearchOption.AllDirectories).Any(), "Downloaded release archives are removed after the check");
-        }
-        finally { if (Directory.Exists(cache)) Directory.Delete(cache, true); }
+        var (digest, served) = await Derive(line, tag);
+        check(digest == expected && served.Paths.SequenceEqual(new[] {
+            "/remicks/RMPCS-Windows/releases/download/v2.0.2/SHA256SUMS.txt",
+            "/remicks/RMPCS-Windows/releases/download/v2.0.2/SHA256SUMS.txt.sig" }),
+            "The exact tag needs only two signed metadata requests, no archive or standalone inventory download");
+        bool accepted = false;
+        if (digest is not null) { using (await ManagedLaunchProof.VerifyInventoryAsync(folder, digest, default)) accepted = true; }
+        check(accepted, "A program folder that matches the publisher-listed inventory passes the runtime check");
+        check((await Derive(line.Replace(ManagedLaunchProof.ManifestName, "another.txt"), tag)).Digest is null,
+            "A signed checksum list missing the exact inventory is refused");
+        check((await Derive(line + line, tag)).Digest is null, "Duplicate inventory entries are refused");
+        check((await Derive(line, "v2.0.3")).Digest is null, "A signature for a different tag is refused");
+        check((await Derive(line, tag, valid: false)).Digest is null, "An invalid signature is refused");
+        var unsigned = await Derive(line, tag, V("1.0.8"));
+        check(unsigned.Digest is null && unsigned.Handler.Paths.Count == 0, "Unsigned release versions never give a reference");
+        var pin = await ManagedLaunchProof.ResolveRuntimeDigestAsync(V("2.0.0"), (_, _) => throw new InvalidOperationException("Offline pin used network"), default);
+        check(pin == "698C3EAA25BD84E21CB611A8650FD02587409F37112913C551B15815F048C333", "RMPCS 2.0.0 retains the reviewed offline proof");
     }
-    private sealed class Release(byte[] sums, byte[] signature, byte[] archive) : HttpMessageHandler
+
+    private sealed class Release(byte[] sums, byte[] signature) : HttpMessageHandler
     {
         public readonly List<string> Paths = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var path = request.RequestUri!.AbsolutePath; Paths.Add(path);
-            var body = path.EndsWith(".sig", StringComparison.Ordinal) ? signature : path.EndsWith(".txt", StringComparison.Ordinal) ? sums : archive;
+            var body = path.EndsWith("/SHA256SUMS.txt.sig", StringComparison.Ordinal) ? signature :
+                path.EndsWith("/SHA256SUMS.txt", StringComparison.Ordinal) ? sums : throw new InvalidOperationException("Unexpected launch download");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
         }
     }
@@ -117,7 +90,7 @@ internal static class ManagedLaunchProofChecks
                 "Even a matching app and its published file list cannot authorize an unprotected location, and nothing is fetched for it");
             check(await ManagedLaunchProof.TryAcquireAsync(new(app, AppAction.Launch, installation with { Version = "1.0.17" }, null, "Fixture"), Published, default) is null && lookups == 0,
                 "RMPCS versions before the reviewed 2.0.0 layout keep the Launch prompt");
-            check(ManagedLaunchProof.ArchiveName(V("2.0.1")) == "RMPCS-v2.0.1-win-x64-portable.zip", "The reference archive follows the installed version, not a fixed release");
+            check(await ManagedLaunchProof.TryAcquireAsync(new(app, AppAction.Launch, installation with { Version = "2.0.1" }, null, "Fixture"), Published, default) is null && lookups == 0, "RMPCS 2.0.1 has no published runtime inventory");
             await SignedReferenceAsync(check, folder, await File.ReadAllBytesAsync(manifest), expected);
             async Task Reject(string label)
             {

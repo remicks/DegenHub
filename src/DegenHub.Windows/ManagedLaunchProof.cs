@@ -10,24 +10,24 @@ namespace DegenHub.Windows;
 /// <summary>Only machine-installed program trees that match their publisher's signed release can treat an explicit Launch click as consent.</summary>
 public static class ManagedLaunchProof
 {
-    public const string ManifestName = "RMPCS.files.txt";
-    // RMPCS 2.0.0 is the first release whose machine install layout was reviewed for one-click Launch. Older versions keep the prompt.
-    private static readonly AppVersion FirstReviewed = AppVersion.TryParse("2.0.0", out var first) ? first! : throw new InvalidDataException("Invalid built-in version.");
-    /// <summary>The release archive whose RMPCS.files.txt is the reference. The MSI installs the same published app files.</summary>
-    public static string ArchiveName(AppVersion version) => "RMPCS-v" + version + "-win-x64-portable.zip";
+    public const string ManifestName = ManagedPackageDownload.RmpcsRuntimeInventoryName;
+    // v2.0.0 predates the standalone signed inventory. Its exact reviewed MSI payload stays offline-verifiable.
+    private const string Rmpcs200Manifest = "698C3EAA25BD84E21CB611A8650FD02587409F37112913C551B15815F048C333";
+    private static readonly AppVersion FirstInventory = AppVersion.TryParse("2.0.2", out var first) ? first! : throw new InvalidDataException("Invalid built-in version.");
 
-    /// <summary>
-    /// Returns held handles when the installed RMPCS matches its publisher's release, or null so the caller asks as usual.
-    /// <paramref name="publishedListDigest"/> gives the SHA-256 of RMPCS.files.txt as published in the installed version's
-    /// release archive, which must match the checksum list signed with RMPCS's pinned key. No installed receipt, saved
-    /// digest or local file decides it. Any failure, including no network, means the usual confirmation.
-    /// </summary>
+    internal static bool SupportsVersion(AppVersion version) =>
+        version.ToString() == "2.0.0" || (version.Prerelease.Length == 0 && version.CompareTo(FirstInventory) >= 0);
+
+    public static Task<string> ResolveRuntimeDigestAsync(AppVersion version, Func<AppVersion, CancellationToken, Task<string>> published, CancellationToken token) =>
+        version.ToString() == "2.0.0" ? Task.FromResult(Rmpcs200Manifest) : published(version, token);
+
+    /// <summary>Uses only the offline 2.0.0 pin or the publisher's signed runtime inventory for the exact release.
+    /// An unavailable or invalid proof retains the regular Launch confirmation.</summary>
     public static async Task<IDisposable?> TryAcquireAsync(ManagementPlan plan, Func<AppVersion, CancellationToken, Task<string>> publishedListDigest, CancellationToken token)
     {
         if (plan is not { Action: AppAction.Launch, App.Id: "rmpcs", Installation: { Scope: "Machine / MSI", ExecutablePresent: true } app } ||
             !Guid.TryParseExact(app.ProductCode, "B", out _) ||
-            !PackagePolicy.TryInstalledVersion(app.Version, out var version) || version is null || version.Prerelease.Length > 0 ||
-            version.CompareTo(FirstReviewed) < 0) return null;
+            !PackagePolicy.TryInstalledVersion(app.Version, out var version) || version is null || !SupportsVersion(version)) return null;
 
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!Path.IsPathFullyQualified(programFiles)) return null;
@@ -49,7 +49,7 @@ public static class ManagedLaunchProof
                 }
             }
             // Only a protected install gets this far, so the signed release is fetched only when it can make a difference.
-            var trusted = await publishedListDigest(version, token).ConfigureAwait(false);
+            var trusted = await ResolveRuntimeDigestAsync(version, publishedListDigest, token).ConfigureAwait(false);
             UpdateCheckpointStore.SafePath(folder);
             held.Add(await VerifyInventoryAsync(folder, trusted, token, requireProtectedFiles: true).ConfigureAwait(false));
             return held;
