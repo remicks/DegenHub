@@ -101,7 +101,7 @@ public partial class MainViewModel
         return new Progress<ManagementProgress>(value => {
             if (!OperationBusy || !ReferenceEquals(operationCancellation, owner)) return;
             OperationStatus = app.Name + ": " + value.Stage + value.TransferText;
-            DownloadPercent = value.Percent; DownloadIndeterminate = value.Total is null; Status = OperationStatus;
+            DownloadPercent = value.Percent; DownloadIndeterminate = value.Total is null; Status = app.Name + ": " + value.Stage;
         });
     }
 }

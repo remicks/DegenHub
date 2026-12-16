@@ -27,4 +27,4 @@ The owner explicitly authorized incremental public unsigned testing betas and th
 
 ## Update Health
 
-Updates shows separate status and retry controls for managed-app release metadata, DegenHub update checks, and DegenHub manifest verification. The last-success labels are session-local and do not advance on rate limits or failed checks. Metadata lookup does not verify a managed installer; a signed update manifest and matching package hash are separate from Windows publisher signing. The downloadable DegenHub beta installer is not Windows code-signed. Opening this page does not start a check.
+Updates shows separate status and retry controls for managed-app release metadata, DegenHub update checks, and DegenHub manifest verification. The last-success labels are session-local and do not advance on rate limits or failed checks. Metadata lookup does not verify a managed installer; a signed update manifest and matching package hash are separate from Windows publisher signing. The downloadable DegenHub installer is not Windows code-signed. Opening this page does not start a check.

@@ -40,6 +40,13 @@ internal static class SkippedReleaseChecks
         check(!save.IsCompleted && !clear.IsCompleted, "A release preference waits for an in-flight settings write");
         store.Pending.SetResult(); await Task.WhenAll(save, clear);
         check(store.Value.BodyFont == "Hind" && store.Value.SkippedReleases.Count == 0 && !app.HasSkippedRelease, "Serialized settings/skip writes preserve both explicit changes");
+        var themeBefore = store.Value.Theme; var channelApp = loaded.Applications[1]; loaded.Theme = "Forest Mist";
+        channelApp.Channel = ReleaseChannel.Beta; await loaded.SaveAppChannelAsync(channelApp);
+        check(store.Value.Channels.GetValueOrDefault(channelApp.Definition.Id) == ReleaseChannel.Beta && loaded.SavedAppChannelsSelected &&
+            store.Value.Theme == themeBefore && loaded.Theme == "Forest Mist", "An app card's channel is saved at once, without committing other previews");
+        store.Fail = true; channelApp.Channel = ReleaseChannel.Stable; await loaded.SaveAppChannelAsync(channelApp); store.Fail = false;
+        check(channelApp.Channel == ReleaseChannel.Beta && loaded.SavedAppChannelsSelected && loaded.Status.Contains("Could not save"),
+            "A channel that can't be saved goes back to the saved one instead of staying unsaved out of sight");
         check(!ExecutionPolicy.CanExecutePackage, "Skipped-release preferences grant no execution authority");
     }
     private sealed class Store : IPreferencesStore

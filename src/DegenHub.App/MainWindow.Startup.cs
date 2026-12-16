@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     {
         var enabled = new CheckBox { Content = "Start DegenHub with Windows", Name = "StartWithWindows" };
         var apply = new Button { Content = "Apply startup options", Name = "ApplyStartupOptions" };
-        var feedback = Text("", "muted");
+        var feedback = Announced(Text("", "muted"));
         bool storedEnabled = false, available = false;
         void Refresh()
         {

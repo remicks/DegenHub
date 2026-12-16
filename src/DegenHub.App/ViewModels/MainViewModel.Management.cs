@@ -26,7 +26,8 @@ public partial class MainViewModel
         var progress = new Progress<ManagementProgress>(value => {
             if (!ReferenceEquals(operationCancellation, cancellation) || !OperationBusy) return;
             OperationStatus = value.Stage + value.TransferText;
-            DownloadPercent = value.Percent; DownloadIndeterminate = value.Total is null; Status = app.Name + ": " + OperationStatus;
+            // The status line is read out to screen readers, so it gets the stage only, not every byte count; Downloads shows those.
+            DownloadPercent = value.Percent; DownloadIndeterminate = value.Total is null; Status = app.Name + ": " + value.Stage;
         });
         try
         {

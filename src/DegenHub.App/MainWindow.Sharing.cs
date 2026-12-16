@@ -141,7 +141,7 @@ public sealed partial class MainWindow
                 var apply = new Button { Content = "Preview this appearance", Classes = { "primary" } }; apply.Click += (_, _) => dialog.Close(true);
                 var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 }; buttons.Children.Add(cancel); buttons.Children.Add(apply);
                 var details = Stack(Text("Review appearance", "heading"), Text($"Palette: {profile.Theme}\nMode: {profile.ThemeMode}\nAccent: {profile.Accent} (custom: {profile.UseCustomAccent})\nFonts: {profile.BodyFont} / {profile.HeadingFont}\nText size: {profile.TextSize}\nSpacing: {profile.Density}\nRounded corners: {profile.RoundedCorners}\nNavigation: {profile.SidebarSide}, width {profile.NavigationWidth}\nCompact navigation: {profile.CompactNavigation}", "muted"),
-                    Text("This replaces the current appearance preview. Other settings are preserved. Save settings keeps it; Discard preview restores your saved choices.", "muted"));
+                    Text("This replaces the current appearance preview. Other settings are preserved. Save appearance keeps it; Discard preview restores your saved choices.", "muted"));
                 var layout = new Grid { RowDefinitions = new("*,Auto"), RowSpacing = 12, Margin = new(24) };
                 layout.Children.Add(new ScrollViewer { Content = details }); Grid.SetRow(buttons, 1); layout.Children.Add(buttons); dialog.Content = layout;
                 if (await dialog.ShowDialog<bool>(this)) model.PreviewAppearanceProfile(profile);

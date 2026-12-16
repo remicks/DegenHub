@@ -57,7 +57,7 @@ public sealed partial class MainWindow : ISelfUpdateHost
             BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
             SelfUpdateActions(OpenOfficialLink("Open DegenHub releases", "https://github.com/remicks/DegenHub/releases")),
             Navigate("DegenHub update settings", "Settings", "UpdatePreferences"),
-            Text("In-app updates require a verified publisher-signed manifest and matching download, plus confirmation. DegenHub's downloadable beta installer is not Windows code-signed.", "muted")));
+            Text("In-app updates require a verified publisher-signed manifest and matching download, plus confirmation. DegenHub's downloadable installer is not Windows code-signed.", "muted")));
         hub.Name = "HubUpdates";
         var managed = Stack(Text("Installed app updates", "heading"),
             Text("App cards use their own saved channels. Review all updates builds a plan; each installer still requires approval.", "muted"),
@@ -73,7 +73,7 @@ public sealed partial class MainWindow : ISelfUpdateHost
             LabeledValue("DegenHub last verified manifest: ", nameof(model.HubUpdateLastVerifiedManifest), model),
             BoundText(nameof(model.SelfUpdateStatus), model, "muted"),
             CommandButton("Retry DegenHub check", model.SelfUpdateCheckCommand),
-            Text("Manual managed-app retry checks the whole catalog; scheduled checks only look at detected installed apps. Metadata checks do not authenticate a managed installer. Signed manifests and package hashes verify updates separately from Windows publisher signing. The DegenHub beta installer is not Windows code-signed.", "muted")));
+            Text("Manual managed-app retry checks the whole catalog; scheduled checks only look at detected installed apps. Metadata checks do not authenticate a managed installer. Signed manifests and package hashes verify updates separately from Windows publisher signing. The DegenHub installer is not Windows code-signed.", "muted")));
         health.Name = "UpdateHealth";
         return Stack(health, Navigate("Go to DegenHub updates", "Updates", "HubUpdates"), managed, hub);
     }
