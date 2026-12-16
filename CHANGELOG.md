@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.5
+## 1.0.6
+
+- Use the reviewed LootDrop 1.0.4 quiet updater for existing 1.0.2 installs, not the unpublished 1.0.3 candidate.
+
+## 1.0.5 (unpublished draft)
 
 - Preview any of the 53 shared themes and 26 font choices before saving, including 20 bundled families and four bundled theme backgrounds.
 
