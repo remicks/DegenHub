@@ -52,7 +52,7 @@ public interface IReleaseDiscovery
 }
 public static class ExecutionPolicy
 {
-    public const string BlockReason = "DegenHub never installs anything unattended. Each app operation asks first, and DegenHub updates itself only after you confirm a release signed with its publisher key.";
+    public const string BlockReason = "DegenHub never installs anything unattended. Each install, update, repair and uninstall asks first. Launch asks too, unless DegenHub has verified the installed program against its publisher's signed release (Windows may still ask for permission). DegenHub updates itself only after you confirm a release signed with its publisher key.";
     // Never accept a caller-supplied "verified" flag as authority.
     public static bool CanExecutePackage => false;
 }

@@ -40,6 +40,20 @@ public static class FamilyReleaseSignatures
         BuiltInCatalog.Applications.Contains(app) && Publishers.TryGetValue(app.Id, out var publisher) ? publisher : throw new InvalidDataException("Unsupported application.");
     /// <summary>True when this release must carry a valid signature. Older releases were published before signing began.</summary>
     public static bool RequiresSignature(AppDefinition app, AppVersion version) => version.CompareTo(For(app).FirstSigned) >= 0;
+    /// <summary>
+    /// True when a release from before the app signed its releases may still be used for <paramref name="action"/>. A fresh
+    /// install or an update never takes one, so someone who controls only GitHub can't get an old installer run that way.
+    /// Repair of the exact installed version may, after a clear warning, but never with an installer that runs with
+    /// administrator rights (the RMPCS bootstrapper).
+    /// </summary>
+    public static bool AllowsUnsigned(AppDefinition app, AppAction action) =>
+        action == AppAction.Repair && app.Installer != InstallerFamily.MsiBootstrapper;
+    /// <summary>Why an unsigned release was refused for <paramref name="action"/>. Nothing has been downloaded or run at that point.</summary>
+    public static string UnsignedRefusal(AppDefinition app, AppVersion version, AppAction action) =>
+        app.Name + " " + version + " was published before " + app.Name + " signed its releases, " + (action == AppAction.Repair
+            ? "and its installer runs with administrator rights, so DegenHub won't run it. Update " + app.Name + " to a signed release instead."
+            : "so DegenHub won't " + (action == AppAction.Install ? "install" : "update to") + " it. Installs and updates use only releases signed with the publisher's key.") +
+        " Nothing was downloaded or run.";
     public static string SumsName(AppDefinition app, AppVersion version) => For(app).SumsName(version);
     public static string SignatureName(AppDefinition app, AppVersion version) => SumsName(app, version) + ".sig";
 

@@ -57,6 +57,9 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             PackagePolicy.Validate(app, release);
         }
         PackagePolicy.ValidateOperation(action, installed, release);
+        // Refuse a release from before the app signed its releases now, before anything is downloaded or confirmed.
+        if (release is not null && !FamilyReleaseSignatures.RequiresSignature(app, release.Version) && !FamilyReleaseSignatures.AllowsUnsigned(app, action))
+            throw new InvalidOperationException(FamilyReleaseSignatures.UnsignedRefusal(app, release.Version, action));
         return new(app, action, installed, release, $"{action} {app.Name}");
     }
     public async Task<ManagementResult> ExecuteAsync(ManagementPlan plan, IManagementConsent consent,
@@ -102,12 +105,18 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 PackagePolicy.Validate(plan.App, plan.Release);
                 await StageAsync(OperationStage.Downloading, token).ConfigureAwait(false);
                 publisher = await downloads.VerifyPublisherAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
+                if (publisher != PublisherCheck.Signed && !FamilyReleaseSignatures.AllowsUnsigned(plan.App, plan.Action))
+                    throw new InvalidDataException(FamilyReleaseSignatures.UnsignedRefusal(plan.App, plan.Release.Version, plan.Action));
                 package = await downloads.DownloadAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
             }
             var command = Command(plan, package);
+            if (plan.Action == AppAction.Launch) progress.Report(new(plan.App.Name, "Checking the installed program"));
             using var launchProof = plan.Action == AppAction.Launch
-                ? await Task.Run(() => ManagedLaunchProof.TryAcquireAsync(plan, token), token).ConfigureAwait(false) : null;
-            string details = $"{plan.Summary}\nInstalled: {plan.Installation?.Version ?? "Not installed"}\nTarget: {plan.Release?.Version.ToString() ?? plan.Installation?.Version}\n\nProgram: {command.Path}\nArguments: {string.Join(" ", command.Arguments)}\n\n";
+                ? await Task.Run(() => ManagedLaunchProof.TryAcquireAsync(plan, (version, cancel) => downloads.SignedArchiveMemberDigestAsync(
+                    plan.App, version, ManagedLaunchProof.ArchiveName(version), ManagedLaunchProof.ManifestName, progress, cancel), token), token).ConfigureAwait(false) : null;
+            string details = (publisher == PublisherCheck.Unsigned && plan.Release is not null
+                ? $"WARNING: this installer is not publisher-signed. {plan.App.Name} {plan.Release.Version} was published before {plan.App.Name} signed its releases, so nothing proves who published it. Continue only if you trust this exact release.\n\n" : "") +
+                $"{plan.Summary}\nInstalled: {plan.Installation?.Version ?? "Not installed"}\nTarget: {plan.Release?.Version.ToString() ?? plan.Installation?.Version}\n\nProgram: {command.Path}\nArguments: {string.Join(" ", command.Arguments)}\n\n";
             details += plan.Release is { Installer: { } asset }
                 ? $"Source: {asset.Url}\nSHA-256: {asset.Sha256}\n\n" + (publisher == PublisherCheck.Signed
                     ? $"Publisher signature verified: {plan.App.Name}'s checksum list for {plan.Release!.Tag} is signed with the publisher key built into DegenHub, and this installer matches it."
@@ -216,7 +225,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         if (plan.Action == AppAction.Uninstall && plan.App.AcceptsInnoUninstaller && installed.Uninstaller is not null)
         {
             if (!Path.GetDirectoryName(installed.Uninstaller)!.Equals(Path.GetDirectoryName(installed.Path), StringComparison.OrdinalIgnoreCase) ||
-                !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(installed.Uninstaller), @"\Aunins[0-9]{3}\.exe\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) throw new InvalidDataException("Invalid uninstall path.");
+                !WindowsInventory.IsInnoUninstallerName(Path.GetFileName(installed.Uninstaller))) throw new InvalidDataException("Invalid uninstall path.");
             return new(installed.Uninstaller, []);
         }
         // RustyLlama and LootDrop setups register "<app>.exe --uninstall", which asks before it removes anything.

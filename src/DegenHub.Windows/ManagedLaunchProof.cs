@@ -7,24 +7,31 @@ using Microsoft.Win32.SafeHandles;
 
 namespace DegenHub.Windows;
 
-/// <summary>Only release-pinned, machine-installed program trees can treat an explicit Launch click as consent.</summary>
+/// <summary>Only machine-installed program trees that match their publisher's signed release can treat an explicit Launch click as consent.</summary>
 public static class ManagedLaunchProof
 {
-    private const string ManifestName = "RMPCS.files.txt";
-    // Derived from RMPCS.files.txt inside RMPCS-v2.0.0-win-x64-portable.zip, after verifying the
-    // publisher's pinned-key signature over SHA256SUMS.txt and verifying the ZIP against that signed hash.
-    // The same published file set goes into the MSI. No mutable receipt, installer success, or local hash is trusted.
-    private const string Rmpcs200Manifest = "698C3EAA25BD84E21CB611A8650FD02587409F37112913C551B15815F048C333";
+    public const string ManifestName = "RMPCS.files.txt";
+    // RMPCS 2.0.0 is the first release whose machine install layout was reviewed for one-click Launch. Older versions keep the prompt.
+    private static readonly AppVersion FirstReviewed = AppVersion.TryParse("2.0.0", out var first) ? first! : throw new InvalidDataException("Invalid built-in version.");
+    /// <summary>The release archive whose RMPCS.files.txt is the reference. The MSI installs the same published app files.</summary>
+    public static string ArchiveName(AppVersion version) => "RMPCS-v" + version + "-win-x64-portable.zip";
 
-    public static async Task<IDisposable?> TryAcquireAsync(ManagementPlan plan, CancellationToken token)
+    /// <summary>
+    /// Returns held handles when the installed RMPCS matches its publisher's release, or null so the caller asks as usual.
+    /// <paramref name="publishedListDigest"/> gives the SHA-256 of RMPCS.files.txt as published in the installed version's
+    /// release archive, which must match the checksum list signed with RMPCS's pinned key. No installed receipt, saved
+    /// digest or local file decides it. Any failure, including no network, means the usual confirmation.
+    /// </summary>
+    public static async Task<IDisposable?> TryAcquireAsync(ManagementPlan plan, Func<AppVersion, CancellationToken, Task<string>> publishedListDigest, CancellationToken token)
     {
         if (plan is not { Action: AppAction.Launch, App.Id: "rmpcs", Installation: { Scope: "Machine / MSI", ExecutablePresent: true } app } ||
             !Guid.TryParseExact(app.ProductCode, "B", out _) ||
-            !PackagePolicy.TryInstalledVersion(app.Version, out var version) || version?.ToString() != "2.0.0") return null;
+            !PackagePolicy.TryInstalledVersion(app.Version, out var version) || version is null || version.Prerelease.Length > 0 ||
+            version.CompareTo(FirstReviewed) < 0) return null;
 
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!Path.IsPathFullyQualified(programFiles)) return null;
-        string vendor = Path.Combine(programFiles, "Degenerates Inc"), folder = Path.Combine(vendor, "RMPCS");
+        string vendor = Path.Combine(programFiles, WindowsInventory.RmpcsVendorFolder), folder = Path.Combine(vendor, WindowsInventory.RmpcsFolderName);
         if (!string.Equals(app.Path, Path.Combine(folder, "RMPCS.exe"), StringComparison.OrdinalIgnoreCase)) return null;
         var held = new Handles();
         try
@@ -41,16 +48,20 @@ public static class ManagedLaunchProof
                         throw new InvalidDataException("The installed folder is writable or its access could not be verified.");
                 }
             }
+            // Only a protected install gets this far, so the signed release is fetched only when it can make a difference.
+            var trusted = await publishedListDigest(version, token).ConfigureAwait(false);
             UpdateCheckpointStore.SafePath(folder);
-            held.Add(await VerifyInventoryAsync(folder, Rmpcs200Manifest, token, requireProtectedFiles: true).ConfigureAwait(false));
+            held.Add(await VerifyInventoryAsync(folder, trusted, token, requireProtectedFiles: true).ConfigureAwait(false));
             return held;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { held.Dispose(); return null; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or
+            NotSupportedException or System.Security.SecurityException or System.Net.Http.HttpRequestException or System.Security.Cryptography.CryptographicException)
         { held.Dispose(); return null; }
         catch { held.Dispose(); throw; }
     }
 
-    /// <summary>Verify a flat inventory against a caller-pinned manifest hash. Production selects the pin above.</summary>
+    /// <summary>Verify a flat inventory against a trusted manifest hash. Production takes it from the signed release.</summary>
     public static async Task<IDisposable> VerifyInventoryAsync(string directory, string trustedDigest, CancellationToken token, bool requireProtectedFiles = false)
     {
         UpdateCheckpointStore.SafePath(directory);

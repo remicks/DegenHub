@@ -8,6 +8,11 @@ namespace DegenHub.Windows;
 
 public sealed class WindowsInventory : IInstallationInventory
 {
+    /// <summary>RMPCS's machine install folder is Program Files\Degenerates Inc\RMPCS. Inventory and the launch proof both use it.</summary>
+    public const string RmpcsVendorFolder = "Degenerates Inc", RmpcsFolderName = "RMPCS";
+    /// <summary>An Inno Setup uninstaller's file name (unins000.exe to unins999.exe).</summary>
+    public static bool IsInnoUninstallerName(string fileName) =>
+        System.Text.RegularExpressions.Regex.IsMatch(fileName, @"\Aunins[0-9]{3}\.exe\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     public Task<InventoryResult> ScanAsync(CancellationToken cancellationToken) => Scan(BuiltInCatalog.Applications, cancellationToken);
     public Task<InventoryResult> ScanAsync(AppDefinition app, CancellationToken cancellationToken) => Scan([app], cancellationToken);
     private static Task<InventoryResult> Scan(IReadOnlyList<AppDefinition> apps, CancellationToken cancellationToken) => Task.Run(() =>
@@ -39,7 +44,7 @@ public sealed class WindowsInventory : IInstallationInventory
             if (status == 259) return; // ERROR_NO_MORE_ITEMS
             if (status != 0) throw new IOException("MSI inventory unavailable.");
             var location = ProductInfo(product.ToString(), "InstallLocation");
-            if (string.IsNullOrWhiteSpace(location)) location = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Degenerates Inc", "RMPCS");
+            if (string.IsNullOrWhiteSpace(location)) location = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), RmpcsVendorFolder, RmpcsFolderName);
             Add(app, location, "Machine / MSI", "Matching MSI UpgradeCode; executable not authenticated.", result,
                 ProductInfo(product.ToString(), "VersionString"), product.ToString());
         }
@@ -106,7 +111,7 @@ public sealed class WindowsInventory : IInstallationInventory
         {
             var candidate = uninstall.Trim().Trim('"');
             if (Path.IsPathFullyQualified(candidate) && Path.GetDirectoryName(Path.GetFullPath(candidate))?.Equals(Path.GetDirectoryName(executable), StringComparison.OrdinalIgnoreCase) == true &&
-                System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(candidate), @"\Aunins[0-9]{3}\.exe\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) uninstaller = candidate;
+                IsInnoUninstallerName(Path.GetFileName(candidate))) uninstaller = candidate;
         }
         result.Add(new(app.Id, version is { Length: <= 128 } ? version : "Unknown", executable, scope, evidence, productCode, uninstaller, present));
     }
