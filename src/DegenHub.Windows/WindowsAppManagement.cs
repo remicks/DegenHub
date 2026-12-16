@@ -190,7 +190,11 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 if (!await consent!.ConfirmAsync(plan, details).ConfigureAwait(false))
                     return await FinishAsync(new(false, false, "Cancelled. No program was started."), OperationStage.Cancelled).ConfigureAwait(false);
             }
-            else if (!quiet) progress.Report(new(plan.App.Name, "Installed publisher build verified"));
+            else if (launchProof is not null)
+            {
+                progress.Report(new(plan.App.Name, "Installed publisher build verified"));
+                await StageAsync(OperationStage.VerifiedLaunchAccepted, token).ConfigureAwait(false);
+            }
             token.ThrowIfCancellationRequested();
             await RecheckAsync(plan, token, checkRunning: !quiet).ConfigureAwait(false);
             using var held = package is null ? null : new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);

@@ -1,6 +1,6 @@
 namespace DegenHub.Core;
 
-public enum OperationStage { Preparing, Downloading, AwaitingConsent, StartingNative, Verifying, Completed, Cancelled, Failed, NeedsReview, Reviewed, QuietReviewAccepted }
+public enum OperationStage { Preparing, Downloading, AwaitingConsent, StartingNative, Verifying, Completed, Cancelled, Failed, NeedsReview, Reviewed, QuietReviewAccepted, VerifiedLaunchAccepted }
 public sealed record OperationEntry(Guid Id, string AppId, AppAction Action, string? PreviousVersion, string? TargetVersion,
     DateTimeOffset StartedUtc, DateTimeOffset UpdatedUtc, OperationStage Stage, string? NativeFileName = null, int? ExitCode = null, bool RestartRequired = false)
 {
@@ -18,6 +18,9 @@ public sealed record OperationEntry(Guid Id, string AppId, AppAction Action, str
             StartedUtc == default || UpdatedUtc < StartedUtc || !ValidVersion(PreviousVersion) || !ValidVersion(TargetVersion) ||
             Action is AppAction.Install or AppAction.Update or AppAction.Repair && TargetVersion is null)
             throw new InvalidDataException("Operation history is invalid.");
+        if (Stage == OperationStage.QuietReviewAccepted && Action != AppAction.Update ||
+            Stage == OperationStage.VerifiedLaunchAccepted && (Action != AppAction.Launch || AppId != "rmpcs"))
+            throw new InvalidDataException("Operation approval does not match its action.");
         if (NativeFileName is not null)
         {
             string? expected = Action is AppAction.Install or AppAction.Update or AppAction.Repair
@@ -33,9 +36,10 @@ public sealed record OperationEntry(Guid Id, string AppId, AppAction Action, str
         return this;
     }
     public bool CanAdvanceTo(OperationStage next) => !IsFinal && (next == OperationStage.Reviewed || Stage switch {
-        OperationStage.Preparing => next is OperationStage.Downloading or OperationStage.AwaitingConsent or OperationStage.Failed or OperationStage.Cancelled,
+        OperationStage.Preparing => next is OperationStage.Downloading or OperationStage.AwaitingConsent or OperationStage.Failed or OperationStage.Cancelled ||
+            next == OperationStage.VerifiedLaunchAccepted && Action == AppAction.Launch && AppId == "rmpcs",
         OperationStage.Downloading => next is OperationStage.AwaitingConsent or OperationStage.QuietReviewAccepted or OperationStage.Failed or OperationStage.Cancelled,
-        OperationStage.QuietReviewAccepted => next is OperationStage.StartingNative or OperationStage.Failed or OperationStage.Cancelled,
+        OperationStage.QuietReviewAccepted or OperationStage.VerifiedLaunchAccepted => next is OperationStage.StartingNative or OperationStage.Failed or OperationStage.Cancelled,
         OperationStage.AwaitingConsent => next is OperationStage.StartingNative or OperationStage.Failed or OperationStage.Cancelled,
         OperationStage.StartingNative => next is OperationStage.Verifying or OperationStage.Completed or OperationStage.Cancelled or OperationStage.NeedsReview,
         OperationStage.Verifying => next is OperationStage.Completed or OperationStage.NeedsReview,

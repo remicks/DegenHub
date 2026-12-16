@@ -29,6 +29,7 @@ internal static class Program
             {
                 ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
                 UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
+                HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
                 Console.WriteLine($"PASS: {passed} management and batch checks.");
                 return 0;
             }
