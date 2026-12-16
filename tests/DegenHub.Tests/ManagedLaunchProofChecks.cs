@@ -26,7 +26,13 @@ internal static class ManagedLaunchProofChecks
             var handler = new Release(sums, signature);
             using var client = new HttpClient(handler);
             var downloads = new ManagedPackageDownload(client, "unused", publisherKeys: keys);
-            try { return (await downloads.SignedRmpcsRuntimeDigestAsync(app, request ?? version, default), handler); }
+            try
+            {
+                var first = await downloads.SignedRmpcsRuntimeDigestAsync(app, request ?? version, default);
+                var again = await downloads.SignedRmpcsRuntimeDigestAsync(app, request ?? version, default);
+                check(first == again && handler.Paths.Count == 2, "Reuse is exact to the verified tag and makes no extra requests");
+                return (first, handler);
+            }
             catch (InvalidDataException) { return (null, handler); }
         }
         var (digest, served) = await Derive(line, tag);

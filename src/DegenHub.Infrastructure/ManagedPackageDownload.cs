@@ -52,6 +52,8 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
         return sums;
     }
 
+    private sealed record RmpcsRuntimeReference(string Tag, string Digest);
+    private RmpcsRuntimeReference? lastRmpcsRuntimeReference;
     public const string RmpcsRuntimeInventoryName = "RMPCS.files.txt";
     /// <summary>Gets only the small checksum list and signature for an exact stable RMPCS release.
     /// The publisher-listed hash is compared to the installed inventory by the held-file verifier.</summary>
@@ -59,11 +61,18 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
     {
         if (!BuiltInCatalog.Applications.Contains(app) || app.Id != "rmpcs" || version.Prerelease.Length != 0 ||
             !FamilyReleaseSignatures.RequiresSignature(app, version)) throw new InvalidDataException("Unsupported launch proof.");
+        token.ThrowIfCancellationRequested();
+        var tag = "v" + version;
+        // Keep at most one already-authenticated exact tag in process; never read a persisted digest.
+        var known = Volatile.Read(ref lastRmpcsRuntimeReference);
+        if (known?.Tag == tag) return known.Digest;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(3));
-        var sums = await SignedSumsAsync(app, "v" + version, version, deadline.Token).ConfigureAwait(false);
-        return FamilyReleaseSignatures.ListedHash(sums, RmpcsRuntimeInventoryName)?.ToUpperInvariant()
+        var sums = await SignedSumsAsync(app, tag, version, deadline.Token).ConfigureAwait(false);
+        var digest = FamilyReleaseSignatures.ListedHash(sums, RmpcsRuntimeInventoryName)?.ToUpperInvariant()
             ?? throw new InvalidDataException("The signed RMPCS release does not list its installed runtime inventory.");
+        Volatile.Write(ref lastRmpcsRuntimeReference, new(tag, digest));
+        return digest;
     }
 
     private async Task<byte[]> FetchSmallAsync(AppDefinition app, string tag, string name, int maximum, CancellationToken token)
