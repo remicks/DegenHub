@@ -112,8 +112,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             var command = Command(plan, package);
             if (plan.Action == AppAction.Launch) progress.Report(new(plan.App.Name, "Checking the installed program"));
             using var launchProof = plan.Action == AppAction.Launch
-                ? await Task.Run(() => ManagedLaunchProof.TryAcquireAsync(plan, (version, cancel) => downloads.SignedArchiveMemberDigestAsync(
-                    plan.App, version, ManagedLaunchProof.ArchiveName(version), ManagedLaunchProof.ManifestName, progress, cancel), token), token).ConfigureAwait(false) : null;
+                ? await Task.Run(() => ManagedLaunchProof.TryAcquireAsync(plan, (version, cancel) => downloads.SignedRmpcsRuntimeDigestAsync(plan.App, version, cancel), token), token).ConfigureAwait(false) : null;
             string details = (publisher == PublisherCheck.Unsigned && plan.Release is not null
                 ? $"WARNING: this installer is not publisher-signed. {plan.App.Name} {plan.Release.Version} was published before {plan.App.Name} signed its releases, so nothing proves who published it. Continue only if you trust this exact release.\n\n" : "") +
                 $"{plan.Summary}\nInstalled: {plan.Installation?.Version ?? "Not installed"}\nTarget: {plan.Release?.Version.ToString() ?? plan.Installation?.Version}\n\nProgram: {command.Path}\nArguments: {string.Join(" ", command.Arguments)}\n\n";

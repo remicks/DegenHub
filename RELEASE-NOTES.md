@@ -1,4 +1,4 @@
-# DegenHub v1.0.2
+# DegenHub v1.0.3
 
 - **Signed releases only:** Installs and updates now refuse family-app versions published before signing began. Every install or update must match a release signed with the app’s pinned publisher key, and an unsigned installer that runs as administrator (RMPCS before 1.0.9) is never run.
 - One-click Launch now works for any RMPCS 2.0.0 or later. The installed files are checked against the signed release of the installed version; anything that can’t be verified still asks first.
@@ -8,5 +8,5 @@
 
 ## Downloads
 
-- Installer: `DegenHub-Setup-1.0.2-x64.exe`
-- Portable: `DegenHub-1.0.2-win-x64.zip`
+- Installer: `DegenHub-Setup-1.0.3-x64.exe`
+- Portable: `DegenHub-1.0.3-win-x64.zip`

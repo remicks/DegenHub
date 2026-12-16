@@ -1,9 +1,10 @@
 # Changelog
 
-## 1.0.2
+## 1.0.3
 
 - Install and update only publisher-signed family releases; never run an unsigned elevated installer, and warn before an unsigned repair.
-- Verify one-click RMPCS Launch against the installed version's signed release (2.0.0 and later), report a failed restore honestly, save card channels at once and announce status to screen readers.
+- Keep verified RMPCS 2.0.0 Launch offline and use the exact publisher-signed runtime checksum for supported newer versions without archive downloads.
+- Report a failed restore honestly, save card channels at once and announce status to screen readers.
 
 ## 1.0.1
 
