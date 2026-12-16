@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+- Avoid a second hub confirmation for the verified RMPCS 2.0.0 machine build; retain other launch and setup controls.
+
+## 1.0.0
+
+- First stable release. Fresh installs default to the current-user Degenerate Apps folder; registered existing installs upgrade in place.
+
 ## 0.2.25 (unsigned testing prerelease)
 
 - Show scoped Update Health with session-local timestamps and separate manifest verification.
