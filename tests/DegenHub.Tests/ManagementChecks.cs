@@ -96,6 +96,11 @@ internal static class ManagementChecks
             var executable = Path.Combine(root, app.Executable); await File.WriteAllBytesAsync(executable, payload);
             inventory.Value = [installed with { Version = "1.0.0", Path = executable }]; runner.OnRun = null;
             var launch = await service.PrepareAsync(app, AppAction.Launch, ReleaseChannel.Stable, progress, default);
+            int beforeDecline = runner.Calls;
+            var fallback = new Consent(false);
+            var refused = await service.ExecuteAsync(launch, fallback, progress, default);
+            check(!refused.Completed && runner.Calls == beforeDecline && fallback.LastDetails?.Contains("not its installer") == true,
+                "Unknown local app still requires consent with Launch-specific copy");
             result = await service.ExecuteAsync(launch, new Consent(true), progress, default);
             check(result.Completed && !runner.LastWait, "Launch starts validated local executable without waiting for app exit");
             check(!WindowsAppManagement.Command(launch, null).Elevate, "Launch runs as the user and leaves elevation to the app's own manifest");
@@ -152,7 +157,7 @@ internal static class ManagementChecks
     private sealed class Runner : INativeRunner
     { public int Calls; public int ExitCode; public bool Running; public bool LastWait; public Action? OnRun; public bool IsRunning(string executable) => Running; public Task<int> RunAsync(NativeCommand command, bool wait) { Calls++; LastWait = wait; OnRun?.Invoke(); return Task.FromResult(ExitCode); } }
     private sealed class Consent(bool accept) : IManagementConsent
-    { public Task<bool> ConfirmAsync(ManagementPlan plan, string details) => Task.FromResult(accept); }
+    { public string? LastDetails { get; private set; } public Task<bool> ConfirmAsync(ManagementPlan plan, string details) { LastDetails = details; return Task.FromResult(accept); } }
     private sealed class UnwritableHistory : IOperationHistoryStore
     {
         public IDisposable AcquireOperationLease() => new MemoryStream();

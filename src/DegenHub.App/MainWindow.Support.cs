@@ -99,6 +99,6 @@ public sealed partial class MainWindow
             new("Licenses & credits", "Copyright (C) 2026 remicks (Degenerates Inc.). GPL-3.0 code, no warranty. Third-party components and artwork retain their own terms.",
                 OpenOfficialLink("Read GPL-3.0 license", "https://github.com/remicks/DegenHub/blob/main/LICENSE"),
                 OpenOfficialLink("Third-party notices", "https://github.com/remicks/DegenHub/blob/main/THIRD-PARTY-NOTICES.md")),
-            new("Privacy & support", "No telemetry or embedded credentials. Every app operation and hub update asks for confirmation.",
+            new("Privacy & support", "No telemetry or embedded credentials. Installs, updates, repairs and uninstalls require confirmation. Launch also asks unless DegenHub verifies the exact installed publisher build.",
                 Navigate("Open Help", "Help"), DiagnosticsButton("AboutDiagnostics"))));
 }

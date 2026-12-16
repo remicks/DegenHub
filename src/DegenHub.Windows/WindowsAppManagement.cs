@@ -105,6 +105,8 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 package = await downloads.DownloadAsync(plan.App, plan.Release, progress, token).ConfigureAwait(false);
             }
             var command = Command(plan, package);
+            using var launchProof = plan.Action == AppAction.Launch
+                ? await Task.Run(() => ManagedLaunchProof.TryAcquireAsync(plan, token), token).ConfigureAwait(false) : null;
             string details = $"{plan.Summary}\nInstalled: {plan.Installation?.Version ?? "Not installed"}\nTarget: {plan.Release?.Version.ToString() ?? plan.Installation?.Version}\n\nProgram: {command.Path}\nArguments: {string.Join(" ", command.Arguments)}\n\n";
             details += plan.Release is { Installer: { } asset }
                 ? $"Source: {asset.Url}\nSHA-256: {asset.Sha256}\n\n" + (publisher == PublisherCheck.Signed
@@ -112,10 +114,17 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                     : $"Not publisher-signed: {plan.App.Name} {plan.Release!.Version} was released before {plan.App.Name} signed its releases, so only GitHub's checksum checks this download. It does not prove who published it. Continue only if you trust this release.") +
                   (plan.App.Installer == InstallerFamily.MsiBootstrapper ? " This setup asks Windows for administrator rights." : "") +
                   " The native installer controls installation and data options."
-                : "This runs the locally registered program. Its publisher identity is not authenticated. Native setup controls repair/uninstall and any data-removal choices. Review those choices carefully.";
-            progress.Report(new(plan.App.Name, "Awaiting your confirmation"));
-            await StageAsync(OperationStage.AwaitingConsent, token).ConfigureAwait(false);
-            if (!await consent.ConfirmAsync(plan, details).ConfigureAwait(false)) return await FinishAsync(new(false, false, "Cancelled. No program was started."), OperationStage.Cancelled).ConfigureAwait(false);
+                : plan.Action == AppAction.Launch
+                    ? "This opens the locally registered application, not its installer. DegenHub could not authenticate the installed program as a reviewed publisher build. Continue only if you recognize the app and its location. Windows may separately ask for permission."
+                    : "This runs the locally registered uninstall program. Its publisher identity is not authenticated. Review any data-removal choices in its window.";
+            if (launchProof is null)
+            {
+                progress.Report(new(plan.App.Name, "Awaiting your confirmation"));
+                await StageAsync(OperationStage.AwaitingConsent, token).ConfigureAwait(false);
+                if (!await consent.ConfirmAsync(plan, details).ConfigureAwait(false))
+                    return await FinishAsync(new(false, false, "Cancelled. No program was started."), OperationStage.Cancelled).ConfigureAwait(false);
+            }
+            else progress.Report(new(plan.App.Name, "Installed publisher build verified"));
             token.ThrowIfCancellationRequested();
             await RecheckAsync(plan, token).ConfigureAwait(false);
             using var held = package is null ? null : new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);

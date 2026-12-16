@@ -50,6 +50,7 @@ internal static class Program
             HubInstallationChecks.RunAsync(Check).GetAwaiter().GetResult();
             ReleaseSigningChecks.Run(Check);
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
+            ManagedLaunchProofChecks.RunAsync(Check).GetAwaiter().GetResult();
             FamilySignatureChecks.RunAsync(Check).GetAwaiter().GetResult();
             HistoryChecks.RunAsync(Check).GetAwaiter().GetResult();
             StateFileChecks.RunAsync(Check).GetAwaiter().GetResult();
