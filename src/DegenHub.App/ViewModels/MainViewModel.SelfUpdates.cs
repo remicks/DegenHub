@@ -57,7 +57,9 @@ public partial class MainViewModel
     public void ShowSelfUpdateResult(string previousVersion)
     {
         RefreshRollbackState();
-        if (SelfUpdateHost is { } host) SelfUpdateStatus = "Updated from " + previousVersion + " to " + host.CurrentVersion + ".";
+        if (SelfUpdateHost is not { } host) return;
+        bool restored = AppVersion.TryParse(previousVersion, out var from) && AppVersion.TryParse(host.CurrentVersion, out var to) && to!.CompareTo(from) < 0;
+        SelfUpdateStatus = restored ? "Restored DegenHub " + host.CurrentVersion + " (was " + previousVersion + ")." : "Updated from " + previousVersion + " to " + host.CurrentVersion + ".";
     }
     private void RefreshRollbackState()
     {
@@ -149,19 +151,36 @@ public partial class MainViewModel
         if (SelfUpdateHost is not { } host || OperationBusy || SelfUpdateInstaller.ReadJournal(host.AppDirectory) is not { } journal) { RefreshRollbackState(); return; }
         if (!await host.ConfirmSelfUpdateAsync("Restore DegenHub " + journal.FromVersion + "?",
             "DegenHub will put back the program files of version " + journal.FromVersion + " and restart. Your settings and managed apps are not changed.", "Restore and restart")) return;
+        // The tray stays usable while the dialog is open, so an app operation may have started meanwhile.
+        if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before restoring DegenHub."; return; }
         if (HasPendingPreferenceWork) { SelfUpdateStatus = "Save or discard preference changes before restarting DegenHub."; return; }
         try { SelfUpdateInstaller.RestorePrevious(host.AppDirectory); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { SelfUpdateStatus = "Restore failed: " + ex.Message; RefreshRollbackState(); return; }
-        Restart(host, host.CurrentVersion);
+        Restart(host, host.CurrentVersion, restoreOnFailure: false);
     }
-    private void Restart(ISelfUpdateHost host, string previousVersion)
+    private void Restart(ISelfUpdateHost host, string previousVersion, bool restoreOnFailure = true)
     {
         try { host.RestartIntoInstalled(previousVersion); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            // The new files could not be launched: put the old ones back so this install keeps working.
-            try { SelfUpdateInstaller.RestorePrevious(host.AppDirectory); } catch (Exception restore) when (restore is IOException or UnauthorizedAccessException or InvalidOperationException) { }
-            SelfUpdateStatus = "The updated app could not be started, so the previous version was restored. " + ex.Message;
+            UiErrors.Log(ex, "self-update restart");
+            if (!restoreOnFailure)
+                SelfUpdateStatus = "The previous version was restored, but DegenHub could not restart. Close DegenHub and open it again. " + ex.Message;
+            else
+            {
+                // The new files could not be launched: put the old ones back so this install keeps working.
+                try
+                {
+                    SelfUpdateInstaller.RestorePrevious(host.AppDirectory);
+                    SelfUpdateStatus = "The updated app could not be started, so the previous version was restored. " + ex.Message;
+                }
+                catch (Exception restore) when (restore is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    UiErrors.Log(restore, "self-update restore");
+                    SelfUpdateStatus = "The updated app could not be started, and putting the previous version back also failed, so DegenHub's program files may be mixed. " +
+                        "Close DegenHub and reinstall it with DegenHub Setup; your settings are kept. The details were saved to " + UiErrors.LogName + ".";
+                }
+            }
             OperationBusy = false; RefreshRollbackState();
         }
     }

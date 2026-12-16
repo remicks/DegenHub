@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using DegenHub.App.ViewModels;
 using DegenHub.Core;
+using DegenHub.Infrastructure;
 namespace DegenHub.Tests;
 
 internal static class MalformedDataTests
@@ -35,6 +37,24 @@ internal static class MalformedDataTests
             await model.SelfUpdateInstallCommand.ExecuteAsync(null);
             check(!model.SelfUpdateInstallAvailable && !model.OperationBusy && host.Restarts == 0 && model.SelfUpdateStatus.Contains("not installed") &&
                 File.ReadAllText(Path.Combine(appFolder, "DegenHub.App.exe")) == "fixture", "Invalid update bytes remain a recoverable UI failure and never touch program files");
+            var packages = Path.Combine(appFolder, "packages"); Directory.CreateDirectory(packages);
+            self.Package = () =>
+            {
+                var zip = Path.Combine(packages, Guid.NewGuid().ToString("N") + ".zip");
+                using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                    using (var writer = new StreamWriter(archive.CreateEntry("DegenHub.App.exe").Open())) writer.Write("updated");
+                var bytes = File.ReadAllBytes(zip);
+                return new(zip, "0.2.0", bytes.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant());
+            };
+            host.FailRestart = true; host.HoldLockOnRestart = true;
+            await model.SelfUpdateCheckCommand.ExecuteAsync(null); await model.SelfUpdateInstallCommand.ExecuteAsync(null);
+            check(host.Restarts == 1 && !model.OperationBusy && !model.SelfUpdateStatus.Contains("was restored") && model.SelfUpdateStatus.Contains("also failed"),
+                "When the updated app can't start and putting the old files back fails too, DegenHub says so instead of claiming a restore");
+            host.Held?.Dispose(); host.Held = null; SelfUpdateInstaller.RestorePrevious(appFolder);
+            host.HoldLockOnRestart = false;
+            await model.SelfUpdateCheckCommand.ExecuteAsync(null); await model.SelfUpdateInstallCommand.ExecuteAsync(null);
+            check(host.Restarts == 2 && model.SelfUpdateStatus.Contains("was restored") && File.ReadAllText(Path.Combine(appFolder, "DegenHub.App.exe")) == "fixture",
+                "When only the restart fails, the previous version is put back and the message says so");
         }
         finally { Directory.Delete(appFolder, true); }
     }
@@ -61,8 +81,9 @@ internal static class MalformedDataTests
     private sealed class BadSelfUpdates : ISelfUpdateService
     {
         public bool BadCheck = true;
+        public Func<VerifiedUpdatePackage>? Package;
         public Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken token) => BadCheck ? throw new InvalidDataException("Fixture malformed update.") : Task.FromResult(new SelfUpdateResult("Fixture only", "1.0.0", true, true));
-        public Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken token) => throw new InvalidDataException("Fixture malformed bytes.");
+        public Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken token) => Package is { } make ? Task.FromResult(make()) : throw new InvalidDataException("Fixture malformed bytes.");
     }
     private sealed class Host(string folder) : ISelfUpdateHost
     {
@@ -70,6 +91,14 @@ internal static class MalformedDataTests
         public string AppDirectory => folder;
         public string CurrentVersion => "0.1.0";
         public Task<bool> ConfirmSelfUpdateAsync(string title, string message, string action) => Task.FromResult(true);
-        public void RestartIntoInstalled(string previousVersion) => Restarts++;
+        public bool FailRestart, HoldLockOnRestart; public IDisposable? Held;
+        public void RestartIntoInstalled(string previousVersion)
+        {
+            Restarts++;
+            if (!FailRestart) return;
+            // Another process holding the install lock makes the fallback restore fail, as a locked or quarantined file would.
+            if (HoldLockOnRestart) Held = SelfUpdateInstaller.TryLockInstall(folder);
+            throw new InvalidOperationException("Fixture could not start the updated app.");
+        }
     }
 }

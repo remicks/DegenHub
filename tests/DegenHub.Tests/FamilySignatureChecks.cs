@@ -10,10 +10,12 @@ internal static class FamilySignatureChecks
 {
     private static AppDefinition App(string id) => BuiltInCatalog.Applications.Single(a => a.Id == id);
     private static AppVersion V(string text) => AppVersion.TryParse(text, out var v) ? v! : throw new InvalidDataException(text);
-    // Published checksum lists and signatures, byte for byte: RMPCS v1.0.10 (CRLF), LootDrop v0.8.3, RustyLlama v0.3.8 (no final newline).
+    // Published checksum lists and signatures, byte for byte: RMPCS v1.0.10 and v2.0.0 (CRLF), LootDrop v0.8.3, RustyLlama v0.3.8 (no final newline).
     private static readonly (string Id, string Tag, string Sums, string Signature)[] Published = [
         ("rmpcs", "v1.0.10", "6ac648ea394e2714a78b24dfddd2441c64ffe28b4bc1b8781deeb21bad85fa61  RMPCS-Setup-1.0.10-x64.exe\r\n04731f40da485ec8b114aac9db2fd456a56602edadf19a6b190ea1d69aed8fbc  RMPCS-Offline-Setup-1.0.10-x64.exe\r\nb556e6523b97a7201392fb883b2cde4acaa17a5396fe7f6c8c1d283ea14f836a  RMPCS-v1.0.10-win-x64-portable.zip\r\nd646d0a491137cdab495e160bff3e15005b108a11f0c99b0629068f238668434  RMPCS-v1.0.10-win-x64-offline-portable.zip\r\n5383437230c87d4686d54f41cce577132b697a7572e7362fa0eb087d749e9f42  RMPCS-v1.0.10-icons.zip\r\n0f045c944e509728f40fcc0926d3f6fa7b50f5a58dd6b0da44d5c26438e6f0c2  RMPCS-v1.0.10.zip\r\n3e1fd15c5071032f1a2be5face81e4f2009209d2b8722ef35b99bb9982a23082  RUNTIMES.md\r\n",
             "0mfnOqSoJy9VMZ6lIeWuWk1O1/Seed/SWsI2/luPwcCPMFiO/Bq2ebgNxvCqm3DSt6gzPzyPjQs2zEXEBEEyPg=="),
+        ("rmpcs", "v2.0.0", "75cbe63e8e2eed1e6c20ae8ec608565d32adadfc0b35328efcff515fb49f465d  RMPCS-Setup-2.0.0-x64.exe\r\n2d234717b7cd0016ab39c7c8c6415bbe306a2f32fc1ae6be6fe657759e0d1162  RMPCS-Offline-Setup-2.0.0-x64.exe\r\n56cd9ca675f54fef4e1f13fb735dafdf255306b50231902a89e1b508f075e333  RMPCS-v2.0.0-win-x64-portable.zip\r\n07e79e2f6465dd7747cc4149b2d81dcb5958419fae4e05af94872f56e90a86db  RMPCS-v2.0.0-win-x64-offline-portable.zip\r\nae721ec005cf782faff195896dfc0afdf26a0b1e596459eca1d3cdb1b403c1bf  RMPCS-v2.0.0-icons.zip\r\na61d29b1370c46ef587ed4d63469fb5ed8cdfe5a650cc499156631913d1ff84f  RMPCS-v2.0.0.zip\r\nf18c4dc07eedf4e4aa1ae8e1cd2f59f883c9d77bbd00ccbe143eee53a442d6d5  RUNTIMES.md\r\n",
+            "4aGlUVzY9ihP5VpSXOgLlisoxewN3rzMrvAuN8VJNppCqhKv8cqS3AcVcynPXkBgI9g4khxvwqHURDypK42tYA=="),
         ("lootdrop", "v0.8.3", "159ce13123d6f1e0eb82058bbec73390b6f5a4d9a0b149c0ef1c7f7fa952162d  LootDrop-v2-0.8.3-Archive-Validation.txt\n92e17f401069e2d41f5fa18ff67f09dd327d3f9c4bb9727e8713703c68ae2577  LootDrop-v2-0.8.3-Portable-win-x64.zip\n03b2084f8d03925919ac7900cabf1cdc356c8761754a872b7203618f51eea9b8  LootDrop-v2-0.8.3-Release-Report.md\n4c5e76dbf5eba35d7ed04f7b56d0e354b2e21313f9ff237298d99b0332fa57ea  LootDrop-v2-0.8.3-Setup.exe\nb4be3a41d105148413bbd1ad654c5458dc72dd56ae90810d6376c79286bd3808  LootDrop-v2-Windows-0.8.3-Project.zip\n",
             "KyiDis+4Fuxvq+ryg8zN+LT/pnu7EBVHYm2E1zRYlFxIFDL823DJRLQ4ERv69YeaoD4cMnCfkCzngq7w1Y880g=="),
         ("rustyllama", "v0.3.8", "8a5480a12545f39a1b81afeea929f98539e8ea6ad0ae8626212d17af7d531bd3  RustyLlama-0.3.8-win-x64.zip\n480b9efd5e380cd7a7bdd79cb47d0e368cd31d98de007038b54564f49d5f636a  RustyLlama-Setup-0.3.8-x64.exe",
@@ -34,6 +36,9 @@ internal static class FamilySignatureChecks
             check(FamilyReleaseSignatures.ListedHash(sums, installer) is { Length: 64 }, app.Name + ": the signed list names the installer DegenHub downloads");
             check(FamilyReleaseSignatures.SumsName(app, V(tag)) == (id == "lootdrop" ? "LootDrop-v2-0.8.3-SHA256SUMS.txt" : "SHA256SUMS.txt"), app.Name + ": checksum list name matches the app's releases");
         }
+        // RMPCS's one-click Launch takes its installed-file reference from this archive (RMPCS.files.txt in it hashes to 698C3EAA…C333).
+        check(FamilyReleaseSignatures.ListedHash(Encoding.UTF8.GetBytes(Published[1].Sums), "RMPCS-v2.0.0-win-x64-portable.zip") == "56cd9ca675f54fef4e1f13fb735dafdf255306b50231902a89e1b508f075e333",
+            "RMPCS 2.0.0's signed checksum list names the portable archive that holds its installed-file list");
         check(!FamilyReleaseSignatures.Verify(App("rmpcs"), "v1.0.10", Encoding.UTF8.GetBytes(Published[0].Sums), "not base64!") &&
             !FamilyReleaseSignatures.Verify(App("rmpcs"), "v1.0.10", Encoding.UTF8.GetBytes(Published[0].Sums), Convert.ToBase64String(new byte[64])),
             "Malformed or empty signatures are rejected without throwing");
@@ -46,6 +51,9 @@ internal static class FamilySignatureChecks
         check(FamilyReleaseSignatures.RequiresSignature(App("rmpcs"), V("1.0.9")) && !FamilyReleaseSignatures.RequiresSignature(App("rmpcs"), V("1.0.8")) &&
             FamilyReleaseSignatures.RequiresSignature(App("lootdrop"), V("0.8.4")) && !FamilyReleaseSignatures.RequiresSignature(App("rustyllama"), V("0.3.4")),
             "Every release from an app's first signed release onward needs a signature");
+        check(!FamilyReleaseSignatures.AllowsUnsigned(App("rustyllama"), AppAction.Install) && !FamilyReleaseSignatures.AllowsUnsigned(App("lootdrop"), AppAction.Update) &&
+            !FamilyReleaseSignatures.AllowsUnsigned(App("rmpcs"), AppAction.Repair) && FamilyReleaseSignatures.AllowsUnsigned(App("rustyllama"), AppAction.Repair),
+            "Only a repair of an installed pre-signing version may use an unsigned release, and never one that runs as administrator");
 
         var root = Path.Combine(Path.GetTempPath(), "DegenHub-signatures-" + Guid.NewGuid().ToString("N"));
         try

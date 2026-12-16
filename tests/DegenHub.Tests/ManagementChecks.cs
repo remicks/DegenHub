@@ -133,6 +133,32 @@ internal static class ManagementChecks
             var reboot = (await service.ReadActivityAsync(default)).Single(e => !e.IsFinal);
             check(!result.Completed && result.RestartRequired && reboot.RestartRequired && reboot.ExitCode == 3010,
                 "Reboot-required unconfirmed setup retains native outcome for recovery");
+            ReleaseInfo Legacy(AppDefinition target, string version)
+            {
+                var name = PackagePolicy.InstallerName(target, V(version));
+                return new("v" + version, V(version), false, DateTimeOffset.UnixEpoch, payload.Length, "fixture",
+                    new(name, $"https://github.com/{target.Repository}/releases/download/v{version}/{name}", payload.Length, asset.Sha256));
+            }
+            var legacyInventory = new Inventory();
+            var legacy = new WindowsAppManagement(legacyInventory, new Lookup(Legacy(app, "0.3.4")), downloader, runner, new OperationHistoryStore(Path.Combine(root, "History-legacy")));
+            try { await legacy.PrepareAsync(app, AppAction.Install, ReleaseChannel.Stable, progress, default); check(false, "Unsigned fresh install"); }
+            catch (InvalidOperationException ex) { check(ex.Message.Contains("won't install"), "A fresh install never uses a release from before the app signed its releases"); }
+            legacyInventory.Value = [installed with { Version = "0.3.3" }];
+            try { await legacy.PrepareAsync(app, AppAction.Update, ReleaseChannel.Stable, progress, default); check(false, "Unsigned update"); }
+            catch (InvalidOperationException ex) { check(ex.Message.Contains("won't update"), "An update never moves to a release from before the app signed its releases"); }
+            legacyInventory.Value = [installed with { Version = "0.3.4" }];
+            var oldRepair = await legacy.PrepareAsync(app, AppAction.Repair, ReleaseChannel.Stable, progress, default);
+            int callsBefore = runner.Calls; var warned = new Consent(false);
+            var declined = await legacy.ExecuteAsync(oldRepair, warned, progress, default);
+            check(!declined.Completed && runner.Calls == callsBefore && warned.LastDetails?.StartsWith("WARNING: this installer is not publisher-signed", StringComparison.Ordinal) == true,
+                "Repairing an installed pre-signing version leads its confirmation with a plain unsigned warning");
+            var rmpcs = BuiltInCatalog.Applications.Single(a => a.Id == "rmpcs");
+            var elevatedInventory = new Inventory { Value = [installed with { AppId = rmpcs.Id, Version = "1.0.8", Path = @"C:\fixture\RMPCS.exe" }] };
+            var elevated = new WindowsAppManagement(elevatedInventory, new Lookup(Legacy(rmpcs, "1.0.8")), downloader, runner, new OperationHistoryStore(Path.Combine(root, "History-legacy")));
+            try { await elevated.PrepareAsync(rmpcs, AppAction.Repair, ReleaseChannel.Stable, progress, default); check(false, "Unsigned elevated repair"); }
+            catch (InvalidOperationException ex) { check(ex.Message.Contains("administrator") && runner.Calls == callsBefore, "An unsigned installer that runs as administrator is refused, even for repair"); }
+            try { await elevated.ExecuteAsync(new(rmpcs, AppAction.Repair, elevatedInventory.Value[0], Legacy(rmpcs, "1.0.8"), "Fixture"), new Consent(true), progress, default); check(false, "Unsigned elevated execution"); }
+            catch (InvalidDataException) { check(runner.Calls == callsBefore, "Execution also refuses an unsigned elevated installer before downloading or asking"); }
             check(!ExecutionPolicy.CanExecutePackage, "Interactive beta management does not enable unattended self-update execution");
         }
         finally { foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file); foreach (string dir in Directory.EnumerateDirectories(root)) Directory.Delete(dir); Directory.Delete(root); }

@@ -31,19 +31,115 @@ public sealed class ManagedPackageDownload(HttpClient client, string cacheDirect
         if (!FamilyReleaseSignatures.RequiresSignature(app, release.Version)) return PublisherCheck.Unsigned;
         progress.Report(new(app.Name, "Checking the publisher signature"));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(30));
-        string sumsName = FamilyReleaseSignatures.SumsName(app, release.Version), signatureName = FamilyReleaseSignatures.SignatureName(app, release.Version);
-        var sums = await FetchSmallAsync(app, release.Tag, sumsName, FamilyReleaseSignatures.MaximumSumsBytes, deadline.Token).ConfigureAwait(false);
-        var signature = await FetchSmallAsync(app, release.Tag, signatureName, FamilyReleaseSignatures.MaximumSignatureBytes, deadline.Token).ConfigureAwait(false);
+        var sums = await SignedSumsAsync(app, release.Tag, release.Version, deadline.Token).ConfigureAwait(false);
+        if (FamilyReleaseSignatures.ListedHash(sums, release.Installer!.Name) != release.Installer.Sha256)
+            throw new InvalidDataException("The installer on GitHub does not match " + app.Name + "'s signed checksum list. Nothing was downloaded or run.");
+        return PublisherCheck.Signed;
+    }
+    /// <summary>Fetches a release's checksum list and its signature, and returns the list only if the app's pinned key signed it for this tag.</summary>
+    private async Task<byte[]> SignedSumsAsync(AppDefinition app, string tag, AppVersion version, CancellationToken token)
+    {
+        string sumsName = FamilyReleaseSignatures.SumsName(app, version), signatureName = FamilyReleaseSignatures.SignatureName(app, version);
+        var sums = await FetchSmallAsync(app, tag, sumsName, FamilyReleaseSignatures.MaximumSumsBytes, token).ConfigureAwait(false);
+        var signature = await FetchSmallAsync(app, tag, signatureName, FamilyReleaseSignatures.MaximumSignatureBytes, token).ConfigureAwait(false);
         string? key = null;
         if (publisherKeys is not null && !publisherKeys.TryGetValue(app.Id, out key)) throw new InvalidDataException("No publisher key for this application.");
         string text;
         try { text = new System.Text.UTF8Encoding(false, true).GetString(signature); }
         catch (System.Text.DecoderFallbackException) { text = ""; }
-        if (!FamilyReleaseSignatures.Verify(app, release.Tag, sums, text, key))
-            throw new InvalidDataException(app.Name + " " + release.Version + "'s checksum list is not signed with its publisher's key. Nothing was downloaded or run.");
-        if (FamilyReleaseSignatures.ListedHash(sums, release.Installer!.Name) != release.Installer.Sha256)
-            throw new InvalidDataException("The installer on GitHub does not match " + app.Name + "'s signed checksum list. Nothing was downloaded or run.");
-        return PublisherCheck.Signed;
+        if (!FamilyReleaseSignatures.Verify(app, tag, sums, text, key))
+            throw new InvalidDataException(app.Name + " " + version + "'s checksum list is not signed with its publisher's key. Nothing was downloaded or run.");
+        return sums;
+    }
+
+    private const int MaximumMemberBytes = 64 * 1024;
+    // Results come only from signed releases, and live only as long as this process: nothing is saved to disk.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> memberDigests = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Returns the SHA-256 (upper-case hex) of <paramref name="member"/> inside the release archive <paramref name="archive"/>,
+    /// as the publisher published it for <paramref name="version"/>. The archive must be listed in the release's checksum list
+    /// signed with the app's pinned key, and must match that SHA-256. It is downloaded from the official release only, read
+    /// and deleted. The answer is remembered for this session only. Throws if anything can't be verified.
+    /// </summary>
+    public async Task<string> SignedArchiveMemberDigestAsync(AppDefinition app, AppVersion version, string archive, string member,
+        IProgress<ManagementProgress> progress, CancellationToken token)
+    {
+        if (!BuiltInCatalog.Applications.Contains(app)) throw new InvalidDataException("Unsupported application.");
+        if (!FamilyReleaseSignatures.RequiresSignature(app, version)) throw new InvalidDataException(app.Name + " " + version + " was published before its releases were signed.");
+        var cacheKey = app.Id + "\n" + version + "\n" + archive + "\n" + member;
+        if (memberDigests.TryGetValue(cacheKey, out var known)) return known;
+        var tag = "v" + version;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        progress.Report(new(app.Name, "Checking the publisher signature"));
+        var sums = await SignedSumsAsync(app, tag, version, deadline.Token).ConfigureAwait(false);
+        var archiveSha = FamilyReleaseSignatures.ListedHash(sums, archive)
+            ?? throw new InvalidDataException(app.Name + "'s signed checksum list for " + tag + " does not name " + archive + ".");
+        UpdateCheckpointStore.SafePath(cacheDirectory); Directory.CreateDirectory(cacheDirectory); UpdateCheckpointStore.SafePath(cacheDirectory);
+        var directory = Path.Combine(cacheDirectory, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, archive);
+        try
+        {
+            UpdateCheckpointStore.SafePath(directory);
+            await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+            await DownloadSignedAsync(app, new Uri($"https://github.com/{app.Repository}/releases/download/{tag}/{archive}"), archiveSha, output, progress, deadline.Token).ConfigureAwait(false);
+            output.Position = 0;
+            using var zip = new System.IO.Compression.ZipArchive(output, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true);
+            var entries = zip.Entries.Where(e => string.Equals(e.FullName, member, StringComparison.Ordinal)).Take(2).ToArray();
+            if (entries.Length != 1 || entries[0].Length is < 1 or > MaximumMemberBytes)
+                throw new InvalidDataException(archive + " does not contain exactly one usable " + member + ".");
+            byte[] bytes;
+            await using (var input = entries[0].Open())
+                bytes = await SafeFiles.ReadBoundedAsync(input, MaximumMemberBytes, member + " is too large.", deadline.Token).ConfigureAwait(false);
+            var digest = Convert.ToHexString(SHA256.HashData(bytes));
+            memberDigests[cacheKey] = digest;
+            return digest;
+        }
+        finally { try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    }
+    /// <summary>Streams one official release asset into <paramref name="output"/> and requires its SHA-256 to be <paramref name="sha256"/>.</summary>
+    private async Task DownloadSignedAsync(AppDefinition app, Uri uri, string sha256, FileStream output, IProgress<ManagementProgress> progress, CancellationToken token)
+    {
+        HttpResponseMessage? response = null;
+        try
+        {
+            for (int redirect = 0; redirect <= 5; redirect++)
+            {
+                if (!Allowed(uri, app.Repository)) throw new InvalidDataException("Release download redirect is not approved.");
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                request.Headers.UserAgent.ParseAdd("DegenHub");
+                request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
+                response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                if ((int)response.StatusCode is >= 300 and < 400)
+                {
+                    var location = response.Headers.Location; response.Dispose(); response = null;
+                    if (location is null) throw new InvalidDataException("Missing release download redirect.");
+                    uri = location.IsAbsoluteUri ? location : new Uri(uri, location); continue;
+                }
+                break;
+            }
+            if (response is null) throw new InvalidDataException("Too many release download redirects.");
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentEncoding.Any(e => !e.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Release download representation is unsupported.");
+            long? size = response.Content.Headers.ContentLength;
+            if (size > PackagePolicy.MaximumBytes) throw new InvalidDataException("The release download is too large.");
+            await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[65536]; long total = 0, last = 0; long started = time.GetTimestamp();
+            progress.Report(new(app.Name, "Downloading the publisher's release files", 0, size));
+            while (true)
+            {
+                int count = await input.ReadAsync(buffer, token).ConfigureAwait(false);
+                if (count == 0) break;
+                total += count; if (total > PackagePolicy.MaximumBytes) throw new InvalidDataException("The release download is too large.");
+                hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+                if (total - last >= 1048576) { progress.Report(DownloadMetrics.Measure(new(app.Name, "Downloading the publisher's release files", total, size), time.GetElapsedTime(started))); last = total; }
+            }
+            if ((size is long expected && total != expected) || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != sha256)
+                throw new InvalidDataException("The downloaded release file does not match " + app.Name + "'s signed checksum list.");
+            await output.FlushAsync(token).ConfigureAwait(false);
+        }
+        finally { response?.Dispose(); }
     }
     private async Task<byte[]> FetchSmallAsync(AppDefinition app, string tag, string name, int maximum, CancellationToken token)
     {

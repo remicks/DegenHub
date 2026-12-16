@@ -61,6 +61,10 @@ public sealed class SetupWindow : Window
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
         folder.Text = existingFolder ?? defaultFolder;
+        Avalonia.Automation.AutomationProperties.SetName(folder, "Install folder");
+        Avalonia.Automation.AutomationProperties.SetName(log, "Setup log");
+        Avalonia.Automation.AutomationProperties.SetName(bar, "Setup progress");
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);
         folder.IsReadOnly = existingFolder is not null;
         if (existingFolder is not null) startMenu.IsChecked = install.HasOwnedStartMenuShortcut(existingFolder);
         desktop.IsChecked = File.Exists(install.DesktopShortcut);
@@ -135,7 +139,7 @@ public sealed class SetupWindow : Window
         if (existingFolder is not null)
             panel.Children.Add(Muted("DegenHub is already installed in " + existingFolder + ". Setup will update it and keep your settings." +
                 (install.HasLegacyRegistration() ? " It also moves the install over from the previous installer, so Windows shows one DegenHub entry." : ""), 14));
-        panel.Children.Add(Muted("This is a testing release. The setup file isn't code-signed yet, so Windows may show an unknown-publisher warning.", 14));
+        panel.Children.Add(Muted("The setup file isn't code-signed yet, so Windows may show an unknown-publisher warning.", 14));
         return panel;
     }
     private Control Options()

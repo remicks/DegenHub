@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         model.UpdateBatchConsent = this;
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.App/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         Title = "DegenHub"; Width = 1240; Height = 860; MinWidth = 800; MinHeight = 560;
+        Avalonia.Automation.AutomationProperties.SetHeadingLevel(heading, 1);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         layout.ColumnDefinitions = new("230,*"); Content = layout;
         BuildRail();
@@ -141,11 +142,12 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var dirty = BoundText(nameof(model.ScopedDirtyText), model); dirty.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(dirty);
         var saveBox = new StackPanel { Spacing = 8 }; saveBox.Children.Add(footer);
-        saveBox.Children.Add(BoundText(nameof(model.SaveStatus), model, "muted"));
+        saveBox.Children.Add(Announced(BoundText(nameof(model.SaveStatus), model, "muted")));
         saveBox.Children.Add(SetAsideButton(StateFile.Settings, "Set aside unreadable settings", nameof(model.SettingsUnreadable)));
         saveFooter.Child = saveBox;
         Grid.SetRow(saveFooter, 3); main.Children.Add(saveFooter);
-        var status = BoundText(nameof(model.Status), model, "muted"); status.Margin = new(0, 12, 0, 0);
+        // The status line is the main feedback channel, so screen readers announce each new result without moving focus.
+        var status = Announced(BoundText(nameof(model.Status), model, "muted")); status.Margin = new(0, 12, 0, 0);
         status.MaxLines = 3; status.TextTrimming = TextTrimming.CharacterEllipsis;
         var fullStatus = BoundText(nameof(model.Status), model); fullStatus.MaxWidth = 480; ToolTip.SetTip(status, fullStatus);
         status.Classes.Add("small"); Grid.SetRow(status, 4); main.Children.Add(status);
@@ -383,8 +385,10 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var actions = new StackPanel { Width = 230, Spacing = 6 };
         var channel = new ComboBox { ItemsSource = Enum.GetValues<ReleaseChannel>(), HorizontalAlignment = HorizontalAlignment.Stretch };
         channel.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(app.Channel)) { Source = app, Mode = BindingMode.TwoWay });
-        ToolTip.SetTip(channel, "Beta includes stable and prerelease versions. Changing channel requires a new check.");
+        ToolTip.SetTip(channel, "Beta includes stable and prerelease versions. A new channel is saved at once; check for updates to see its releases.");
         Avalonia.Automation.AutomationProperties.SetName(channel, app.Name + " release channel"); actions.Children.Add(channel);
+        // Cards have no save bar, so a channel change is saved straight away instead of leaving unsaved settings out of sight.
+        channel.SelectionChanged += (_, _) => UiErrors.Fire(() => model.SaveAppChannelAsync(app));
         var action = new Button { Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "ManagePrimary" };
         action.Bind(IsEnabledProperty, new Binding(nameof(app.CanManage)) { Source = app });
         action.Click += (_, _) => UiErrors.Fire(() => model.ManageAsync(app, app.PrimaryAction));
@@ -447,6 +451,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private Control DownloadsPage()
     {
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6 };
+        Avalonia.Automation.AutomationProperties.SetName(progress, "Current operation progress");
         progress.Bind(ProgressBar.ValueProperty, new Binding(nameof(model.DownloadPercent)) { Source = model });
         progress.Bind(ProgressBar.IsIndeterminateProperty, new Binding(nameof(model.DownloadIndeterminate)) { Source = model });
         var current = Panel(Stack(BoundText(nameof(model.OperationName), model, "heading"), BoundText(nameof(model.OperationStatus), model, "muted"), progress,
@@ -590,7 +595,14 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
     private static TextBlock Text(string text, string? style = null)
     {
         var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
+        // Section headings are exposed as headings, so screen readers can move between them.
+        if (style == "heading") Avalonia.Automation.AutomationProperties.SetHeadingLevel(block, 2);
         if (style is not null) block.Classes.Add(style); return block;
+    }
+    /// <summary>Makes a status text a polite live region: screen readers read each new message without moving focus.</summary>
+    private static TextBlock Announced(TextBlock block)
+    {
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(block, Avalonia.Automation.AutomationLiveSetting.Polite); return block;
     }
     private static TextBlock BoundText(string property, object source, string? style = null)
     {
