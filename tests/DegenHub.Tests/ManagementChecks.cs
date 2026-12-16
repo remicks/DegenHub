@@ -184,6 +184,12 @@ internal static class ManagementChecks
                 quietService.QuietUpdateBlock(rmpcsPlan with { Installation = rmpcsSource with { ProductCode = Guid.NewGuid().ToString("B") } }) is not null &&
                 quietService.QuietUpdateBlock(rmpcsPlan with { Installation = rmpcsSource with { Path = Path.Combine(root, rmpcs.Executable) } }) is not null,
                 "RMPCS quiet eligibility requires the exact predecessor MSI ProductCode and protected standard location");
+            var lootSource = loot with { Version = "1.0.2" };
+            var lootQuiet = new ManagementPlan(inno, AppAction.Update, lootSource, Legacy(inno, "1.0.4"), "Fixture");
+            check(quietService.QuietUpdateBlock(lootQuiet) is null &&
+                quietService.QuietUpdateBlock(lootQuiet with { Release = Legacy(inno, "1.0.3") }) is not null &&
+                quietService.QuietUpdateBlock(lootQuiet with { Installation = lootSource with { Version = "1.0.3" } }) is not null,
+                "LootDrop quiet mode accepts only the reviewed 1.0.2 to 1.0.4 pair");
             quietRunner.Running = true;
             check((await quietService.ExecuteReviewedQuietUpdateAsync(quietPlan, progress, default)).Skipped && quietRunner.Calls == 0, "Quiet mode skips a running app without killing it");
             quietRunner.Running = false; quietRunner.ExitCode = 1618;

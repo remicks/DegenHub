@@ -66,7 +66,8 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
     private static readonly Guid Rmpcs230Product = new("71B155E9-51B8-4C5E-A090-2D11A61F4F3F");
     private static string? ReviewedQuietVersion(string appId) => appId switch
     {
-        "lootdrop" or "rustyllama" => "1.0.3",
+        "lootdrop" => "1.0.4",
+        "rustyllama" => "1.0.3",
         "rmpcs" => "2.0.4",
         _ => null
     };
