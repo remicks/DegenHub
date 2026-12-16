@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 {
     private bool applyingAppearance;
     private bool appearanceWindowClosed;
-    private readonly Image themeBackdrop = new() { Name = "FamilyThemeBackground", Stretch = Stretch.UniformToFill, Opacity = AppearanceCatalog.BackdropOpacity, IsHitTestVisible = false, IsVisible = false, ClipToBounds = true };
+    private readonly Image themeBackdrop = new() { Name = "FamilyThemeBackground", Stretch = Stretch.UniformToFill, Opacity = AppearanceCatalog.BackdropOpacity, ZIndex = -1, IsHitTestVisible = false, IsVisible = false, ClipToBounds = true };
     private Bitmap? backdropBitmap;
     private string? backdropAsset;
     private void SystemColorValuesChanged(object? sender, PlatformColorValues colors)

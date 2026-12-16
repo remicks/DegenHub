@@ -433,6 +433,16 @@ internal static class Program
         }
         planWindow.Close(false); Settle();
         Check(planReview.IsCompletedSuccessfully && !planReview.Result, "Closing update plan review grants no consent");
+        var quietReview = window.ConfirmQuietUpdateBatchAsync(
+            [new(UpdateBatchChecks.Plan(BuiltInCatalog.Applications[1]), ReleaseChannel.Stable)],
+            [new("rmpcs", "RMPCS", "Skipped", "Unsupported predecessor")]); Settle();
+        var quietWindow = window.OwnedWindows.Single();
+        Check(quietWindow.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsDefault) &&
+            quietWindow.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Start reviewed quiet updates" && !b.IsEnabled) &&
+            quietWindow.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("Unsupported predecessor", StringComparison.Ordinal) == true),
+            "Quiet review defaults to cancel and shows skipped reasons before any approval");
+        quietWindow.Close(false); Settle();
+        Check(quietReview.IsCompletedSuccessfully && !quietReview.Result, "Closing quiet review grants no consent");
         vm.Page = "Downloads"; Settle();
         var review = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review unfinished operation");
         review.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();

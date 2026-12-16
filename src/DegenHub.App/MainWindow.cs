@@ -78,9 +78,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Title = "DegenHub"; Width = 1240; Height = 860; MinWidth = 800; MinHeight = 560;
         Avalonia.Automation.AutomationProperties.SetHeadingLevel(heading, 1);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        layout.ColumnDefinitions = new("230,*");
-        var shell = new Grid { ClipToBounds = true };
-        shell.Children.Add(themeBackdrop); shell.Children.Add(layout); Content = shell;
+        layout.ColumnDefinitions = new("230,*"); Content = layout;
         BuildRail();
         var main = new Grid { RowDefinitions = new("Auto,Auto,*,Auto,Auto"), Margin = new(28, 24) };
         var header = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(0, 0, 0, 20) };
@@ -154,6 +152,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         var fullStatus = BoundText(nameof(model.Status), model); fullStatus.MaxWidth = 480; ToolTip.SetTip(status, fullStatus);
         status.Classes.Add("small"); Grid.SetRow(status, 4); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
+        Grid.SetColumnSpan(themeBackdrop, 2); layout.Children.Add(themeBackdrop);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
         if (Application.Current?.PlatformSettings is { } platformColors) platformColors.ColorValuesChanged += SystemColorValuesChanged;
         if (Application.Current is { } application) application.PropertyChanged += ApplicationThemeChanged;
