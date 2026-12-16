@@ -33,7 +33,9 @@ public sealed class SetupWindow : Window
     private readonly Panel host = new();
     private readonly TextBlock heading = new() { FontSize = 26, FontWeight = FontWeight.SemiBold, Margin = new(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock intro = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 18), Classes = { "muted" } };
-    private readonly Button back = new() { Content = "Back" }, next = new() { Content = "Next", MinWidth = 120, Classes = { "primary" } }, cancel = new() { Content = "Cancel", Classes = { "quiet" } };
+    private readonly Button back = new() { Content = "Back", Width = 110, HorizontalContentAlignment = HorizontalAlignment.Center },
+        next = new() { Content = "Next", Width = 110, HorizontalContentAlignment = HorizontalAlignment.Center, Classes = { "primary" } },
+        cancel = new() { Content = "Cancel", Classes = { "quiet" } };
     private readonly TextBox folder = new();
     private readonly TextBlock folderProblem = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 0), IsVisible = false, Classes = { "gold" } };
     private readonly CheckBox startMenu = new() { Content = "Start menu shortcut", IsChecked = true }, desktop = new() { Content = "Desktop shortcut" },
@@ -56,7 +58,7 @@ public sealed class SetupWindow : Window
     {
         this.install = install; this.payload = payload; this.launchAllowed = launchAllowed;
         existingFolder = install.ExistingFolder();
-        Title = "DegenHub " + Version + " setup"; Width = 800; Height = 620; MinWidth = 680; MinHeight = 560;
+        Title = "DegenHub " + Version + " setup"; Width = 760; Height = 600; MinWidth = 640; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
@@ -73,7 +75,7 @@ public sealed class SetupWindow : Window
         foreach (var page in pages.Values) host.Children.Add(page);
 
         // Left brand panel and right content, like the app's navigation rail.
-        var brand = new Border { Width = 220, Padding = new(22, 28, 18, 22), BorderThickness = new(0, 0, 1, 0) };
+        var brand = new Border { Width = 210, Padding = new(22, 28, 18, 22), BorderThickness = new(0, 0, 1, 0) };
         brand.Bind(Border.BackgroundProperty, brand.GetResourceObservable("Rail")); brand.Bind(Border.BorderBrushProperty, brand.GetResourceObservable("Edge"));
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock { Text = "DEGENERATES INC.", FontSize = 12, FontWeight = FontWeight.Bold, LetterSpacing = 1, Margin = new(2, 0, 0, 0), Classes = { "gold" } });

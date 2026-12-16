@@ -32,12 +32,12 @@ internal static class Program
                 Console.WriteLine($"PASS: {passed} update and release gates.");
                 return 0;
             }
-            if (args is ["--installer-family-checks"])
+            if (args is ["--installer-family-checks"] or ["--installer-family-checks", "--screenshots"])
             {
                 HubInstallationChecks.RunAsync(Check).GetAwaiter().GetResult();
                 AppBuilder.Configure<DegenHub.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                     .WithInterFont().SetupWithoutStarting();
-                HubInstallationChecks.RunUi(Check, false);
+                HubInstallationChecks.RunUi(Check, args.Contains("--screenshots"));
                 Console.WriteLine($"PASS: {passed} isolated installer checks.");
                 return 0;
             }

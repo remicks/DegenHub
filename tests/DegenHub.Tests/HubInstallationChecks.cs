@@ -154,7 +154,8 @@ internal static class HubInstallationChecks
             var install = Fixture(temp, "ui");
             var zip = Package(temp, "ui.zip", "1");
             var destination = Path.Combine(temp, "ui", HubInstallation.FamilyFolderName, "DegenHub");
-            var window = new SetupWindow(install, destination, () => File.OpenRead(zip), launchAllowed: false);
+            var releasePayload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var window = new SetupWindow(install, destination, () => new GatedPayload(File.ReadAllBytes(zip), releasePayload.Task), launchAllowed: false);
             window.Show();
             void Settle() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
             void Wait(Task task) { var until = DateTime.UtcNow.AddSeconds(30); while (!task.IsCompleted && DateTime.UtcNow < until) { Settle(); Thread.Sleep(10); } Settle(); task.GetAwaiter().GetResult(); }
@@ -173,6 +174,9 @@ internal static class HubInstallationChecks
                 window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsCancel) && window.GetVisualDescendants().OfType<ScrollViewer>().Any(),
                 "Setup can be resized, scrolls its pages, and answers Enter and Esc");
             Wait(window.NextAsync()); Snap("2-Options");
+            var footer = window.GetVisualDescendants().OfType<Button>().Where(b => b.Content as string is "Back" or "Next").ToArray();
+            check(footer.Length == 2 && footer.All(b => b.Bounds.Width == 110 && b.HorizontalContentAlignment == Avalonia.Layout.HorizontalAlignment.Center),
+                "Setup Back and Next use the same centered 110-DIP footprint");
             window.SetFolder("C:\\"); Wait(window.NextAsync()); Settle();
             check(window.CurrentStep == SetupWindow.Step.Options && window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsVisible && t.Text?.StartsWith("Choose a dedicated", StringComparison.Ordinal) == true),
                 "Setup explains an unsafe install folder on the page instead of continuing");
@@ -180,7 +184,14 @@ internal static class HubInstallationChecks
             Wait(window.NextAsync());
             window.SetApp("lootdrop", true); Snap("3-Apps");
             check(window.CurrentStep == SetupWindow.Step.Apps && window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Install"), "Your apps page offers the family apps before installing");
-            Wait(window.NextAsync()); Snap("4-Done");
+            var installTask = window.NextAsync();
+            try
+            {
+                Snap("4-Installing");
+                check(window.CurrentStep == SetupWindow.Step.Installing && !installTask.IsCompleted, "Installing shows the progress page before the fixture is committed");
+            }
+            finally { releasePayload.TrySetResult(); }
+            Wait(installTask); Snap("5-Done");
             check(window.CurrentStep == SetupWindow.Step.Done && window.HeadingText == "All set" && File.Exists(Path.Combine(window.InstalledFolder, "DegenHub.App.exe")) &&
                 install.ExistingFolder() == window.InstalledFolder && File.Exists(install.StartMenuShortcut), "Setup installs, registers and adds a Start menu shortcut, then shows All set");
             check(window.DoneText.Contains("review of the apps you picked", StringComparison.Ordinal) && window.LogText.Contains("is ready", StringComparison.Ordinal), "Setup tells the user DegenHub opens a review of the picked apps");
@@ -216,6 +227,15 @@ internal static class HubInstallationChecks
             try { Directory.Delete(temp, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+    private sealed class GatedPayload(byte[] bytes, Task gate) : MemoryStream(bytes)
+    {
+        public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            await gate.WaitAsync(cancellationToken);
+            await base.CopyToAsync(destination, bufferSize, cancellationToken);
+        }
+    }
+
     private static void Reject(Action action, Action<bool, string> check, string message)
     {
         try { action(); }
