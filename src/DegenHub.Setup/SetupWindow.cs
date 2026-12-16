@@ -38,8 +38,9 @@ public sealed class SetupWindow : Window
         cancel = new() { Content = "Cancel", Classes = { "quiet" } };
     private readonly TextBox folder = new();
     private readonly TextBlock folderProblem = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 0), IsVisible = false, Classes = { "gold" } };
-    private readonly CheckBox startMenu = new() { Content = "Start menu shortcut", IsChecked = true }, desktop = new() { Content = "Desktop shortcut" },
-        launch = new() { Content = "Open DegenHub", IsChecked = true, Margin = new(0, 18, 0, 0) };
+    private readonly ToggleSwitch startMenu = new() { IsChecked = true, OnContent = null, OffContent = null },
+        desktop = new() { OnContent = null, OffContent = null };
+    private readonly CheckBox launch = new() { Content = "Open DegenHub", IsChecked = true, Margin = new(0, 18, 0, 0) };
     private readonly Dictionary<string, CheckBox> apps = [];
     private readonly ProgressBar bar = new() { Height = 8, Maximum = 100, Margin = new(0, 4, 0, 10) };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
@@ -163,8 +164,16 @@ public sealed class SetupWindow : Window
         panel.Children.Add(row); panel.Children.Add(folderProblem);
         if (existingFolder is not null) panel.Children.Add(Muted("This update keeps the current install folder."));
         panel.Children.Add(Muted("Settings and history are stored separately and are kept when you update or uninstall."));
-        startMenu.Margin = new(0, 20, 0, 10); desktop.Margin = new(0, 0, 0, 10);
-        panel.Children.Add(startMenu); panel.Children.Add(desktop);
+        Control SwitchRow(string label, ToggleSwitch toggle, double top)
+        {
+            Avalonia.Automation.AutomationProperties.SetName(toggle, label);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, top, 0, 0) };
+            row.Children.Add(toggle);
+            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            return row;
+        }
+        panel.Children.Add(SwitchRow("Start menu shortcut", startMenu, 20));
+        panel.Children.Add(SwitchRow("Desktop shortcut", desktop, 10));
         return panel;
     }
     private Control AppsPage()

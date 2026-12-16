@@ -173,7 +173,14 @@ internal static class HubInstallationChecks
             check(window.CanResize && window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Get started" && b.IsDefault) &&
                 window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Cancel" && b.IsCancel) && window.GetVisualDescendants().OfType<ScrollViewer>().Any(),
                 "Setup can be resized, scrolls its pages, and answers Enter and Esc");
-            Wait(window.NextAsync()); Snap("2-Options");
+            Wait(window.NextAsync());
+            const string previewPath = @"C:\Example\Degenerate Apps\DegenHub";
+            window.SetFolder(previewPath);
+            try { Snap("2-Options"); }
+            finally { window.SetFolder(destination); }
+            var shortcutSwitches = window.GetVisualDescendants().OfType<ToggleSwitch>().Where(t => t.IsEffectivelyVisible).ToArray();
+            check(shortcutSwitches.Length == 2 && shortcutSwitches[0].IsChecked == true && shortcutSwitches[1].IsChecked != true,
+                "Setup Options uses two labeled switches and retains shortcut defaults");
             var footer = window.GetVisualDescendants().OfType<Button>().Where(b => b.Content as string is "Back" or "Next").ToArray();
             check(footer.Length == 2 && footer.All(b => b.Bounds.Width == 110 && b.HorizontalContentAlignment == Avalonia.Layout.HorizontalAlignment.Center),
                 "Setup Back and Next use the same centered 110-DIP footprint");
@@ -191,7 +198,15 @@ internal static class HubInstallationChecks
                 check(window.CurrentStep == SetupWindow.Step.Installing && !installTask.IsCompleted, "Installing shows the progress page before the fixture is committed");
             }
             finally { releasePayload.TrySetResult(); }
-            Wait(installTask); Snap("5-Done");
+            Wait(installTask);
+            if (screenshots)
+            {
+                var donePreview = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text == window.DoneText);
+                var actual = donePreview.Text!;
+                donePreview.Text = actual.Replace(destination, previewPath, StringComparison.OrdinalIgnoreCase);
+                try { Snap("5-Done"); }
+                finally { donePreview.Text = actual; }
+            }
             check(window.CurrentStep == SetupWindow.Step.Done && window.HeadingText == "All set" && File.Exists(Path.Combine(window.InstalledFolder, "DegenHub.App.exe")) &&
                 install.ExistingFolder() == window.InstalledFolder && File.Exists(install.StartMenuShortcut), "Setup installs, registers and adds a Start menu shortcut, then shows All set");
             check(window.DoneText.Contains("review of the apps you picked", StringComparison.Ordinal) && window.LogText.Contains("is ready", StringComparison.Ordinal), "Setup tells the user DegenHub opens a review of the picked apps");
