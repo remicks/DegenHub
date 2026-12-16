@@ -127,7 +127,7 @@ public sealed class SetupWindow : Window
 
     /// <summary>The family look with DegenHub's default theme. Fonts load from this setup EXE.</summary>
     public static void ApplyLook(Application app) =>
-        FamilyTheme.Apply(app, "Degenerates Gold", light: false, "#EAC75F", "Source Sans 3", "Outfit", 14, compact: false, rounded: true);
+        FamilyTheme.Apply(app, "Studio Gold", light: false, "#EAC75F", "Source Sans 3", "Outfit", 14, compact: false, rounded: true);
 
     private static TextBlock Muted(string text, double top = 6) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new(0, top, 0, 0), Classes = { "muted" } };
     private Control Welcome()

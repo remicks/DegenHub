@@ -25,6 +25,17 @@ internal static class Program
         if (args.Length == 4 && args[0] == "--verify-release") return ReleaseSigningChecks.VerifyRelease(args[1], args[2], args[3]);
         try
         {
+            if (args is ["--appearance-checks"] or ["--appearance-checks", "--screenshots"])
+            {
+                AppearanceChecks.RunAsync(Check).GetAwaiter().GetResult();
+                AppBuilder.Configure<DegenHub.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                    .WithInterFont().SetupWithoutStarting();
+                bool screenshots = args.Contains("--screenshots");
+                if (screenshots) Directory.CreateDirectory("artifacts/previews");
+                AppearanceChecks.RunUi(Check, screenshots);
+                Console.WriteLine($"PASS: {passed} appearance checks.");
+                return 0;
+            }
             if (args is ["--quiet-update-checks"])
             {
                 ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -131,7 +142,7 @@ internal static class Program
         try
         {
             var store = new PreferencesStore(temp);
-            Check((await store.LoadAsync(default)).Value.Theme == "Degenerates Gold", "Missing settings uses safe defaults");
+            Check((await store.LoadAsync(default)).Value.Theme == "Studio Gold", "Missing settings uses safe defaults");
             var value = new Preferences { Accent = "#123abc", SidebarSide = "Right", Channels = new() { ["rmpcs"] = ReleaseChannel.Beta } };
             await store.SaveAsync(value, default);
             var loaded = await store.LoadAsync(default);
@@ -144,7 +155,7 @@ internal static class Program
             {
                 await File.WriteAllTextAsync(path, corrupt);
                 var recovered = await store.LoadAsync(default);
-                Check(recovered.Warning is not null && recovered.Value.Theme == "Degenerates Gold" && await File.ReadAllTextAsync(path) == corrupt,
+                Check(recovered.Warning is not null && recovered.Value.Theme == "Studio Gold" && await File.ReadAllTextAsync(path) == corrupt,
                     "Corrupt/unsupported settings preserved with defaults");
             }
             using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
@@ -168,7 +179,7 @@ internal static class Program
         vm.Accent = "#abcdef"; await vm.SaveCommand.ExecuteAsync(null);
         Check(!vm.IsDirty, "Successful settings save clears dirty state");
         vm.Theme = "Light"; vm.DiscardCommand.Execute(null);
-        Check(vm.Theme == "Degenerates Gold", "Discard restores saved appearance");
+        Check(vm.Theme == "Studio Gold", "Discard restores saved appearance");
         Check(!vm.SavedAutomaticSelfUpdateChecks && vm.SelfUpdateChannel == ReleaseChannel.Beta, "Automatic self-update checks default off, on the Beta channel that releases are published to");
         vm.AutomaticSelfUpdateChecks = true;
         Check(!vm.SavedAutomaticSelfUpdateChecks && vm.IsDirty, "Preview checkbox cannot enable scheduled network access before Save");

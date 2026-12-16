@@ -1,5 +1,7 @@
 # DegenHub v1.0.5
 
+- **Shared Appearance:** All 53 suite themes, 20 bundled fonts, six Windows font choices, and four theme backgrounds are available. Preview changes instantly; Save keeps them and Discard restores the previous look.
+
 - **Review quiet updates:** Approve the exact supported update batch once. Busy and unsupported apps are skipped with reasons. Regular updates still use their normal prompts.
 - Supported pairs: registered LootDrop and RustyLlama 1.0.2 to 1.0.3, and the standard machine-wide RMPCS 2.0.3 to 2.0.4. RMPCS still requires Windows administrator permission. No app is restarted automatically.
 - Verified RMPCS Launch now records approval correctly before opening the app. Ordinary prompts remain when proof is unavailable.

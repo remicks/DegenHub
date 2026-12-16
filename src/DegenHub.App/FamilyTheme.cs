@@ -18,7 +18,7 @@ internal static class FamilyTheme
         if (!AppearanceCatalog.Fonts.Contains(name)) name = "Source Sans 3";
         return name switch {
             "Windows system" => new FontFamily("Segoe UI Variable Text, Segoe UI"),
-            "Inter" => new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter"),
+            _ when AppearanceCatalog.IsSystemFont(name) => new FontFamily(name + ", Segoe UI"),
             _ => new FontFamily("avares://" + FontAssembly + "/Assets/Fonts#" + name)
         };
     }

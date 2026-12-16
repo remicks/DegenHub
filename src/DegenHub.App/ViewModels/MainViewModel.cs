@@ -21,7 +21,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string search = "";
     [ObservableProperty] private string filter = "All";
     [ObservableProperty] private string sort = "Name";
-    [ObservableProperty] private string theme = "Degenerates Gold";
+    [ObservableProperty] private string theme = "Studio Gold";
     [ObservableProperty] private string accent = "#EAC75F";
     [ObservableProperty] private string sidebarSide = "Left";
     [ObservableProperty] private bool compactNavigation;
@@ -118,7 +118,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (!loading)
         {
-            if (value == "Light") ThemeMode = "Light"; else if (value is "Dark" or "AMOLED Black") ThemeMode = "Dark";
+            if (AppearanceCatalog.Theme(value).PrefersLight) ThemeMode = "Light"; else if (value is "Dark" or "AMOLED Black") ThemeMode = "Dark";
             UseCustomAccent = false; SetPresetAccent();
         }
         ChangedAppearance();

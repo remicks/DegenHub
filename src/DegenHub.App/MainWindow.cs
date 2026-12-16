@@ -78,7 +78,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         Title = "DegenHub"; Width = 1240; Height = 860; MinWidth = 800; MinHeight = 560;
         Avalonia.Automation.AutomationProperties.SetHeadingLevel(heading, 1);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        layout.ColumnDefinitions = new("230,*"); Content = layout;
+        layout.ColumnDefinitions = new("230,*");
+        var shell = new Grid { ClipToBounds = true };
+        shell.Children.Add(themeBackdrop); shell.Children.Add(layout); Content = shell;
         BuildRail();
         var main = new Grid { RowDefinitions = new("Auto,Auto,*,Auto,Auto"), Margin = new(28, 24) };
         var header = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(0, 0, 0, 20) };
@@ -153,6 +155,7 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         status.Classes.Add("small"); Grid.SetRow(status, 4); main.Children.Add(status);
         layout.Children.Add(rail); layout.Children.Add(main); Grid.SetColumn(main, 1);
         model.PropertyChanged += ModelChanged; model.AppearanceChanged += ApplyAppearance;
+        if (Application.Current?.PlatformSettings is { } platformColors) platformColors.ColorValuesChanged += SystemColorValuesChanged;
         if (Application.Current is { } application) application.PropertyChanged += ApplicationThemeChanged;
         Closing += (_, e) => {
             if (e.CloseReason == WindowCloseReason.OSShutdown) return;
@@ -167,6 +170,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         };
         Closed += (_, _) => { lifetime.Cancel(); model.AutomaticAppCheckCommand.Cancel(); model.CheckCommand.Cancel(); model.ScanCommand.Cancel(); model.SaveCommand.Cancel(); model.SaveSettingsCommand.Cancel(); model.SaveAppearanceCommand.Cancel(); model.SelfUpdateCheckCommand.Cancel(); model.SelfUpdateInstallCommand.Cancel();
             model.PropertyChanged -= ModelChanged; model.AppearanceChanged -= ApplyAppearance;
+            if (Application.Current?.PlatformSettings is { } closingColors) closingColors.ColorValuesChanged -= SystemColorValuesChanged;
+            appearanceWindowClosed = true;
+            ReleaseThemeBackground();
             model.PreferencesSaved -= WorkspacePreferencesSaved; startupReady.TrySetCanceled();
             if (Application.Current is { } application) application.PropertyChanged -= ApplicationThemeChanged;
             foreach (var bitmap in imageAssets.Values) bitmap.Dispose(); imageAssets.Clear();

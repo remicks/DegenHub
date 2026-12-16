@@ -34,7 +34,7 @@ internal static class UpdateNoticeChecks
         model.Theme = "Forest Mist"; model.Applications[0].Channel = ReleaseChannel.Beta; await model.CheckCommand.ExecuteAsync(null);
         await model.DismissUpdateNoticesAsync();
         check(!model.HasUpdateNotices && model.UpdateCount == "1" && model.Applications[0].HasUpdate, "Dismissing a notice leaves the update recommendation and actions intact");
-        check(store.Value.Theme == "Degenerates Gold" && store.Value.Channels.Count == 0 && model.IsDirty, "Dismissal preserves unsaved theme and channel previews");
+        check(store.Value.Theme == "Studio Gold" && store.Value.Channels.Count == 0 && model.IsDirty, "Dismissal preserves unsaved theme and channel previews");
         await model.CheckCommand.ExecuteAsync(null); check(!model.HasUpdateNotices, "Repeated checks do not reannounce a dismissed version");
         await model.SaveCommand.ExecuteAsync(null); model.DiscardCommand.Execute(null);
         check(store.Value.AcknowledgedUpdates["rmpcs"] == "1.0.0" && !model.HasUpdateNotices, "Settings save and discard preserve dismissed notice state");
