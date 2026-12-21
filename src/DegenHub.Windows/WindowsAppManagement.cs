@@ -52,7 +52,17 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
                 if (!PackagePolicy.TryInstalledVersion(installed?.Version, out var version) || version is null) throw new InvalidOperationException("Cannot repair an unknown version.");
                 found = await releases.FindVersionAsync(app, version, token).ConfigureAwait(false);
             }
-            else found = await releases.FindAsync(app, channel, token).ConfigureAwait(false);
+            else
+            {
+                try { found = await releases.FindAsync(app, channel, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (action == AppAction.Update && !token.IsCancellationRequested)
+                { throw new UpdateReleaseUnavailableException(installed); }
+                catch (HttpRequestException ex) when (action == AppAction.Update &&
+                    (ex.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError ||
+                     ex.StatusCode is { } status && (int)status is >= 500 and < 600))
+                { throw new UpdateReleaseUnavailableException(installed); }
+            }
+            if (action == AppAction.Update && found.Release is null) throw new UpdateReleaseUnavailableException(installed);
             release = found.Release ?? throw new InvalidOperationException(found.Status);
             PackagePolicy.Validate(app, release);
         }
@@ -72,7 +82,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
         _ => null
     };
 
-    public string? QuietUpdateBlock(ManagementPlan plan)
+    public string? QuietUpdateBlock(ManagementPlan plan, bool checkRunning = true)
     {
         if (plan.Action != AppAction.Update || !BuiltInCatalog.Applications.Contains(plan.App) ||
             plan.Release is not { Prerelease: false } release || release.Version.Prerelease.Length != 0 ||
@@ -107,7 +117,7 @@ public sealed class WindowsAppManagement(IInstallationInventory inventory, IRele
             if (string.IsNullOrWhiteSpace(profile) || !installed.Path.StartsWith(Path.TrimEndingDirectorySeparator(profile) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 return "Quiet mode needs the registered current-user install inside your Windows profile.";
         }
-        if (runner.IsRunning(plan.App.Executable)) return "Close the app before trying a quiet update.";
+        if (checkRunning && runner.IsRunning(plan.App.Executable)) return "Close the app before trying a quiet update.";
         return null;
     }
 

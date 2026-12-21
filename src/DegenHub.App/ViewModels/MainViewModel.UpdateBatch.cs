@@ -7,6 +7,46 @@ public partial class MainViewModel
     public IUpdateBatchConsent? UpdateBatchConsent { get; set; }
     public ObservableCollection<UpdateBatchOutcome> UpdateBatchOutcomes { get; } = [];
     public bool CanReviewUpdateBatch => !OperationBusy && SavedAppChannelsSelected && Applications.Any(a => a.HasUpdate);
+    public bool CanReviewQuietUpdateBatch => CanReviewUpdateBatch && UpdateBatchConsent is IQuietUpdateBatchConsent &&
+        QuietCandidates().Any(candidate => candidate.Block is null);
+    public string QuietUpdateSummary
+    {
+        get
+        {
+            var candidates = QuietCandidates().ToArray();
+            if (candidates.Length == 0) return "Check releases to find quiet update candidates. Regular updates are unchanged.";
+            var count = candidates.Count(candidate => candidate.Block is null);
+            var skipped = candidates.Where(candidate => candidate.Block is not null)
+                .Select(candidate => candidate.Name + ": " + candidate.Block);
+            return $"{count} of {candidates.Length} available updates qualify from the last check. Review refreshes the plan; close apps first." +
+                (count == candidates.Length ? "" : " Use the regular interactive update for skipped apps. " + string.Join(" ", skipped));
+        }
+    }
+    private IEnumerable<(string Name, string? Block)> QuietCandidates()
+    {
+        if (management is not IQuietUpdateManagement quiet) yield break;
+        foreach (var app in Applications.Where(a => a.HasUpdate))
+        {
+            if (!app.CanManage || app.Installations.Count != 1)
+            {
+                yield return (app.Name, "Installation information needs review.");
+                continue;
+            }
+            string? block;
+            try { block = quiet.QuietUpdateBlock(new(app.Definition, AppAction.Update, app.Installations[0], app.Release, "Update"), checkRunning: false); }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IOException or NotSupportedException)
+            { block = "Official package or installation details need review."; }
+            yield return (app.Name, block);
+        }
+    }
+    public bool CanCopyUpdateReceipt => !OperationBusy && UpdateBatchOutcomes.Count > 0;
+    public string CopyableUpdateBatchReceipt() => UpdateBatchReceipt.Format(UpdateBatchOutcomes);
+    private void NotifyBatchAvailability()
+    {
+        OnPropertyChanged(nameof(CanReviewUpdateBatch));
+        OnPropertyChanged(nameof(CanReviewQuietUpdateBatch));
+        OnPropertyChanged(nameof(QuietUpdateSummary));
+    }
     public Task ReviewUpdateBatchAsync() => ReviewAppPlanAsync(null);
     public Task ReviewQuietUpdateBatchAsync() => ReviewAppPlanAsync(null, quiet: true);
     public Task ReviewSetupAppsAsync(IReadOnlyList<SetupAppChoice> choices) => ReviewAppPlanAsync(SetupAppRequest.ValidateChoices(choices));
@@ -29,11 +69,26 @@ public partial class MainViewModel
         var token = cancellation.Token; string planName = quiet ? "Quiet update plan" : setup ? "App setup" : "Update plan";
         string summary = planName + " stopped. Remaining apps were not started.";
         UpdateBatchOutcomes.Clear();
-        foreach (var candidate in candidates) UpdateBatchOutcomes.Add(new(candidate.App.Definition.Id, candidate.App.Name, "Not started", "Waiting for plan review."));
-        void Outcome(AppCardViewModel app, string state, string message)
+        foreach (var candidate in candidates) UpdateBatchOutcomes.Add(new(candidate.App.Definition.Id, candidate.App.Name, "Not started", "Waiting for plan review.")
+        {
+            FromVersion = candidate.App.Installations.Count == 1 ? candidate.App.Installations[0].Version : null,
+            ToVersion = setup ? null : candidate.App.Release?.Version.ToString()
+        });
+        var quietInventory = quiet ? candidates.ToDictionary(c => c.App.Definition.Id,
+            c => c.App.CanManage && c.App.Installations.Count == 1 ? c.App.Installations[0] : null) : null;
+        void ValidateQuietInventory(AppCardViewModel app, DetectedInstallation? fresh)
+        {
+            if (quietInventory is not null && (quietInventory[app.Definition.Id] is not { } snapshot ||
+                fresh != snapshot || fresh?.AppId != app.Definition.Id))
+                throw new InvalidOperationException("Installation inventory changed or needs review. Refresh before starting a new plan.");
+        }
+        void Outcome(AppCardViewModel app, string state, string message, ManagementPlan? plan = null, bool? restart = null)
         {
             int index = UpdateBatchOutcomes.ToList().FindIndex(o => o.AppId == app.Definition.Id);
-            UpdateBatchOutcomes[index] = new(app.Definition.Id, app.Name, state, message);
+            var previous = UpdateBatchOutcomes[index];
+            UpdateBatchOutcomes[index] = previous with { State = state, Message = message, RestartRequired = restart,
+                FromVersion = plan is null ? previous.FromVersion : plan.Installation?.Version,
+                ToVersion = plan is null ? previous.ToVersion : plan.Release?.Version.ToString() };
         }
         void ValidateCurrent(UpdateBatchStep step)
         {
@@ -62,13 +117,22 @@ public partial class MainViewModel
                 if (setup && candidate.App.IsDetected)
                 { Outcome(candidate.App, "Already installed", "Use the hub to update or repair this app. Setup leaves it in place."); continue; }
                 Outcome(candidate.App, "Preparing", "Refreshing installation and official release metadata.");
-                var plan = await management.PrepareAsync(candidate.App.Definition, setup ? AppAction.Install : AppAction.Update, candidate.Channel, BatchProgress(candidate.App), token);
+                ManagementPlan plan;
+                try { plan = await management.PrepareAsync(candidate.App.Definition, setup ? AppAction.Install : AppAction.Update, candidate.Channel, BatchProgress(candidate.App), token); }
+                catch (UpdateReleaseUnavailableException ex) when (quiet)
+                {
+                    token.ThrowIfCancellationRequested();
+                    ValidateQuietInventory(candidate.App, ex.Installation);
+                    Outcome(candidate.App, "Skipped", ex.Message);
+                    continue;
+                }
                 if (plan.App != candidate.App.Definition) throw new InvalidDataException("Update plan identity changed.");
+                ValidateQuietInventory(candidate.App, plan.Installation);
                 var step = new UpdateBatchStep(plan, candidate.Channel); ValidateCurrent(step);
                 if (quiet && quietManager!.QuietUpdateBlock(plan) is { } blocked)
-                { Outcome(candidate.App, "Skipped", blocked); continue; }
+                { Outcome(candidate.App, "Skipped", blocked, plan); continue; }
                 steps.Add(step);
-                Outcome(candidate.App, "Ready for review", (plan.Installation?.Version ?? "Not installed") + " to " + plan.Release!.Version);
+                Outcome(candidate.App, "Ready for review", (plan.Installation?.Version ?? "Not installed") + " to " + plan.Release!.Version, plan);
             }
             token.ThrowIfCancellationRequested();
             if (steps.Count == 0) { summary = quiet ? "No updates qualified for quiet mode. Review the reasons in Downloads. Nothing was started." : "The selected apps are already installed. No program was started."; return; }
@@ -83,7 +147,7 @@ public partial class MainViewModel
                 var result = quiet ? await quietManager!.ExecuteReviewedQuietUpdateAsync(step.Plan, BatchProgress(app), token)
                     : await management.ExecuteAsync(step.Plan, ManagementConsent, BatchProgress(app), token);
                 if (result.Skipped) { Outcome(app, "Skipped", result.Message); continue; }
-                Outcome(app, result.Completed ? result.RestartRequired ? "Restart required" : "Completed" : "Stopped", result.Message);
+                Outcome(app, result.Completed ? result.RestartRequired ? "Restart required" : "Completed" : "Stopped", result.Message, step.Plan, result.Completed ? result.RestartRequired : null);
                 if (!result.Completed || result.RestartRequired)
                 { summary = result.Message + " Remaining apps were not started."; return; }
                 completed++;

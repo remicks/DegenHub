@@ -38,6 +38,27 @@ internal static class UpdateBatchChecks
         await f.Model.ReviewQuietUpdateBatchAsync();
         check(f.Consent.QuietPlans == 1 && f.Consent.QuietSkipped == 2 && f.Consent.Plans == 0 && f.Consent.Individual == 0 && f.Manager.QuietExecuted == 1 &&
             f.Model.UpdateBatchOutcomes.Count(o => o.State == "Skipped") == 2, "Quiet review executes only eligible updates and never uses generic or per-app consent");
+        f = await Create(); f.Manager.UnavailableAt = 3;
+        await f.Model.ReviewQuietUpdateBatchAsync();
+        check(f.Consent.QuietPlans == 1 && f.Manager.QuietExecuted == 1 && f.Consent.QuietSkipped == 2,
+            "A later unavailable release preserves already-prepared eligible apps");
+        f = await Create(); f.Manager.UnavailableAt = 3; f.Manager.InventoryChangedAt = 3;
+        await f.Model.ReviewQuietUpdateBatchAsync();
+        check(f.Consent.QuietPlans == 0 && f.Manager.QuietExecuted == 0,
+            "Inventory differences are not eligible for skipping");
+        f = await Create(); f.Manager.FailPrepareAt = 3;
+        await f.Model.ReviewQuietUpdateBatchAsync();
+        check(f.Consent.QuietPlans == 0 && f.Manager.QuietExecuted == 0,
+            "Malformed release preparation stops a quiet batch, including an earlier prepared step");
+        f = await Create(); f.Manager.BlockAll = true;
+        check(!f.Model.CanReviewQuietUpdateBatch && f.Model.CanReviewUpdateBatch && f.Model.QuietUpdateSummary.Contains("0 of 3"),
+            "Zero quiet candidates is visible without disabling the regular batch");
+        var receipt = UpdateBatchReceipt.Format([new("lootdrop", @"C:\Users\secret", "Completed", @"C:\Users\secret")
+            { FromVersion = "0.1.0", ToVersion = "1.0.0", RestartRequired = false },
+            new("rmpcs", "secret", "Unconfirmed", "secret")]);
+        check(receipt.Contains("LootDrop: 0.1.0 -> 1.0.0") && receipt.Contains("Execution unconfirmed") &&
+              receipt.Contains("not requested") && !receipt.Contains("secret") && !receipt.Contains("Users"),
+            "Local receipt excludes arbitrary names, messages and paths");
         f = await Create(); f.Consent.DeclineIndividualAt = 2; await f.Model.ReviewUpdateBatchAsync();
         check(f.Manager.Executed == 2 && f.Model.UpdateBatchOutcomes[0].State == "Completed" && f.Model.UpdateBatchOutcomes[1].State == "Stopped" && f.Model.UpdateBatchOutcomes[2].State == "Not started", "Declining one app stops the remainder while preserving completed results");
         f = await Create(); f.Manager.RestartAt = 1; await f.Model.ReviewUpdateBatchAsync();
@@ -80,10 +101,17 @@ internal static class UpdateBatchChecks
     }
     private sealed class Manager : IAppManagement, IQuietUpdateManagement
     {
-        public int Prepared, Executed, QuietExecuted, MaximumActive, FailPrepareAt, FailExecuteAt, RestartAt; private int active; public string Target = "1.0.0"; public bool SubstituteIdentity;
+        public int Prepared, Executed, QuietExecuted, MaximumActive, FailPrepareAt, FailExecuteAt, RestartAt; private int active; public string Target = "1.0.0"; public bool SubstituteIdentity, BlockAll; public int UnavailableAt, InventoryChangedAt;
         public Task<ManagementPlan> PrepareAsync(AppDefinition app, AppAction action, ReleaseChannel channel, IProgress<ManagementProgress> progress, CancellationToken token)
-        { token.ThrowIfCancellationRequested(); if (++Prepared == FailPrepareAt) throw new InvalidDataException("Fixture metadata failure"); return Task.FromResult(Plan(SubstituteIdentity ? BuiltInCatalog.Applications[1] : app, Target)); }
-        public string? QuietUpdateBlock(ManagementPlan plan) => plan.App.Id == "lootdrop" ? null : "Not a supported fixture";
+        {
+            token.ThrowIfCancellationRequested();
+            if (++Prepared == FailPrepareAt) throw new InvalidDataException("Fixture metadata failure");
+            var plan = Plan(SubstituteIdentity ? BuiltInCatalog.Applications[1] : app, Target);
+            if (Prepared == InventoryChangedAt) plan = plan with { Installation = plan.Installation! with { Evidence = "Changed" } };
+            if (Prepared == UnavailableAt) throw new UpdateReleaseUnavailableException(plan.Installation);
+            return Task.FromResult(plan);
+        }
+        public string? QuietUpdateBlock(ManagementPlan plan, bool checkRunning = true) => !BlockAll && plan.App.Id == "lootdrop" ? null : "Not a supported fixture";
         public Task<ManagementResult> ExecuteReviewedQuietUpdateAsync(ManagementPlan plan, IProgress<ManagementProgress> progress, CancellationToken token)
         { QuietExecuted++; return Task.FromResult(new ManagementResult(true, false, "Fixture completed")); }
         public async Task<ManagementResult> ExecuteAsync(ManagementPlan plan, IManagementConsent consent, IProgress<ManagementProgress> progress, CancellationToken token)

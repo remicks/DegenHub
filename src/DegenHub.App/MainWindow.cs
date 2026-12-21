@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -361,9 +362,9 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
         updateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewUpdateBatchAsync()); Grid.SetColumn(updateAll, 1); counts.Children.Add(updateAll);
         stack.Children.Add(counts);
         var quietUpdateAll = new Button { Content = "Review quiet updates", Name = "ReviewQuietUpdates", HorizontalAlignment = HorizontalAlignment.Right };
-        quietUpdateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewUpdateBatch)) { Source = model });
+        quietUpdateAll.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewQuietUpdateBatch)) { Source = model });
         quietUpdateAll.Click += (_, _) => UiErrors.Fire(() => model.ReviewQuietUpdateBatchAsync());
-        stack.Children.Add(quietUpdateAll);
+        stack.Children.Add(Stack(BoundText(nameof(model.QuietUpdateSummary), model, "muted"), quietUpdateAll));
         var apps = new ItemsControl { ItemsSource = model.VisibleApplications,
             ItemTemplate = new FuncDataTemplate<AppCardViewModel>((app, _) => app is null ? new Border() : AppCard(app)) };
         stack.Children.Add(apps);
@@ -485,7 +486,17 @@ public sealed partial class MainWindow : Window, IManagementConsent, IUpdateBatc
             var panel = Panel(body); panel.Margin = new(0, 0, 0, 10); return panel;
         }) };
         var batch = new ItemsControl { ItemsSource = model.UpdateBatchOutcomes, ItemTemplate = new FuncDataTemplate<UpdateBatchOutcome>((outcome, _) => Text(outcome?.Details ?? "", "muted")) };
-        return Stack(current, Text("Latest app plan", "heading"), batch, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh,
+        var receiptFeedback = Text("", "muted");
+        var copyReceipt = new Button { Name = "CopyUpdateReceipt", Content = "Copy local update receipt" };
+        copyReceipt.Bind(IsEnabledProperty, new Binding(nameof(model.CanCopyUpdateReceipt)) { Source = model });
+        copyReceipt.Click += (_, _) => UiErrors.Fire(async () =>
+        {
+            if (!model.CanCopyUpdateReceipt) return;
+            if (Clipboard is not { } clipboard) { receiptFeedback.Text = "Clipboard unavailable."; return; }
+            await clipboard.SetTextAsync(model.CopyableUpdateBatchReceipt());
+            receiptFeedback.Text = "Copied. No paths or diagnostic messages are included.";
+        });
+        return Stack(current, Text("Latest app plan", "heading"), batch, copyReceipt, receiptFeedback, Text("Saved operation history", "heading"), BoundText(nameof(model.HistoryStatus), model, "muted"), refresh,
             SetAsideButton(StateFile.OperationHistory, "Set aside unreadable history", nameof(model.HistoryUnreadable),
                 "DegenHub keeps the unreadable history file under a new name and starts a new one, so apps can be managed again. " +
                 "If an install or update was interrupted, it won't be listed for review any more: check that app on the Installed page before you manage it."),

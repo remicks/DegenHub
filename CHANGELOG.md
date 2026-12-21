@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.7
+
+- Keep eligible quiet updates when another app’s release is temporarily unavailable; show skip reasons and keep existing checks for exact supported updates.
+- Show how many updates qualify for quiet mode and add a local update receipt without paths or raw errors.
+- Document migration rehearsal and signed compatibility-list requirements without changing update trust, catalog identities or the currently supported version pairs.
+
 ## 1.0.6
 
 - Use the reviewed LootDrop 1.0.4 quiet updater for existing 1.0.2 installs, not the unpublished 1.0.3 candidate.

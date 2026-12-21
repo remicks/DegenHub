@@ -28,9 +28,15 @@ public sealed record ManagementResult(bool Completed, bool RestartRequired, stri
 {
     public bool Skipped { get; init; }
 }
+/// <summary>An ordinary release-discovery failure before any package was downloaded or started.</summary>
+public sealed class UpdateReleaseUnavailableException(DetectedInstallation? installation)
+    : InvalidOperationException("No compatible official release could be prepared. Refresh releases and try again.")
+{
+    public DetectedInstallation? Installation { get; } = installation;
+}
 public interface IQuietUpdateManagement
 {
-    string? QuietUpdateBlock(ManagementPlan plan);
+    string? QuietUpdateBlock(ManagementPlan plan, bool checkRunning = true);
     Task<ManagementResult> ExecuteReviewedQuietUpdateAsync(ManagementPlan plan, IProgress<ManagementProgress> progress, CancellationToken token);
 }
 public interface IAppManagement

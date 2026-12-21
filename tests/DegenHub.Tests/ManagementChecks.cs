@@ -9,8 +9,37 @@ namespace DegenHub.Tests;
 internal static class ManagementChecks
 {
     private static AppVersion V(string text) => AppVersion.TryParse(text, out var v) ? v! : throw new Exception();
+    public static async Task RunAvailabilityAsync(Action<bool, string> check)
+    {
+        var app = BuiltInCatalog.Applications[2];
+        var release = UpdateBatchChecks.Plan(app).Release!;
+        var installed = new DetectedInstallation(app.Id, "0.9.0", @"C:\fixture\RustyLlama.exe", "Fixture", "Fixture");
+        var inventory = new Inventory { Value = [installed] };
+        var runner = new Runner();
+        var lookup = new Lookup(release);
+        var root = Path.Combine(Path.GetTempPath(), "DegenHub-availability-" + Guid.NewGuid().ToString("N"));
+        using var http = new HttpClient(new Handler([], [], []));
+        var service = new WindowsAppManagement(inventory, lookup, new ManagedPackageDownload(http, root), runner, new OperationHistoryStore(root));
+        var progress = new Progress<ManagementProgress>();
+        lookup.NoRelease = true;
+        try { await service.PrepareAsync(app, AppAction.Update, ReleaseChannel.Stable, progress, default); check(false, "Missing metadata prepares no plan"); }
+        catch (UpdateReleaseUnavailableException ex)
+        { check(ex.Installation == installed && runner.Calls == 0, "Ordinary release absence keeps the checked inventory snapshot without executing"); }
+        lookup.NoRelease = false;
+        lookup.LookupFailure = new HttpRequestException("fixture", null, HttpStatusCode.ServiceUnavailable);
+        try { await service.PrepareAsync(app, AppAction.Update, ReleaseChannel.Stable, progress, default); check(false, "Server unavailable prepares no plan"); }
+        catch (UpdateReleaseUnavailableException ex)
+        { check(ex.Installation == installed && runner.Calls == 0, "Transient release server failure is an ordinary preparation skip"); }
+        lookup.LookupFailure = new InvalidDataException("fixture");
+        try { await service.PrepareAsync(app, AppAction.Update, ReleaseChannel.Stable, progress, default); check(false, "Invalid discovery is not a skip"); }
+        catch (InvalidDataException)
+        { check(runner.Calls == 0, "Malformed discovery remains a hard failure"); }
+        lookup.LookupFailure = null;
+        check(!Directory.Exists(root), "Preparing release skips did not create a package or a journal");
+    }
     public static async Task RunAsync(Action<bool, string> check)
     {
+        await RunAvailabilityAsync(check);
         var app = BuiltInCatalog.Applications[2]; byte[] payload = "Not an executable: safe fixture"u8.ToArray();
         var asset = new ReleaseAsset(PackagePolicy.InstallerName(app, V("1.0.0")), "", payload.Length, Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant());
         asset = asset with { Url = $"https://github.com/{app.Repository}/releases/download/v1.0.0/{asset.Name}" };
@@ -227,7 +256,10 @@ internal static class ManagementChecks
     private sealed class Lookup(ReleaseInfo release) : IReleaseLookup
     {
         public int ExactLookups;
-        public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken token) => Task.FromResult(new ReleaseResult(release, "Fixture"));
+        public bool NoRelease;
+        public Exception? LookupFailure;
+        public Task<ReleaseResult> FindAsync(AppDefinition app, ReleaseChannel channel, CancellationToken token) => LookupFailure is { } failure
+            ? Task.FromException<ReleaseResult>(failure) : Task.FromResult(new ReleaseResult(NoRelease ? null : release, "Fixture"));
         public Task<ReleaseResult> FindVersionAsync(AppDefinition app, AppVersion version, CancellationToken token) { ExactLookups++; return FindAsync(app, ReleaseChannel.Beta, token); }
     }
     private sealed class Runner : INativeRunner
