@@ -1,13 +1,12 @@
-# DegenHub v1.0.6
+# DegenHub v1.0.7
 
-- **Shared Appearance:** All 53 suite themes, 20 bundled fonts, six Windows font choices, and four theme backgrounds are available. Preview changes instantly; Save keeps them and Discard restores the previous look.
-
-- **Review quiet updates:** Approve the exact supported update batch once. Busy and unsupported apps are skipped with reasons. Regular updates still use their normal prompts.
-- Supported pairs: registered LootDrop 1.0.2 to 1.0.4, RustyLlama 1.0.2 to 1.0.3, and the standard machine-wide RMPCS 2.0.3 to 2.0.4. RMPCS still requires Windows administrator permission. No app is restarted automatically.
-- Verified RMPCS Launch now records approval correctly before opening the app. Ordinary prompts remain when proof is unavailable.
+- **Quiet update review:** Keep eligible updates when an app's official release is unavailable. A changed installation, invalid metadata, restart requirement or uncertain execution still stops as appropriate.
+- See how many updates qualify and why others were skipped. The normal interactive update path is still available.
+- **Downloads:** Copy a local update receipt with app, version, stage, result and reboot status. It leaves out local paths and raw errors.
+- Exact supported quiet update pairs, managed app repository identities, publisher checks and the normal sign-off process are unchanged.
 - Windows Setup remains unsigned; the in-app update manifest is separately publisher-signed.
 
 ## Downloads
 
-- Installer: `DegenHub-Setup-1.0.6-x64.exe`
-- Portable: `DegenHub-1.0.6-win-x64.zip`
+- Installer: DegenHub-Setup-1.0.7-x64.exe
+- Portable: DegenHub-1.0.7-win-x64.zip

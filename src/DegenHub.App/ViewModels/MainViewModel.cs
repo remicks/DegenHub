@@ -149,7 +149,7 @@ public partial class MainViewModel : ObservableObject
         if (loading) return;
         foreach (var property in new[] { nameof(InstalledCount), nameof(UpdateCount), nameof(IsDirty), nameof(DirtyText), nameof(ScopedDirtyText) })
             OnPropertyChanged(property);
-        OnPropertyChanged(nameof(CanReviewUpdateBatch)); RefreshUpdateNotices(); RefreshVisible();
+        NotifyBatchAvailability(); RefreshUpdateNotices(); RefreshVisible();
     }
     public void RefreshVisible()
     {
@@ -264,7 +264,7 @@ public partial class MainViewModel : ObservableObject
             if (AppearanceCatalog.ValidHex(pending.Accent)) pending = pending with { Accent = pending.Accent.ToUpperInvariant() };
             RebasePreferences(next, pending, submitted);
             SaveStatus = appearance == true ? "Appearance saved." : "Settings saved.";
-            ChangedAppearance(); OnPropertyChanged(nameof(CanReviewUpdateBatch)); PreferencesSaved?.Invoke();
+            ChangedAppearance(); NotifyBatchAvailability(); PreferencesSaved?.Invoke();
         }
         catch (InvalidDataException ex) when (UnreadableState.Of(ex) == StateFile.Settings)
         { SettingsUnreadable = true; SaveStatus = "Could not save preferences because the saved settings file can't be read. Set it aside to start again from defaults; the file is kept."; }

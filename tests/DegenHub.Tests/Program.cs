@@ -36,6 +36,13 @@ internal static class Program
                 Console.WriteLine($"PASS: {passed} appearance checks.");
                 return 0;
             }
+            if (args is ["--batch-plan-checks"])
+            {
+                ManagementChecks.RunAvailabilityAsync(Check).GetAwaiter().GetResult();
+                UpdateBatchChecks.RunAsync(Check).GetAwaiter().GetResult();
+                Console.WriteLine($"PASS: {passed} batch plan and availability checks.");
+                return 0;
+            }
             if (args is ["--quiet-update-checks"])
             {
                 ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -408,6 +415,9 @@ internal static class Program
         Check(vm.Page == "Updates" && vm.VisibleApplications.Count == 1, "Rendered review action opens the unfiltered Updates page");
         window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DismissUpdateNotice").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
         Check(!notice.IsVisible && vm.Applications[0].HasUpdate, "Rendered dismissal hides only the notice");
+        var quietAvailability = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReviewQuietUpdates");
+        Check(!quietAvailability.IsEnabled && window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReviewUpdateAll").IsEnabled,
+            "The rendered quiet action disables zero eligible plans without disabling normal updates");
         var selectedSetup = window.ShowSetupAppsAsync(["rmpcs", "lootdrop"]); Settle();
         var selectionWindow = window.OwnedWindows.Single();
         Check(selectionWindow.GetVisualDescendants().OfType<CheckBox>().Count(b => b.IsChecked == true) == 2 &&
@@ -444,6 +454,8 @@ internal static class Program
         quietWindow.Close(false); Settle();
         Check(quietReview.IsCompletedSuccessfully && !quietReview.Result, "Closing quiet review grants no consent");
         vm.Page = "Downloads"; Settle();
+        var receipt = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CopyUpdateReceipt");
+        Check(!receipt.IsEnabled, "An empty receipt is not copyable");
         var review = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Review unfinished operation");
         review.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Settle();
         var recovery = window.OwnedWindows.Single();
