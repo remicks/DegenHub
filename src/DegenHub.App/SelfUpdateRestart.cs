@@ -26,7 +26,7 @@ public static class SelfUpdateRestart
         }
         catch (ArgumentException) { } // Already exited.
         catch (InvalidOperationException) { }
-        SelfUpdateInstaller.CleanTrash(AppContext.BaseDirectory);
+        // Unidentified rollback/trash files are intentionally preserved.
         UpdatedFrom = args[3];
         return [];
     }
@@ -35,14 +35,15 @@ public static class SelfUpdateRestart
     /// of old and new files, so the journaled originals are put back first. An install that is still running in another
     /// process (an in-app update or DegenHub-Setup) holds the install lock, and is left alone.
     /// </summary>
-    public static void RecoverInterruptedInstall()
+    public static bool RecoverInterruptedInstall()
     {
         try
         {
             if (SelfUpdateInstaller.RecoverInterruptedInstall(AppContext.BaseDirectory) is { } restored)
                 RecoveryMessage = "An unfinished DegenHub update was found and version " + restored + " was restored.";
+            return !SelfUpdateInstaller.HasInterruptedInstall(AppContext.BaseDirectory);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { RecoveryMessage = "An unfinished DegenHub update could not be fully rolled back: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        { RecoveryMessage = "An unfinished DegenHub update could not be fully rolled back: " + ex.Message; return false; }
     }
 }

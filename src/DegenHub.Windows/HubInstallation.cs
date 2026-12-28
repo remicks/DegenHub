@@ -7,6 +7,8 @@ using DegenHub.Core;
 using DegenHub.Infrastructure;
 using Microsoft.Win32;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("DegenHub.Tests")]
+
 namespace DegenHub.Windows;
 
 /// <summary>
@@ -18,10 +20,37 @@ public sealed class HubInstallation
     public const string ProductName = "DegenHub", Publisher = "Degenerates Inc.", ExecutableName = SelfUpdateInstaller.ExecutableName;
     /// <summary>The Inno Setup registration used by DegenHub 0.2.17 and earlier. Setup moves an install from it to <see cref="UninstallKey"/>.</summary>
     public const string LegacyInnoKeyName = "{AEAF7B1C-4E20-4999-AF36-8982E24C8AA8}_is1";
-    public const string ManifestName = ".degenhub-files.json";
+    public const string ManifestName = SelfUpdateInstaller.OwnershipManifestName;
     private const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
     public const string FamilyFolderName = "Degenerate Apps";
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FamilyFolderName, ProductName);
+    // One current-user registration domain across different target folders and Windows sessions.
+    public string RegistrationLockPath { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DegenHub", ".registration.lock");
+    public sealed class RegistrationLease : IDisposable
+    {
+        private readonly FileStream stream;
+        internal RegistrationLease(string path, FileStream stream) { Path = path; this.stream = stream; }
+        internal string Path { get; }
+        public void Dispose() => stream.Dispose();
+        internal void Verify(string path)
+        {
+            if (stream.SafeFileHandle.IsClosed || !string.Equals(Path, System.IO.Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Registration transaction does not own this lock.");
+        }
+    }
+
+    public RegistrationLease LockRegistration()
+    {
+        var path = Path.GetFullPath(RegistrationLockPath);
+        var parent = Path.GetDirectoryName(path)!;
+        SelfUpdateInstaller.RejectOwnedLinks(parent);
+        Directory.CreateDirectory(parent);
+        SelfUpdateInstaller.RejectOwnedLinks(path);
+        try { return new RegistrationLease(path, new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { throw new IOException("Another DegenHub registration transaction is active. Nothing was changed.", ex); }
+    }
+
     public string UninstallKey { get; init; } = UninstallRoot + "DegenHub";
     public string LegacyUninstallKey { get; init; } = UninstallRoot + LegacyInnoKeyName;
     public string StartMenuFolder { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
@@ -72,24 +101,26 @@ public sealed class HubInstallation
     /// Installs the portable package into <paramref name="folder"/>. Over an existing install the files are swapped with a
     /// backup, exactly like an in-app update, so a failure puts the old version back.
     /// </summary>
-    public static void InstallFiles(string zipPath, string folder, string workFolder, string version)
+    public static void InstallFiles(string zipPath, string folder, string workFolder, string version, SelfUpdateInstaller.InstallLease? transaction = null)
     {
         folder = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
         if (!IsSafeTarget(folder)) throw new InvalidOperationException("Choose a dedicated folder for DegenHub, not " + folder + ".");
         var parent = Path.GetDirectoryName(folder)!;
-        UpdateCheckpointStore.SafePath(parent);
+        SelfUpdateInstaller.RejectOwnedLinks(parent);
         Directory.CreateDirectory(parent);
+        using var gate = transaction is null ? SelfUpdateInstaller.LockInstall(folder) : null;
+        var held = transaction ?? gate!; held.Verify(folder);
         var lockKey = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.ToUpperInvariant())));
-        // Per session: installs are per user, and a Global name could be taken first by any other session to block Setup.
-        using var gate = new Mutex(false, @"Local\DegenHub.Setup." + lockKey);
-        bool entered = false;
+        // Older Setup versions coordinate within the same session using this mutex.
+        using var legacySetup = new Mutex(false, @"Local\DegenHub.Setup." + lockKey);
+        bool enteredLegacy = false;
         try
         {
-            try { entered = gate.WaitOne(0); }
-            catch (AbandonedMutexException) { entered = true; }
-            if (!entered) throw new IOException("Another Setup is using this folder. Try again when it finishes.");
+            try { enteredLegacy = legacySetup.WaitOne(0); }
+            catch (AbandonedMutexException) { enteredLegacy = true; }
+            if (!enteredLegacy) throw new IOException("Another Setup is using this folder. Try again when it finishes.");
             if (!IsEmptyOrExistingInstall(folder)) throw new InvalidOperationException("That folder already has other files in it. Choose an empty folder or an existing DegenHub folder.");
-            UpdateCheckpointStore.SafePath(folder);
+            SelfUpdateInstaller.RejectOwnedLinks(folder);
             var info = new FileInfo(zipPath);
             string sha;
             using (var input = info.OpenRead()) sha = Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
@@ -104,14 +135,14 @@ public sealed class HubInstallation
                 if (existing)
                 {
                     var from = FileVersionInfo.GetVersionInfo(exe).ProductVersion?.Split('+')[0] ?? "0.0.0";
-                    SelfUpdateInstaller.Apply(staged, folder, from, version);
-                    SelfUpdateInstaller.CleanTrash(folder);
-                    RecordProgramFiles(folder, files);
+                    if (ReadProgramFiles(folder) is null)
+                        throw new InvalidDataException("Existing installation ownership is unknown. Use the original installer or the official manual package in a new dedicated folder; existing files are preserved.");
+                    SelfUpdateInstaller.Apply(staged, folder, from, version, held);
                 }
                 else
                 {
                     RecordProgramFiles(staged, files);
-                    UpdateCheckpointStore.SafePath(folder);
+                    SelfUpdateInstaller.RejectOwnedLinks(folder);
                     bool removedEmptyFolder = Directory.Exists(folder);
                     if (removedEmptyFolder) Directory.Delete(folder, recursive: false);
                     try { Directory.Move(staged, folder); }
@@ -124,39 +155,33 @@ public sealed class HubInstallation
                     }
                 }
             }
-            finally { try { if (Directory.Exists(staged)) { UpdateCheckpointStore.SafePath(staged); Directory.Delete(staged, true); } } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+            finally { try { if (Directory.Exists(staged)) { SelfUpdateInstaller.RejectOwnedLinks(staged); Directory.Delete(staged, true); } } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         }
-        finally { if (entered) gate.ReleaseMutex(); }
+        finally { if (enteredLegacy) legacySetup.ReleaseMutex(); }
     }
 
     /// <summary>The program files DegenHub put in an install folder, relative to it. Uninstall removes only these.</summary>
-    public static IReadOnlyList<string>? ReadProgramFiles(string folder)
-    {
-        try
-        {
-            var path = Path.Combine(folder, ManifestName);
-            if (!File.Exists(path) || new FileInfo(path).Length > 1024 * 1024) return null;
-            return JsonSerializer.Deserialize<List<string>>(File.ReadAllBytes(path));
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
-    }
+    public static IReadOnlyList<string>? ReadProgramFiles(string folder) => SelfUpdateInstaller.ReadOwnershipManifest(folder);
     /// <summary>Adds files to the folder's program-file list. Updates only ever add to it.</summary>
     public static void RecordProgramFiles(string folder, IEnumerable<string> relativeFiles)
     {
         var all = new SortedSet<string>(ReadProgramFiles(folder) ?? [], StringComparer.OrdinalIgnoreCase);
         foreach (var file in relativeFiles)
         {
-            var relative = file.Replace('/', Path.DirectorySeparatorChar);
-            if (Path.IsPathRooted(relative) || relative.Split(Path.DirectorySeparatorChar).Any(p => p is "" or "." or "..")) continue;
+            var relative = SelfUpdateInstaller.ValidateRelativePath(file);
             all.Add(relative);
         }
         SafeFiles.WriteAtomicAsync(Path.Combine(folder, ManifestName), JsonSerializer.SerializeToUtf8Bytes(all.ToList()), "Linked install folders are not supported.", CancellationToken.None).GetAwaiter().GetResult();
     }
 
-    public void Register(string folder, string version)
+    public void Register(string folder, string version, RegistrationLease? registration = null)
     {
+        using var heldRegistration = registration is null ? LockRegistration() : null;
+        (registration ?? heldRegistration!).Verify(RegistrationLockPath);
         var exe = Path.Combine(folder, ExecutableName);
-        long bytes = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+        RequireRegistrationAvailable(folder);
+        long bytes = (ReadProgramFiles(folder) ?? throw new InvalidDataException("Program-file manifest is missing."))
+            .Select(r => Path.Combine(folder, r)).Where(File.Exists).Sum(f => new FileInfo(f).Length);
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKey);
         key.SetValue("DisplayName", ProductName); key.SetValue("DisplayVersion", version); key.SetValue("Publisher", Publisher);
         key.SetValue("InstallLocation", folder); key.SetValue("DisplayIcon", exe + ",0");
@@ -169,6 +194,7 @@ public sealed class HubInstallation
     /// <summary>After an in-app update, keeps the Installed apps entry's version current. Only touches an entry for this folder.</summary>
     public void RefreshVersion(string folder, string version, string? updatedFrom = null)
     {
+        using var registration = LockRegistration();
         using var key = Registry.CurrentUser.OpenSubKey(UninstallKey, writable: true);
         if (key?.GetValue("InstallLocation") is not string registered ||
             !string.Equals(Path.GetFullPath(registered).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
@@ -186,13 +212,12 @@ public sealed class HubInstallation
     /// Moves an install made by the old Inno Setup installer over to this installer: removes Inno's uninstaller files
     /// and its registration, so Windows shows one DegenHub entry. Call only after <see cref="Register"/>.
     /// </summary>
-    public void RemoveLegacyRegistration(string folder)
+    public void RemoveLegacyRegistration(string folder, RegistrationLease? registration = null)
     {
-        using (var key = Registry.CurrentUser.OpenSubKey(LegacyUninstallKey))
-            if (key?.GetValue("InstallLocation") is string legacy && !string.Equals(Path.GetFullPath(legacy).TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase))
-                return; // A separate old install elsewhere: leave it for the user to remove from Installed apps.
-        foreach (var file in InnoUninstallerFiles(folder))
-            try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        using var heldRegistration = registration is null ? LockRegistration() : null;
+        (registration ?? heldRegistration!).Verify(RegistrationLockPath);
+        if (!OwnsRegistration(LegacyUninstallKey, folder)) return;
+        // Preserve old uninstaller files whose ownership cannot be proved from our manifest.
         Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, false);
     }
 
@@ -209,13 +234,33 @@ public sealed class HubInstallation
             RemoveShortcut(StartMenuShortcut, folder);
             RemoveShortcut(LegacyStartMenuShortcut, folder);
         }
-        if (desktop) Shortcut.Create(DesktopShortcut, exe, folder, description); else RemoveShortcut(DesktopShortcut, folder);
+        if (desktop)
+        {
+            SelfUpdateInstaller.RejectOwnedLinks(DesktopShortcut);
+            if (File.Exists(DesktopShortcut))
+            {
+                if (!IsOwnedShortcut(DesktopShortcut, folder)) throw new IOException("Desktop shortcut belongs to another app. No shortcut was replaced.");
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(DesktopShortcut)!);
+                var staged = Path.Combine(Path.GetDirectoryName(DesktopShortcut)!, ".DegenHub-" + Guid.NewGuid().ToString("N") + ".lnk");
+                try
+                {
+                    Shortcut.Create(staged, exe, folder, description);
+                    if (!IsOwnedShortcut(staged, folder)) throw new IOException("New desktop shortcut could not be verified.");
+                    File.Move(staged, DesktopShortcut, false);
+                }
+                finally { try { File.Delete(staged); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            }
+        }
+        else RemoveShortcut(DesktopShortcut, folder);
     }
 
     private void EnsureFamilyStartMenuShortcut(string folder, string description, bool allowCreate = true)
     {
         var exe = Path.Combine(folder, ExecutableName);
-        UpdateCheckpointStore.SafePath(StartMenuShortcut);
+        SelfUpdateInstaller.RejectOwnedLinks(StartMenuShortcut);
         if (File.Exists(StartMenuShortcut))
         {
             if (!IsOwnedShortcut(StartMenuShortcut, folder))
@@ -224,7 +269,7 @@ public sealed class HubInstallation
         else
         {
             Directory.CreateDirectory(Path.GetDirectoryName(StartMenuShortcut)!);
-            UpdateCheckpointStore.SafePath(StartMenuShortcut);
+            SelfUpdateInstaller.RejectOwnedLinks(StartMenuShortcut);
             // Preserve the verified old link and its arguments. An atomic no-overwrite move keeps it usable on failure.
             if (IsOwnedShortcut(LegacyStartMenuShortcut, folder))
                 File.Move(LegacyStartMenuShortcut, StartMenuShortcut);
@@ -245,12 +290,12 @@ public sealed class HubInstallation
         RemoveShortcut(LegacyStartMenuShortcut, folder);
     }
 
-    private static bool IsOwnedShortcut(string link, string folder)
+    public static bool IsOwnedShortcut(string link, string folder)
     {
         if (!File.Exists(link)) return false;
         try
         {
-            UpdateCheckpointStore.SafePath(link);
+            SelfUpdateInstaller.RejectOwnedLinks(link);
             return Shortcut.TargetOf(link) is { } target && Path.IsPathFullyQualified(target) &&
                 string.Equals(Path.GetFullPath(target), Path.GetFullPath(Path.Combine(folder, ExecutableName)), StringComparison.OrdinalIgnoreCase);
         }
@@ -266,68 +311,162 @@ public sealed class HubInstallation
     public static string TrashFolderFor(string folder)
     {
         var full = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
-        var temp = Path.GetTempPath();
-        var name = "DegenHub-uninstall-" + Guid.NewGuid().ToString("N");
-        if (string.Equals(Path.GetPathRoot(temp), Path.GetPathRoot(full), StringComparison.OrdinalIgnoreCase)) return Path.Combine(temp, name);
-        return Path.Combine(Path.GetDirectoryName(full) ?? Path.GetPathRoot(full)!, "." + name);
+        var name = ".DegenHub-uninstall-" + Guid.NewGuid().ToString("N");
+        return Path.Combine(Path.GetDirectoryName(full) ?? Path.GetPathRoot(full)!, name);
     }
 
     /// <summary>
-    /// Removes DegenHub's program files from <paramref name="folder"/>, then its shortcuts and Installed apps entry.
-    /// Only files DegenHub put there are removed (its program-file list plus update backups); anything else is kept, and
-    /// settings and history in %LOCALAPPDATA%\DegenHub are never touched. Files in use, including the running EXE, are
-    /// moved into <paramref name="trash"/>, which must be on the same drive.
+    /// Quarantines only manifest-listed program files from the registered folder, then its owned shortcuts and registration.
+    /// Rollback files, unknown files and settings are retained. The quarantine must be a fresh same-volume directory.
     /// </summary>
-    public void Uninstall(string folder, string trash)
+    public IReadOnlyList<string> Uninstall(string folder, string trash, RegistrationLease? registration = null)
     {
+        using var heldRegistration = registration is null ? LockRegistration() : null;
+        (registration ?? heldRegistration!).Verify(RegistrationLockPath);
         folder = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
         if (!IsSafeTarget(folder) || !File.Exists(Path.Combine(folder, ExecutableName))) throw new InvalidOperationException("This does not look like a DegenHub install folder: " + folder);
-        UpdateCheckpointStore.SafePath(folder);
+        SelfUpdateInstaller.RejectOwnedLinks(folder);
+        using var held = SelfUpdateInstaller.LockInstall(folder);
+        if (!OwnsRegistration(UninstallKey, folder))
+            throw new InvalidOperationException("This copy does not own the registered DegenHub installation. Nothing was removed.");
         var root = folder + Path.DirectorySeparatorChar;
         var exe = Path.Combine(folder, ExecutableName);
-        var listed = ReadProgramFiles(folder);
-        // Installs made by the old Inno installer have no list: remove the files of a DegenHub publish, never unknown extras.
-        IEnumerable<string> ours = (listed ?? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f)).Where(IsPublishFile))
-            .Select(r => Path.GetFullPath(Path.Combine(root, r))).Where(f => f.StartsWith(root, StringComparison.OrdinalIgnoreCase));
-        var files = ours.Append(exe).Append(Path.Combine(folder, ManifestName))
-            .Concat(new[] { SelfUpdateInstaller.BackupFolderName, SelfUpdateInstaller.TrashFolderName }.Select(d => Path.Combine(folder, d)).Where(Directory.Exists)
-                .SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)))
-            .Concat(InnoUninstallerFiles(folder))
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
-        // Files first: if this fails, the Installed apps entry stays so the user can try again.
-        foreach (var file in files.Where(File.Exists))
+        var listed = ReadProgramFiles(folder) ?? throw new InvalidDataException("Program-file ownership is unknown. Nothing was removed. Reinstall the same version or use the original installer.");
+        // Retain rollback/trash data and never infer ownership from an extension.
+        if (SelfUpdateInstaller.ReadJournal(folder) is { Completed: false }) throw new IOException("Restore the unfinished update before uninstalling.");
+        var manifest = Path.Combine(folder, ManifestName);
+        var files = listed.Select(r => Path.GetFullPath(Path.Combine(root, SelfUpdateInstaller.ValidateRelativePath(r))))
+            .Append(manifest).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f.Equals(manifest, StringComparison.OrdinalIgnoreCase) ? 2 : f.Equals(exe, StringComparison.OrdinalIgnoreCase) ? 1 : 0).ToList();
+        // Validate every target before first mutation; do not walk unknown directories or reparse points.
+        foreach (var file in files)
         {
-            try { File.Delete(file); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                var target = Path.Combine(trash, Path.GetRelativePath(folder, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Move(file, target, true);
-            }
+            if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase) || Directory.Exists(file))
+                throw new IOException("Invalid uninstall target. Nothing was removed.");
+            SelfUpdateInstaller.RejectOwnedLinks(file);
         }
-        foreach (var dir in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
-            try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (IOException) { }
-        try { if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); } catch (IOException) { }
-        foreach (var link in new[] { StartMenuShortcut, LegacyStartMenuShortcut, DesktopShortcut }) RemoveShortcut(link, folder);
-        Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
-        using (var legacy = Registry.CurrentUser.OpenSubKey(LegacyUninstallKey))
-            if (legacy?.GetValue("InstallLocation") is string old && string.Equals(Path.GetFullPath(old).TrimEnd(Path.DirectorySeparatorChar), folder, StringComparison.OrdinalIgnoreCase))
-            { legacy.Dispose(); Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, false); }
+        SelfUpdateInstaller.RejectOwnedLinks(trash);
+        if (Directory.Exists(trash) || File.Exists(trash) || Path.GetFullPath(trash).StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetPathRoot(trash), Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Uninstall trash location is not empty and separate.");
+        // Capture exact registration values before the final commit; never reconstruct from guesses.
+        (string Name, object Value, RegistryValueKind Kind)[] originalRegistration;
+        using (var originalKey = Registry.CurrentUser.OpenSubKey(UninstallKey) ?? throw new IOException("Registration disappeared."))
+            originalRegistration = originalKey.GetValueNames().Select(n =>
+                (n, originalKey.GetValue(n, null, RegistryValueOptions.DoNotExpandEnvironmentNames) ??
+                    throw new IOException("Registration cannot be read."), originalKey.GetValueKind(n))).ToArray();
+        try
+        {
+            QuarantineAndCommit(folder, trash, files, () =>
+            {
+                if (!OwnsRegistration(UninstallKey, folder)) throw new IOException("Registration ownership changed before commit.");
+                Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
+            });
+        }
+        catch (Exception original)
+        {
+            // If deletion partially succeeded, restore only if no competing registration appeared.
+            try
+            {
+                using var existing = Registry.CurrentUser.OpenSubKey(UninstallKey);
+                if (existing is null)
+                {
+                    using var restored = Registry.CurrentUser.CreateSubKey(UninstallKey);
+                    foreach (var (name, value, kind) in originalRegistration) restored.SetValue(name, value, kind);
+                }
+                else if (!OwnsRegistration(UninstallKey, folder))
+                    throw new IOException("Another installation now owns the registration; it was preserved.");
+            }
+            catch (Exception correction) when (correction is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            { throw new IOException("Uninstall recovery requires review. Recovery location: " + trash, new AggregateException(original, correction)); }
+            throw;
+        }
+        var warnings = new List<string>();
+        // Only prune parents of owned files, not arbitrary empty user folders.
+        foreach (var dir in files.Select(Path.GetDirectoryName).Where(d => d is not null && d.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            .Select(d => d!).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(d => d.Length))
+        {
+            try
+            {
+                SelfUpdateInstaller.RejectOwnedLinks(dir);
+                if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { warnings.Add("An empty program folder could not be removed."); }
+        }
+        // The legacy lock may still be open in the root. Leave the empty root until a later install.
+        foreach (var link in new[] { StartMenuShortcut, LegacyStartMenuShortcut, DesktopShortcut })
+        {
+            try { RemoveShortcut(link, folder); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or System.Security.SecurityException)
+            { warnings.Add("An owned shortcut could not be removed."); }
+        }
+        try { if (OwnsRegistration(LegacyUninstallKey, folder)) Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { warnings.Add("The old installer registration could not be removed."); }
+        return warnings;
     }
-    /// <summary>The previous Inno installer's own files (unins000.exe/.dat/.msg), never other files that start with "unins".</summary>
-    private static IEnumerable<string> InnoUninstallerFiles(string folder) =>
-        Directory.EnumerateFiles(folder, "unins*.*", SearchOption.TopDirectoryOnly).Where(f => InnoUninstallerName.IsMatch(Path.GetFileName(f)));
-    private static readonly System.Text.RegularExpressions.Regex InnoUninstallerName =
-        new(@"\Aunins[0-9]{3}\.(exe|dat|msg)\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly string[] PublishedDocuments = ["README.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md", "RELEASE-NOTES.md", "LICENSE", "CODE-SIGNING-POLICY.md"];
-    /// <summary>Files a DegenHub publish contains, for old installs that have no program-file list.</summary>
-    private static bool IsPublishFile(string relative)
+
+    // Primary transaction: if the registration commit fails, compensate every completed move.
+    // The callback is deliberately narrow; tests inject a downstream commit failure on dummy files.
+    internal static void QuarantineAndCommit(string folder, string trash, IReadOnlyList<string> files, Action commit)
     {
-        var first = relative.Split(Path.DirectorySeparatorChar)[0];
-        if (first.Equals("licenses", StringComparison.OrdinalIgnoreCase)) return true;
-        if (relative.Contains(Path.DirectorySeparatorChar)) return false;
-        return Path.GetExtension(relative).ToLowerInvariant() is ".dll" or ".exe" or ".json" or ".pdb" || PublishedDocuments.Contains(relative, StringComparer.OrdinalIgnoreCase);
+        var moved = new List<(string Source, string Destination)>();
+        SelfUpdateInstaller.RejectOwnedLinks(trash);
+        if (Directory.Exists(trash) || File.Exists(trash)) throw new IOException("Recovery location already exists.");
+        Directory.CreateDirectory(trash);
+        var receipt = Path.Combine(trash, "degenhub-removal-recovery.json");
+        using (var output = new FileStream(receipt, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(output, new { Schema = 1, OriginalFolder = folder, Files = files.Select(f => Path.GetRelativePath(folder, f)).ToArray() });
+            output.Flush(true);
+        }
+        try
+        {
+            foreach (var file in files.Where(File.Exists))
+            {
+                SelfUpdateInstaller.RejectOwnedLinks(file);
+                var target = Path.Combine(trash, Path.GetRelativePath(folder, file));
+                SelfUpdateInstaller.RejectOwnedLinks(target);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Move(file, target, false);
+                moved.Add((file, target));
+            }
+            commit();
+        }
+        catch (Exception original)
+        {
+            var errors = new List<Exception> { original };
+            foreach (var (source, destination) in moved.AsEnumerable().Reverse())
+            {
+                try
+                {
+                    SelfUpdateInstaller.RejectOwnedLinks(source);
+                    SelfUpdateInstaller.RejectOwnedLinks(destination);
+                    if (File.Exists(source) || Directory.Exists(source)) throw new IOException("A destination was occupied during recovery.");
+                    File.Move(destination, source, false);
+                }
+                catch (Exception correction) when (correction is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                { errors.Add(correction); }
+            }
+            if (errors.Count > 1)
+                throw new IOException("Uninstall recovery requires review. Recovery location: " + trash, new AggregateException(errors));
+            throw;
+        }
     }
+
+    public void RequireRegistrationAvailable(string folder)
+    {
+        using var existing = Registry.CurrentUser.OpenSubKey(UninstallKey);
+        if (existing is not null && !OwnsRegistration(UninstallKey, folder))
+            throw new IOException("Another DegenHub installation owns the registration.");
+    }
+
+    private static bool OwnsRegistration(string keyName, string folder)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(keyName);
+        return key?.GetValue("InstallLocation") is string registered && Path.IsPathFullyQualified(registered) &&
+            string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(registered)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase);
+    }
+
 }
 
 /// <summary>.lnk files through the Windows shell link COM object.</summary>
