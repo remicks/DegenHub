@@ -17,7 +17,7 @@ internal static class Program
             }
             catch { return 1; }
         }
-        SelfUpdateRestart.RecoverInterruptedInstall();
+        if (!SelfUpdateRestart.RecoverInterruptedInstall()) { StartupMessage.Show("DegenHub recovery is uncertain. No new update or uninstall was started. Keep the rollback files and use the original installer after review."); return 4; }
         if (args.Length is 1 or 2 && args[0] == "--uninstall" && (args.Length == 1 || args[1] == "--quiet")) return HubUninstall.Run(quiet: args.Length == 2);
         bool signIn = WindowsStartup.IsSignInLaunch(args);
         bool manualTray = WindowsStartup.IsManualTrayLaunch(args);

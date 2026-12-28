@@ -25,6 +25,7 @@ internal static class MalformedDataTests
         check(!model.SelfUpdateInstallAvailable && model.SelfUpdateStatus.Contains("Nothing was downloaded"), "Malformed self-update metadata leaves install disabled without an unhandled exception");
         var appFolder = Path.Combine(Path.GetTempPath(), "DegenHub-MalformedSelfUpdate-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(appFolder); File.WriteAllText(Path.Combine(appFolder, "DegenHub.App.exe"), "fixture");
+        File.WriteAllText(Path.Combine(appFolder, SelfUpdateInstaller.OwnershipManifestName), """["DegenHub.App.exe"]""");
         try
         {
             var host = new Host(appFolder); model.SelfUpdateHost = host;

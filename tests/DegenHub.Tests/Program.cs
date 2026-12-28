@@ -51,6 +51,13 @@ internal static class Program
                 Console.WriteLine($"PASS: {passed} management and batch checks.");
                 return 0;
             }
+            if (args is ["--hub-safety-file-checks"])
+            {
+                SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
+                HubSafetyFileChecks.Run(Check);
+                Console.WriteLine($"PASS: {passed} isolated installer file-safety checks.");
+                return 0;
+            }
             if (args is ["--release-gates"])
             {
                 SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();

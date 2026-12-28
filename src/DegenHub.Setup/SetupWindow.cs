@@ -10,6 +10,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using DegenHub.App;
 using DegenHub.Core;
+using DegenHub.Infrastructure;
 using DegenHub.Windows;
 
 namespace DegenHub.Setup;
@@ -70,7 +71,7 @@ public sealed class SetupWindow : Window
         Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);
         folder.IsReadOnly = existingFolder is not null;
         if (existingFolder is not null) startMenu.IsChecked = install.HasOwnedStartMenuShortcut(existingFolder);
-        desktop.IsChecked = File.Exists(install.DesktopShortcut);
+        desktop.IsChecked = existingFolder is not null && HubInstallation.IsOwnedShortcut(install.DesktopShortcut, existingFolder);
         folder.TextChanged += (_, _) => { if (folder.Text != problemText) folderProblem.IsVisible = false; };
         pages[Step.Welcome] = Welcome(); pages[Step.Options] = Options(); pages[Step.Apps] = AppsPage(); pages[Step.Installing] = Installing(); pages[Step.Done] = Done();
         foreach (var page in pages.Values) host.Children.Add(page);
@@ -290,16 +291,23 @@ public sealed class SetupWindow : Window
             work.Token.ThrowIfCancellationRequested();
             Log(existingFolder is null ? "Copying files to " + target + "…" : "Updating the files in " + target + " (your previous version is kept until this finishes)…"); bar.Value = 30;
             // Past this point the copy runs to the end or rolls itself back, so it is not cancelled part-way.
+            var parent = Path.GetDirectoryName(target)!;
+            UpdateCheckpointStore.SafePath(parent);
+            Directory.CreateDirectory(parent);
+            using var instance = HubInstance.TryCreate(HubInstance.InstanceName) ?? throw new IOException("DegenHub is running. Close it before Setup.");
+            using var registration = install.LockRegistration();
+            using var transaction = SelfUpdateInstaller.LockInstall(target);
+            install.RequireRegistrationAvailable(target);
             filesChanged = true;
-            await Task.Run(() => HubInstallation.InstallFiles(zip, target, temp, Version));
+            await Task.Run(() => HubInstallation.InstallFiles(zip, target, temp, Version, transaction));
             InstalledFolder = target; bar.Value = 75;
             Log("Adding the Installed apps entry…");
             bool legacy = install.HasLegacyRegistration();
-            install.Register(target, Version);
+            install.Register(target, Version, registration);
             registered = true;
             if (legacy)
             {
-                try { install.RemoveLegacyRegistration(target); Log("Moved the install over from the previous installer."); }
+                try { install.RemoveLegacyRegistration(target, registration); Log("Moved the install over from the previous installer."); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { problems.Add("Previous installer entry: " + ex.Message); Log("The previous installer's entry could not be removed: " + ex.Message); }
             }
             bar.Value = 85;

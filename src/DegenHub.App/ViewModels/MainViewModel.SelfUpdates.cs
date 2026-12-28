@@ -63,7 +63,10 @@ public partial class MainViewModel
     }
     private void RefreshRollbackState()
     {
-        var journal = SelfUpdateHost is { } host ? SelfUpdateInstaller.ReadJournal(host.AppDirectory) : null;
+        SelfUpdateInstaller.Journal? journal = null;
+        try { if (SelfUpdateHost is { } host) journal = SelfUpdateInstaller.ReadJournal(host.AppDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { SelfUpdateStatus = "Rollback data is unreadable. Keep the backup for review."; }
         SelfUpdateRollbackAvailable = journal is not null && journal.ToVersion == SelfUpdateHost!.CurrentVersion;
         SelfUpdateRollbackLabel = journal is null ? "Restore previous version" : "Restore " + journal.FromVersion;
     }
@@ -121,10 +124,10 @@ public partial class MainViewModel
                 return;
             }
             SelfUpdateStatus = "Installing DegenHub " + package.Version + "...";
-            await Task.Run(() => SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version), CancellationToken.None);
-            // Installs made by DegenHub-Setup list their program files so uninstall removes only those; add any new ones.
-            TryDelete(() => { if (File.Exists(Path.Combine(host.AppDirectory, HubInstallation.ManifestName)))
-                HubInstallation.RecordProgramFiles(host.AppDirectory, Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(extracted, f))); });
+            using (var transaction = SelfUpdateInstaller.LockInstall(host.AppDirectory))
+            {
+                await Task.Run(() => SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version, transaction), CancellationToken.None);
+            }
             SelfUpdateStatus = "Restarting into DegenHub " + package.Version + "...";
             OperationBusy = false; restarting = true;
             Restart(host, host.CurrentVersion);
@@ -148,7 +151,12 @@ public partial class MainViewModel
     }
     private async Task RollbackSelfUpdateAsync(CancellationToken token)
     {
-        if (SelfUpdateHost is not { } host || OperationBusy || SelfUpdateInstaller.ReadJournal(host.AppDirectory) is not { } journal) { RefreshRollbackState(); return; }
+        if (SelfUpdateHost is not { } host || OperationBusy) { RefreshRollbackState(); return; }
+        SelfUpdateInstaller.Journal? journal;
+        try { journal = SelfUpdateInstaller.ReadJournal(host.AppDirectory); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        { RefreshRollbackState(); return; }
+        if (journal is null) { RefreshRollbackState(); return; }
         if (!await host.ConfirmSelfUpdateAsync("Restore DegenHub " + journal.FromVersion + "?",
             "DegenHub will put back the program files of version " + journal.FromVersion + " and restart. Your settings and managed apps are not changed.", "Restore and restart")) return;
         // The tray stays usable while the dialog is open, so an app operation may have started meanwhile.

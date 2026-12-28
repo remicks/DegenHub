@@ -22,6 +22,7 @@ internal static class HubInstallationChecks
     private static HubInstallation Fixture(string temp, string name) => new()
     {
         UninstallKey = TestRoot + @"\" + name + @"\DegenHub", LegacyUninstallKey = TestRoot + @"\" + name + @"\" + HubInstallation.LegacyInnoKeyName,
+        RegistrationLockPath = Path.Combine(temp, name, "registration.lock"),
         StartMenuFolder = Path.Combine(temp, name, "start"), DesktopFolder = Path.Combine(temp, name, "desktop"),
     };
     private static string Package(string temp, string name, string version)
@@ -51,6 +52,14 @@ internal static class HubInstallationChecks
 
             // Fresh install, register, shortcuts, then uninstall keeps files DegenHub did not put there.
             var install = Fixture(temp, "fresh");
+            var otherSession = Fixture(temp, "fresh");
+            using (var registration = install.LockRegistration())
+            {
+                Reject(() => otherSession.LockRegistration().Dispose(), check, "A second transaction sharing the registration domain cannot acquire its lock");
+                Reject(() => otherSession.Register(Path.Combine(temp, "different-root"), "1.0.0"), check, "A different target cannot race registration while the domain lock is held");
+            }
+            using (otherSession.LockRegistration()) check(true, "Registration domain lock is released after transaction");
+
             var folder = Path.Combine(temp, "fresh", "DegenHub");
             HubInstallation.InstallFiles(Package(temp, "v1.zip", "1"), folder, temp, "1.0.0");
             install.Register(folder, "1.0.0"); install.CreateShortcuts(folder, startMenu: true, desktop: true);
@@ -105,9 +114,51 @@ internal static class HubInstallationChecks
             check(!File.Exists(install.StartMenuShortcut), "An updater does not create a shortcut when no existing owned link is present.");
             install.CreateShortcuts(folder, startMenu: true, desktop: true);
             File.WriteAllText(Path.Combine(folder, "my-notes.txt"), "user file");
+            var manifestPath = Path.Combine(folder, HubInstallation.ManifestName);
+            var originalManifest = File.ReadAllBytes(manifestPath);
+            File.Delete(manifestPath);
+            Reject(() => install.Uninstall(folder, Path.Combine(temp, "missing-manifest-trash")), check, "Missing ownership manifest blocks uninstall");
+            check(File.Exists(ownExe) && File.Exists(Path.Combine(folder, "my-notes.txt")) && install.ExistingFolder() == folder, "Missing manifest leaves original registration and files");
+            File.WriteAllText(manifestPath, "null");
+            Reject(() => install.Uninstall(folder, Path.Combine(temp, "corrupt-manifest-trash")), check, "Corrupt ownership manifest blocks uninstall");
+            check(File.ReadAllText(manifestPath) == "null" && File.Exists(ownExe), "Corrupt manifest and executable remain unchanged");
+            File.WriteAllBytes(manifestPath, originalManifest);
+            var secondCopy = Path.Combine(temp, "fresh", "portable-copy");
+            HubInstallation.InstallFiles(Package(temp, "portable-copy.zip", "1"), secondCopy, temp, "1.0.0");
+            Reject(() => install.Uninstall(secondCopy, Path.Combine(temp, "foreign-registry-trash")), check, "A second copy cannot remove another copy's registration");
+            check(File.Exists(Path.Combine(secondCopy, HubInstallation.ExecutableName)) && install.ExistingFolder() == folder,
+                "Foreign registered installation and second copy are preserved");
+            using (var held = SelfUpdateInstaller.LockInstall(folder))
+                Reject(() => install.Uninstall(folder, Path.Combine(temp, "busy-trash")), check, "Active transaction blocks uninstall");
+            File.Delete(install.DesktopShortcut);
+            Shortcut.Create(install.DesktopShortcut, foreignExe, install.DesktopFolder, "Other desktop link");
+            var foreignDesktop = File.ReadAllBytes(install.DesktopShortcut);
+            Reject(() => install.CreateShortcuts(folder, true, true), check, "Foreign desktop link cannot be overwritten");
+            check(File.ReadAllBytes(install.DesktopShortcut).SequenceEqual(foreignDesktop), "Foreign desktop shortcut preserved");
+            File.Delete(install.DesktopShortcut);
+            install.CreateShortcuts(folder, true, true);
+            var linkedOutside = Path.Combine(temp, "uninstall-outside");
+            Directory.CreateDirectory(linkedOutside);
+            var outsideWitness = Path.Combine(linkedOutside, "witness.dll");
+            File.WriteAllText(outsideWitness, "keep");
+            var linkedInside = Path.Combine(folder, "linked");
+            bool linked = false;
+            try { HubSafetyFileChecks.CreateFixtureLink(linkedInside, linkedOutside); linked = true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            { Console.WriteLine("SKIP: OS refused synthetic uninstall-link creation; native junction gate required."); }
+            if (linked)
+            {
+                try
+                {
+                    HubInstallation.RecordProgramFiles(folder, ["linked/witness.dll"]);
+                    Reject(() => install.Uninstall(folder, Path.Combine(temp, "linked-trash")), check, "Linked manifest target blocks uninstall before file moves");
+                    check(File.ReadAllText(outsideWitness) == "keep" && File.Exists(ownExe), "Linked-file rejection preserves outside witness and executable");
+                }
+                finally { Directory.Delete(linkedInside); File.WriteAllBytes(manifestPath, originalManifest); }
+            }
             install.Uninstall(folder, Path.Combine(temp, "trash1"));
-            check(File.Exists(Path.Combine(folder, "my-notes.txt")) && !File.Exists(Path.Combine(folder, "DegenHub.App.exe")) && !Directory.Exists(Path.Combine(folder, "_previous-version")) &&
-                !Directory.Exists(Path.Combine(folder, "licenses")), "Uninstall removes program files and update backups but keeps files it did not install");
+            check(File.Exists(Path.Combine(folder, "my-notes.txt")) && !File.Exists(Path.Combine(folder, "DegenHub.App.exe")) && Directory.Exists(Path.Combine(folder, "_previous-version")) &&
+                !Directory.Exists(Path.Combine(folder, "licenses")), "Uninstall quarantines program files and preserves update backups and unrelated files");
             check(install.ExistingFolder() is null && !File.Exists(install.StartMenuShortcut) && !File.Exists(install.DesktopShortcut), "Uninstall removes the Installed apps entry and shortcuts");
 
             check(File.Exists(install.LegacyStartMenuShortcut) && File.Exists(peer), "Uninstall does not remove foreign same-name or peer shortcuts.");
@@ -120,16 +171,15 @@ internal static class HubInstallationChecks
             using (var key = Registry.CurrentUser.CreateSubKey(legacy.LegacyUninstallKey)) { key.SetValue("InstallLocation", old + "\\"); key.SetValue("DisplayVersion", "0.2.17"); }
             check(legacy.ExistingFolder() == old && legacy.HasLegacyRegistration(), "Setup finds an install made by the old Inno Setup installer");
             File.WriteAllText(Path.Combine(old, "my-notes.txt"), "user file"); File.WriteAllText(Path.Combine(old, "unins-notes.txt"), "user file");
-            legacy.Uninstall(old, Path.Combine(temp, "trash2"));
-            check(!File.Exists(Path.Combine(old, "Old.dll")) && !File.Exists(Path.Combine(old, "unins000.exe")) && File.Exists(Path.Combine(old, "my-notes.txt")) &&
-                File.Exists(Path.Combine(old, "unins-notes.txt")) && !legacy.HasLegacyRegistration(),
-                "Uninstalling an old Inno install removes its program files and entry but keeps unknown files");
+            Reject(() => legacy.Uninstall(old, Path.Combine(temp, "trash2")), check, "Legacy missing manifest and registration refuse uninstall");
+            check(File.Exists(Path.Combine(old, "Old.dll")) && File.Exists(Path.Combine(old, "unins000.exe")) && legacy.HasLegacyRegistration(),
+                "Legacy files and registration are preserved when ownership is unknown");
             foreach (var name in new[] { "DegenHub.App.exe", "Old.dll", "unins000.exe", "unins000.dat" }) File.WriteAllText(Path.Combine(old, name), "old");
             using (var key = Registry.CurrentUser.CreateSubKey(legacy.LegacyUninstallKey)) key.SetValue("InstallLocation", old);
-            HubInstallation.InstallFiles(Package(temp, "v3.zip", "3"), old, temp, "3.0.0");
-            legacy.Register(old, "3.0.0"); legacy.RemoveLegacyRegistration(old);
-            check(!legacy.HasLegacyRegistration() && !File.Exists(Path.Combine(old, "unins000.exe")) && !File.Exists(Path.Combine(old, "unins000.dat")) && legacy.ExistingFolder() == old,
-                "Setup over an old Inno install leaves one Installed apps entry and removes Inno's uninstaller");
+            Reject(() => HubInstallation.InstallFiles(Package(temp, "v3.zip", "3"), old, temp, "3.0.0"), check,
+                "Setup does not adopt existing legacy files without verified ownership");
+            check(legacy.HasLegacyRegistration() && File.ReadAllText(Path.Combine(old, "DegenHub.App.exe")) == "old",
+                "Legacy installation and original recovery route remain unchanged");
             using (var key = Registry.CurrentUser.CreateSubKey(legacy.LegacyUninstallKey)) key.SetValue("InstallLocation", Path.Combine(temp, "other-place"));
             legacy.RemoveLegacyRegistration(old);
             check(legacy.HasLegacyRegistration(), "A separate old install in another folder keeps its own entry");
@@ -254,7 +304,7 @@ internal static class HubInstallationChecks
     private static void Reject(Action action, Action<bool, string> check, string message)
     {
         try { action(); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException) { check(true, message); return; }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException) { check(true, message); return; }
         check(false, message);
     }
 }

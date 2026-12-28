@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.8
+
+- Enforce manifest-backed file ownership and registered-folder identity before replacement or uninstall; preserve unrelated files, shortcuts and registrations.
+- Make rollback preparation and recovery journal validation fail closed; retain uncertain backups and record the exact previous manifest.
+- Coordinate Setup, update and uninstall transactions and keep a durable uninstall recovery receipt; report optional cleanup warnings separately.
+- Existing installs without a trustworthy ownership manifest require manual recovery or migration rather than automatic replacement.
+
 ## 1.0.7
 
 - Keep eligible quiet updates when another app’s release is temporarily unavailable; show skip reasons and keep existing checks for exact supported updates.
