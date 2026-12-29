@@ -83,7 +83,7 @@ internal static class MalformedDataTests
     {
         public bool BadCheck = true;
         public Func<VerifiedUpdatePackage>? Package;
-        public Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken token) => BadCheck ? throw new InvalidDataException("Fixture malformed update.") : Task.FromResult(new SelfUpdateResult("Fixture only", "1.0.0", true, true));
+        public Task<SelfUpdateResult> CheckAsync(ReleaseChannel channel, CancellationToken token) => BadCheck ? throw new InvalidDataException("Fixture malformed update.") : Task.FromResult(new SelfUpdateResult("Fixture only", "0.2.0", true, true));
         public Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken token) => Package is { } make ? Task.FromResult(make()) : throw new InvalidDataException("Fixture malformed bytes.");
     }
     private sealed class Host(string folder) : ISelfUpdateHost

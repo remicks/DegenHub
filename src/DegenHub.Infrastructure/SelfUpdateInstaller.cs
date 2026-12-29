@@ -41,6 +41,23 @@ public static class SelfUpdateInstaller
     /// <summary>Refuses development output, network or linked folders, and folders the current user cannot write.</summary>
     public static void EnsureInstallable(string appDirectory)
     {
+        EnsureInstallableLocation(appDirectory);
+        if (ReadOwnershipManifest(appDirectory) is null)
+            throw new InvalidOperationException("Program-file ownership is unknown. Use the official manual package in a new dedicated folder; the current files are preserved.");
+        var full = Path.GetFullPath(appDirectory);
+        var probe = Path.Combine(full, ".update-probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            File.Delete(probe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { throw new InvalidOperationException("DegenHub cannot write to its folder (" + full + "). Install the update manually from the releases page.", ex); }
+    }
+
+    /// <summary>Location suitability before any download; does not infer ownership from existing files.</summary>
+    public static void EnsureInstallableLocation(string appDirectory)
+    {
         var full = Path.GetFullPath(appDirectory);
         if (full.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(full)!).DriveType == DriveType.Network)
             throw new InvalidOperationException("DegenHub is running from a network location. Updates install only into a local folder.");
@@ -49,12 +66,6 @@ public static class SelfUpdateInstaller
         try { RejectOwnedLinks(full); }
         catch (IOException ex) { throw new InvalidOperationException("DegenHub's folder (" + full + ") is inside a linked folder. Install the update manually from the releases page.", ex); }
         if (!File.Exists(Path.Combine(full, ExecutableName))) throw new InvalidOperationException("The app folder does not contain " + ExecutableName + ".");
-        if (ReadOwnershipManifest(full) is null)
-            throw new InvalidOperationException("Program-file ownership is unknown. Use the official manual package in a new dedicated folder; the current files are preserved.");
-        var probe = Path.Combine(full, ".update-probe-" + Guid.NewGuid().ToString("N"));
-        try { File.WriteAllText(probe, ""); File.Delete(probe); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { throw new InvalidOperationException("DegenHub cannot write to its folder (" + full + "). Install the update manually from the releases page.", ex); }
     }
 
     /// <summary>
@@ -86,6 +97,77 @@ public static class SelfUpdateInstaller
         }
         catch { TryDeleteDirectory(destination); throw; }
         return destination;
+    }
+
+    /// <summary>
+    /// Establishes program-file ownership for an untouched copy extracted from the exact authenticated
+    /// current release. The signed archive is compared without extracting or copying its contents.
+    /// Files not in the archive are never adopted; no path is overwritten. Keep the same folder lease
+    /// through initialization and update, and refuse pre-existing ownership/rollback state.
+    /// </summary>
+    public static void InitializePortableOwnership(VerifiedPortableInventory inventory, string appDirectory, string installedVersion,
+        InstallLease? transaction = null)
+    {
+        if (!AppVersion.TryParse(installedVersion, out var version) || version!.ToString() != installedVersion || inventory.Version != installedVersion)
+            throw new InvalidDataException("Portable inventory does not match the running version.");
+        appDirectory = Path.GetFullPath(appDirectory);
+        EnsureInstallableLocation(appDirectory);
+        using var held = transaction is null ? LockInstall(appDirectory) : null;
+        (transaction ?? held!).Verify(appDirectory);
+        RejectOwnedLinks(appDirectory);
+        var manifestPath = Path.Combine(appDirectory, OwnershipManifestName);
+        if (ReadOwnershipManifest(appDirectory) is not null || Directory.Exists(manifestPath) || ReadJournal(appDirectory) is not null)
+            throw new IOException("Existing ownership or rollback data must be reviewed. No portable ownership was written.");
+        UpdateCheckpointStore.SafePath(inventory.Path);
+        using var input = new FileStream(inventory.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (input.Length != inventory.SizeBytes || Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant() != inventory.Sha256)
+            throw new InvalidDataException("The portable inventory no longer matches its signed hash.");
+        input.Position = 0;
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+        Inspect(zip);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var handles = new List<FileStream>();
+        string? temporary = null;
+        try
+        {
+            foreach (var entry in zip.Entries)
+            {
+                if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) continue;
+                var relative = ValidateRelativePath(entry.FullName);
+                if (!names.Add(relative)) throw new InvalidDataException("Duplicate portable inventory path.");
+                var path = Inside(appDirectory, relative);
+                // Fail closed on missing, modified, linked, or inaccessible program files. These
+                // read handles prevent write/delete sharing while the complete ownership record is committed.
+                var existing = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                handles.Add(existing);
+                using var expected = entry.Open();
+                if (existing.Length != entry.Length || !SHA256.HashData(existing).AsSpan().SequenceEqual(SHA256.HashData(expected)))
+                    throw new InvalidDataException("Portable program file differs from its signed release: " + relative + ". Nothing was adopted.");
+            }
+            if (!names.Contains(ExecutableName) || names.Count is < 1 or > MaximumEntries)
+                throw new InvalidDataException("Invalid portable inventory file plan.");
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(names.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray());
+            if (bytes.Length > 1024 * 1024) throw new InvalidDataException("Program-file manifest limit exceeded.");
+            var staged = Path.Combine(appDirectory, ".portable-ownership-" + Guid.NewGuid().ToString("N") + ".tmp");
+            RejectOwnedLinks(staged);
+            using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                temporary = staged;
+                output.Write(bytes); output.Flush(true);
+            }
+            RejectOwnedLinks(manifestPath); RejectOwnedLinks(staged);
+            File.Move(staged, manifestPath, false);
+            temporary = null;
+        }
+        finally
+        {
+            foreach (var stream in handles) stream.Dispose();
+            if (temporary is not null)
+            {
+                try { RejectOwnedLinks(temporary); File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
     }
 
     private static void Inspect(ZipArchive zip)
@@ -229,7 +311,8 @@ public static class SelfUpdateInstaller
             throw new InvalidDataException("Invalid owned relative path.");
         if (new[] { BackupFolderName, TrashFolderName, InstallLockName, JournalName, OwnershipManifestName }
             .Contains(parts[0], StringComparer.OrdinalIgnoreCase) || parts[0].StartsWith(".pending-additions-", StringComparison.OrdinalIgnoreCase) ||
-            parts[0].StartsWith(".degenhub-rollback-prep-", StringComparison.OrdinalIgnoreCase))
+            parts[0].StartsWith(".degenhub-rollback-prep-", StringComparison.OrdinalIgnoreCase) ||
+            parts[0].StartsWith(".portable-ownership-", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Reserved owned relative path.");
         return string.Join(Path.DirectorySeparatorChar, parts);
     }

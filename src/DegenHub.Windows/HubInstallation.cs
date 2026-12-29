@@ -21,6 +21,7 @@ public sealed class HubInstallation
     /// <summary>The Inno Setup registration used by DegenHub 0.2.17 and earlier. Setup moves an install from it to <see cref="UninstallKey"/>.</summary>
     public const string LegacyInnoKeyName = "{AEAF7B1C-4E20-4999-AF36-8982E24C8AA8}_is1";
     public const string ManifestName = SelfUpdateInstaller.OwnershipManifestName;
+    public const string RemovalReceiptName = "degenhub-removal-recovery.json";
     private const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
     public const string FamilyFolderName = "Degenerate Apps";
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FamilyFolderName, ProductName);
@@ -413,7 +414,7 @@ public sealed class HubInstallation
         SelfUpdateInstaller.RejectOwnedLinks(trash);
         if (Directory.Exists(trash) || File.Exists(trash)) throw new IOException("Recovery location already exists.");
         Directory.CreateDirectory(trash);
-        var receipt = Path.Combine(trash, "degenhub-removal-recovery.json");
+        var receipt = Path.Combine(trash, RemovalReceiptName);
         using (var output = new FileStream(receipt, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             JsonSerializer.Serialize(output, new { Schema = 1, OriginalFolder = folder, Files = files.Select(f => Path.GetRelativePath(folder, f)).ToArray() });
@@ -451,6 +452,201 @@ public sealed class HubInstallation
                 throw new IOException("Uninstall recovery requires review. Recovery location: " + trash, new AggregateException(errors));
             throw;
         }
+    }
+
+    public sealed record RemovalRecoveryCandidate(string Quarantine, int QuarantinedFiles, int Conflicts, int Missing);
+    public sealed record RemovalRecoveryReport(string Folder, bool MissingExecutable, bool SearchIncomplete,
+        IReadOnlyList<RemovalRecoveryCandidate> Candidates)
+    {
+        public string Describe()
+        {
+            var lines = new List<string> {
+                "Windows still records DegenHub in " + Folder + ".",
+                MissingExecutable ? "Its executable is missing. An interrupted uninstall or missing program files may be responsible." :
+                    "Program-file recovery may be incomplete.",
+                "Setup has not changed your program files, recovery copies, shortcuts or Installed apps entry."
+            };
+            if (SearchIncomplete) lines.Add("Some recovery locations could not be reviewed safely.");
+            if (Candidates.Count == 0) lines.Add("No associated, structurally valid quarantine receipt with remaining files was found.");
+            else foreach (var candidate in Candidates)
+                lines.Add("Candidate: " + candidate.Quarantine + "\n" +
+                    $"{candidate.QuarantinedFiles} quarantined file(s); {candidate.Conflicts} occupied original path(s); {candidate.Missing} unaccounted path(s).");
+            lines.Add("Keep the original folder and every recovery copy. A receipt describes planned moves; it does not authenticate file contents. Review and verify the exact files against the publisher-signed release before any manual restore. Never overwrite an occupied path. Close Setup until recovery is reviewed, then rerun it.");
+            return string.Join("\n\n", lines);
+        }
+    }
+
+    private sealed class RemovalReceipt
+    {
+        [System.Text.Json.Serialization.JsonRequired] public int Schema { get; set; }
+        [System.Text.Json.Serialization.JsonRequired] public string OriginalFolder { get; set; } = "";
+        [System.Text.Json.Serialization.JsonRequired] public string[] Files { get; set; } = [];
+    }
+
+    /// <summary>
+    /// Read-only lookup of the current registration even when its executable was quarantined.
+    /// A surviving registration is not authorization to remove it, trust a receipt, or restore files.
+    /// </summary>
+    public RemovalRecoveryReport? FindRegisteredRemovalRecovery()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(UninstallKey);
+            if (key is null) return null; // Completed removals have no current owned registration.
+            if (key.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string folder ||
+                !IsSafeTarget(folder))
+                return new RemovalRecoveryReport("(unreadable registered location)", true, true, []);
+            return InspectRemovalRecovery(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        { return new RemovalRecoveryReport("(unreadable registered location)", true, true, []); }
+    }
+
+    /// <summary>
+    /// Bounded, non-mutating scan of the registered folder's immediate sibling quarantine receipts.
+    /// Never follows links, adopts files, enumerates unrelated directory contents, or claims that
+    /// receipt contents are cryptographically verified. Distinct/malformed receipts remain untouched.
+    /// </summary>
+    internal static RemovalRecoveryReport? InspectRemovalRecovery(string folder)
+    {
+        const int maximumReceipts = 128, maximumFiles = 4001, maximumTotalFiles = 16000, maximumMetadata = 1024 * 1024;
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        if (!IsSafeTarget(folder)) return new RemovalRecoveryReport(folder, true, true, []);
+        var matches = new List<RemovalRecoveryCandidate>();
+        var missingOwnedFiles = new List<string>();
+        bool missingExecutable = !File.Exists(Path.Combine(folder, ExecutableName)), incomplete = false;
+        try
+        {
+            SelfUpdateInstaller.RejectOwnedLinks(folder);
+            // Successful uninstall intentionally retains its old quarantine. If the current registered
+            // copy's ownership manifest and every listed file are present, an old receipt for the same
+            // location is historical (or was fully compensated), not evidence of missing program files.
+            // A real partial move removes at least one manifest-owned file or the manifest itself.
+            try
+            {
+                if (!missingExecutable && ReadProgramFiles(folder) is { } current)
+                {
+                    foreach (var relative in current)
+                    {
+                        var file = Path.Combine(folder, relative);
+                        SelfUpdateInstaller.RejectOwnedLinks(file);
+                        if (!File.Exists(file)) missingOwnedFiles.Add(relative);
+                    }
+                    if (missingOwnedFiles.Count == 0) return null;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException)
+            { incomplete = true; /* Keep looking for safe, associated receipts. */ }
+            var parent = Path.GetDirectoryName(folder)!;
+            SelfUpdateInstaller.RejectOwnedLinks(parent);
+            if (!Directory.Exists(parent)) return missingExecutable ? new RemovalRecoveryReport(folder, true, false, []) : null;
+            int scanned = 0, inspectedFiles = 0;
+            // A malformed receipt cannot authenticate its origin. Corroborate an unresolved
+            // receipt only with a specific missing file from this registered copy's validated
+            // ownership manifest at the same ordinary relative path in the exact-shaped sibling.
+            // Check presence only; do not open or enumerate the sibling's other files, expose
+            // the sibling as a recovery candidate, or authorize a restoration.
+            bool CorroboratesMissingOwnedFile(string candidate)
+            {
+                foreach (var relative in missingOwnedFiles)
+                {
+                    if (++inspectedFiles > maximumTotalFiles) { incomplete = true; return false; }
+                    try
+                    {
+                        var saved = Path.Combine(candidate, relative);
+                        SelfUpdateInstaller.RejectOwnedLinks(saved);
+                        if (File.Exists(saved)) return true;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Security.SecurityException)
+                    { /* A linked or unreviewable path is not corroboration. */ }
+                }
+                return false;
+            }
+            foreach (var candidate in Directory.EnumerateFileSystemEntries(parent, ".DegenHub-uninstall-*", SearchOption.TopDirectoryOnly))
+            {
+                if (++scanned > maximumReceipts || inspectedFiles >= maximumTotalFiles) { incomplete = true; break; }
+                if (!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(candidate), @"\A\.DegenHub-uninstall-[a-f0-9]{32}\z",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)) continue;
+                bool unresolvedReceipt = false;
+                try
+                {
+                    SelfUpdateInstaller.RejectOwnedLinks(candidate);
+                    if (!Directory.Exists(candidate)) continue;
+                    var receiptPath = Path.Combine(candidate, RemovalReceiptName);
+                    unresolvedReceipt = true;
+                    FileAttributes receiptAttributes;
+                    try { receiptAttributes = File.GetAttributes(receiptPath); }
+                    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { continue; }
+                    if ((receiptAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) continue;
+                    SelfUpdateInstaller.RejectOwnedLinks(receiptPath);
+                    RemovalReceipt receipt;
+                    using (var input = new FileStream(receiptPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        if (input.Length is <= 0 or > maximumMetadata)
+                        {
+                            if (CorroboratesMissingOwnedFile(candidate)) incomplete = true;
+                            continue;
+                        }
+                        var bytes = new byte[(int)input.Length]; input.ReadExactly(bytes);
+                        receipt = StrictJson.Read<RemovalReceipt>(bytes, maximumMetadata);
+                    }
+                    if (!Path.IsPathFullyQualified(receipt.OriginalFolder))
+                    {
+                        if (CorroboratesMissingOwnedFile(candidate)) incomplete = true;
+                        continue;
+                    }
+                    if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(receipt.OriginalFolder)), folder, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (receipt.Schema != 1)
+                    {
+                        // Exact registered-folder identity is already established. An
+                        // unsupported plan is not interpretable even without file witnesses.
+                        incomplete = true;
+                        continue;
+                    }
+                    unresolvedReceipt = false;
+                    // Once the receipt is associated with the registration, any unsafe plan is a
+                    // reason to stop, not an invitation to guess which files belong to the install.
+                    try
+                    {
+                        if (receipt.Files is null || receipt.Files.Length is < 2 or > maximumFiles)
+                            throw new InvalidDataException("Invalid recovery file count.");
+                        inspectedFiles += receipt.Files.Length;
+                        if (inspectedFiles > maximumTotalFiles) { incomplete = true; break; }
+                        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        int quarantined = 0, conflicts = 0, missing = 0;
+                        foreach (var file in receipt.Files)
+                        {
+                            var relative = string.Equals(file, ManifestName, StringComparison.OrdinalIgnoreCase)
+                                ? ManifestName : SelfUpdateInstaller.ValidateRelativePath(file);
+                            if (relative.Equals(RemovalReceiptName, StringComparison.OrdinalIgnoreCase) || !names.Add(relative))
+                                throw new InvalidDataException("Invalid or duplicate recovery path.");
+                            var original = Path.Combine(folder, relative);
+                            var saved = Path.Combine(candidate, relative);
+                            SelfUpdateInstaller.RejectOwnedLinks(original); SelfUpdateInstaller.RejectOwnedLinks(saved);
+                            bool inOriginal = File.Exists(original), inQuarantine = File.Exists(saved);
+                            if (Directory.Exists(saved)) throw new InvalidDataException("Unexpected directory in quarantine.");
+                            if (inQuarantine) { quarantined++; if (inOriginal || Directory.Exists(original)) conflicts++; }
+                            else if (!inOriginal) missing++;
+                        }
+                        if (!names.Contains(ExecutableName) || !names.Contains(ManifestName)) throw new InvalidDataException("Missing recovery identities.");
+                        if (quarantined > 0) matches.Add(new(candidate, quarantined, conflicts, missing));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Security.SecurityException)
+                    { incomplete = true; }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Security.SecurityException)
+                {
+                    // An unassociated sibling is not evidence of ownership. Require both
+                    // the unresolved exact receipt and a matching missing program file.
+                    if (unresolvedReceipt && CorroboratesMissingOwnedFile(candidate)) incomplete = true;
+                    continue;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Security.SecurityException)
+        { incomplete = true; }
+        return missingExecutable || incomplete || matches.Count > 0 ? new RemovalRecoveryReport(folder, missingExecutable, incomplete, matches) : null;
     }
 
     public void RequireRegistrationAvailable(string folder)

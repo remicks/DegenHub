@@ -285,6 +285,32 @@ internal static class HubInstallationChecks
             check(!File.Exists(install.LegacyStartMenuShortcut) &&
                 File.ReadAllBytes(install.StartMenuShortcut).SequenceEqual(legacyLink), "Setup migrates the owned link atomically from the Programs root.");
             update.Close(); Settle();
+            // Simulate process/power loss using the exact schema-1 receipt and fixture registration:
+            // executable and manifest were moved, but the current user's TEST registration survived.
+            var recoveryFolder = install.ExistingFolder()!;
+            var quarantine = HubInstallation.TrashFolderFor(recoveryFolder);
+            Directory.CreateDirectory(quarantine);
+            var listed = HubInstallation.ReadProgramFiles(recoveryFolder)!.Append(HubInstallation.ManifestName).ToArray();
+            var receiptPath = Path.Combine(quarantine, HubInstallation.RemovalReceiptName);
+            var receiptBytes = PortableRecoveryChecks.Receipt(recoveryFolder, listed);
+            File.WriteAllBytes(receiptPath, receiptBytes);
+            var recoveryExe = Path.Combine(recoveryFolder, HubInstallation.ExecutableName);
+            File.Move(recoveryExe, Path.Combine(quarantine, HubInstallation.ExecutableName));
+            File.Move(Path.Combine(recoveryFolder, HubInstallation.ManifestName), Path.Combine(quarantine, HubInstallation.ManifestName));
+            check(install.ExistingFolder() is null && install.FindRegisteredRemovalRecovery() is { MissingExecutable: true, Candidates.Count: 1 } found &&
+                found.Candidates[0].QuarantinedFiles == 2, "Actual fixture registration identifies interrupted removal when executable is gone.");
+            bool payloadCalled = false;
+            var recovery = new SetupWindow(install, Path.Combine(temp, "must-not-use"), () => { payloadCalled = true; return File.OpenRead(zip); }, launchAllowed: false);
+            recovery.Show(); Settle();
+            check(recovery.HeadingText == "Review interrupted removal" && recovery.GetVisualDescendants().OfType<TextBox>().Any(t =>
+                t.IsReadOnly && t.Text?.Contains(quarantine) == true) && recovery.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Close"),
+                "Actual Setup displays read-only recovery evidence rather than treating stale registration as a fresh install.");
+            Wait(recovery.NextAsync()); Settle();
+            using (var key = Registry.CurrentUser.OpenSubKey(install.UninstallKey))
+                check(!payloadCalled && key?.GetValue("InstallLocation") as string == recoveryFolder && !File.Exists(recoveryExe) &&
+                    File.ReadAllBytes(receiptPath).SequenceEqual(receiptBytes) && File.Exists(Path.Combine(quarantine, HubInstallation.ExecutableName)) &&
+                    File.ReadAllText(inFolder) == "keep extra",
+                    "Closing recovery-only Setup leaves fixture registry, unrelated data, quarantined bytes and receipt unchanged.");
         }
         finally
         {

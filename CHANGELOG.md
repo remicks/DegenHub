@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.9
+
+- Verify exact signed portable inventory before initializing ownership; reject modified or ambiguous files.
+- Discover interrupted-uninstall recovery evidence without modifying existing paths; preserve historical quarantines and unrelated data.
+
 ## 1.0.8
 
 - Enforce manifest-backed file ownership and registered-folder identity before replacement or uninstall; preserve unrelated files, shortcuts and registrations.

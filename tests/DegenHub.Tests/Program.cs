@@ -51,6 +51,25 @@ internal static class Program
                 Console.WriteLine($"PASS: {passed} management and batch checks.");
                 return 0;
             }
+            if (args is ["--portable-official-zip", var archive, var signedManifest, var signature, var trust])
+            {
+                PortableRecoveryChecks.RunOfficialPortable(archive, signedManifest, signature, trust, Check);
+                Console.WriteLine($"PASS: {passed} official portable archive checks.");
+                return 0;
+            }
+            if (args is ["--malformed-data-checks"])
+            {
+                MalformedDataTests.RunAsync(Check).GetAwaiter().GetResult();
+                Console.WriteLine($"PASS: {passed} malformed-data and restart recovery checks.");
+                return 0;
+            }
+            if (args is ["--portable-recovery-checks"])
+            {
+                PortableRecoveryChecks.RunAsync(Check).GetAwaiter().GetResult();
+                PortableRecoveryChecks.RunRecovery(Check);
+                Console.WriteLine($"PASS: {passed} portable ownership and removal-discovery checks.");
+                return 0;
+            }
             if (args is ["--hub-safety-file-checks"])
             {
                 SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
@@ -81,6 +100,8 @@ internal static class Program
             SelfUpdateChecks.RunAsync(Check).GetAwaiter().GetResult();
             SelfUpdateInstallerChecks.RunAsync(Check).GetAwaiter().GetResult();
             HubInstallationChecks.RunAsync(Check).GetAwaiter().GetResult();
+            PortableRecoveryChecks.RunAsync(Check).GetAwaiter().GetResult();
+            PortableRecoveryChecks.RunRecovery(Check);
             ReleaseSigningChecks.Run(Check);
             ManagementChecks.RunAsync(Check).GetAwaiter().GetResult();
             ManagedLaunchProofChecks.RunAsync(Check).GetAwaiter().GetResult();

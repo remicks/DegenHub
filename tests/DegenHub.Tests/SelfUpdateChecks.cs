@@ -87,9 +87,8 @@ internal static class SelfUpdateChecks
                 (await transition.DownloadAsync(default)).Version == "1.0.0", "Existing Beta subscribers can authenticate and stage the first stable release without changing preference.");
             var linkTarget = Directory.CreateDirectory(Path.Combine(temp, "real")).FullName;
             var link = Path.Combine(temp, "junction");
-            // A junction needs no admin rights, unlike a symbolic link.
-            using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/d", "/c", "mklink", "/J", link, linkTarget]) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
-                mklink.WaitForExit();
+            // The shared fixture uses a true Windows junction and an actual symbolic link on Linux.
+            HubSafetyFileChecks.CreateFixtureLink(link, linkTarget);
             check(SafeFiles.IsLink(link) && !SafeFiles.IsLink(linkTarget), "Only real links are refused; ordinary and cloud-synced folders stay usable");
             Directory.Delete(link);
             var output = await service.DownloadAsync(default);
