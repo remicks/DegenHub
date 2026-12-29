@@ -7,7 +7,7 @@ DegenHub is an optional Windows application hub for Rusty's PC Toolkit, LootDrop
 
 ## Unsigned testing beta - 0.2.15
 
-Download the installer or portable ZIP from [GitHub prereleases](https://github.com/remicks/DegenHub/releases). Both beta packages include the .NET runtime for Windows 11 x64. No separate .NET installation is required. Windows may report an unknown publisher. Once installed, DegenHub can update itself in one click from signed releases.
+Download the installer or portable ZIP from [GitHub prereleases](https://github.com/remicks/DegenHub/releases). Both beta packages include the .NET runtime for Windows 11 x64. No separate .NET installation is required. Windows may report an unknown publisher. Once installed, DegenHub can update itself in one click from signed releases. When updating a freshly extracted portable copy without ownership metadata, DegenHub first verifies the exact current publisher-signed release and checks every existing program file. It never takes ownership of unrelated files. If the exact release cannot be authenticated, or any program file differs or is missing, extract the official new portable ZIP into a new dedicated folder instead. Older portable versions that predate this feature require that one-time manual move.
 
 Implemented:
 

@@ -39,19 +39,7 @@ public sealed class UpdateManifestVerifier
     public UpdateManifest Verify(byte[] manifestBytes, byte[] signatureBytes, string expectedTag,
         AppVersion currentVersion, ReleaseChannel channel, DateTimeOffset now, UpdateCheckpoint? checkpoint)
     {
-        if (!HasTrustedKeys) throw new InvalidDataException("No trusted update signing key is configured.");
-        if (manifestBytes.Length is 0 or > MaximumManifestBytes) throw new InvalidDataException("Manifest is too large.");
-        var signature = StrictJson.Read<UpdateSignature>(signatureBytes, 2048);
-        if (signature.Algorithm != "rsa-pss-sha256" || signature.KeyId is null ||
-            !keys.TryGetValue(signature.KeyId, out var pem) || signature.Signature is null || signature.Signature.Length > 700)
-            throw new InvalidDataException("Signature uses an unknown key or algorithm.");
-        byte[] bytes;
-        try { bytes = Convert.FromBase64String(signature.Signature); }
-        catch (FormatException ex) { throw new InvalidDataException("Signature is malformed.", ex); }
-        using var rsa = RSA.Create(); rsa.ImportFromPem(pem);
-        if (bytes.Length != rsa.KeySize / 8 || !rsa.VerifyData(manifestBytes, bytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
-            throw new InvalidDataException("Manifest signature verification failed.");
-        var manifest = StrictJson.Read<UpdateManifest>(manifestBytes, MaximumManifestBytes);
+        var manifest = VerifySignature(manifestBytes, signatureBytes);
         ValidateFields(manifest, now);
         if (manifest.Tag != expectedTag || !AppVersion.TryParse(manifest.Version, out var version) || version is null ||
             version.CompareTo(currentVersion) <= 0 || channel == ReleaseChannel.Stable && manifest.Channel != "stable")
@@ -64,7 +52,39 @@ public sealed class UpdateManifestVerifier
             throw new InvalidDataException("Update rollback, sequence reuse or backward clock detected.");
         return manifest;
     }
-    public static void ValidateFields(UpdateManifest value, DateTimeOffset now)
+    /// <summary>
+    /// Authenticates historical inventory only, never an update or execution. Exact running-release identity
+    /// is required. An expired release can establish ownership of bytes already present; the incoming
+    /// update still must pass the ordinary freshness, newer-version and checkpoint policy.
+    /// </summary>
+    public UpdateManifest VerifyInstalledInventory(byte[] manifestBytes, byte[] signatureBytes, AppVersion installedVersion, DateTimeOffset now)
+    {
+        var manifest = VerifySignature(manifestBytes, signatureBytes);
+        ValidateFields(manifest, now, historicalInventory: true);
+        if (manifest.Version != installedVersion.ToString() || manifest.Tag != "v" + installedVersion)
+            throw new InvalidDataException("Inventory does not identify the installed DegenHub version.");
+        return manifest;
+    }
+
+    private UpdateManifest VerifySignature(byte[] manifestBytes, byte[] signatureBytes)
+    {
+        if (!HasTrustedKeys) throw new InvalidDataException("No trusted update signing key is configured.");
+        if (manifestBytes.Length is 0 or > MaximumManifestBytes) throw new InvalidDataException("Manifest is too large.");
+        var signature = StrictJson.Read<UpdateSignature>(signatureBytes, 2048);
+        if (signature.Algorithm != "rsa-pss-sha256" || signature.KeyId is null ||
+            !keys.TryGetValue(signature.KeyId, out var pem) || signature.Signature is null || signature.Signature.Length > 700)
+            throw new InvalidDataException("Signature uses an unknown key or algorithm.");
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(signature.Signature); }
+        catch (FormatException ex) { throw new InvalidDataException("Signature is malformed.", ex); }
+        using var rsa = RSA.Create(); rsa.ImportFromPem(pem);
+        if (bytes.Length != rsa.KeySize / 8 || !rsa.VerifyData(manifestBytes, bytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
+            throw new InvalidDataException("Manifest signature verification failed.");
+        return StrictJson.Read<UpdateManifest>(manifestBytes, MaximumManifestBytes);
+    }
+
+    public static void ValidateFields(UpdateManifest value, DateTimeOffset now) => ValidateFields(value, now, historicalInventory: false);
+    private static void ValidateFields(UpdateManifest value, DateTimeOffset now, bool historicalInventory)
     {
         if (value.SchemaVersion != 1 || value.AppId != "degenhub" || value.Repository != Repository ||
             !AppVersion.TryParse(value.Version, out var version) || version is null || value.Tag != "v" + version ||
@@ -73,7 +93,7 @@ public sealed class UpdateManifestVerifier
             value.Sequence is <= 0 or > 9007199254740991 || value.SizeBytes is <= 0 or > MaximumPackageBytes ||
             value.Sha256 is null || !Regex.IsMatch(value.Sha256, @"\A[a-f0-9]{64}\z", RegexOptions.CultureInvariant) ||
             value.SourceCommit is null || !Regex.IsMatch(value.SourceCommit, @"\A[a-f0-9]{40}\z", RegexOptions.CultureInvariant) ||
-            value.IssuedUtc - now > TimeSpan.FromMinutes(5) || value.ExpiresUtc <= now || value.ExpiresUtc <= value.IssuedUtc ||
+            value.IssuedUtc - now > TimeSpan.FromMinutes(5) || (!historicalInventory && value.ExpiresUtc <= now) || value.ExpiresUtc <= value.IssuedUtc ||
             value.ExpiresUtc - value.IssuedUtc > TimeSpan.FromDays(30))
             throw new InvalidDataException("Update manifest violates identity, size, freshness or version policy.");
     }

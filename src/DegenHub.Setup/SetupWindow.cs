@@ -30,6 +30,7 @@ public sealed class SetupWindow : Window
     private readonly Func<Stream?> payload;
     private readonly bool launchAllowed;
     private readonly string? existingFolder;
+    private readonly HubInstallation.RemovalRecoveryReport? removalRecovery;
     private readonly Dictionary<Step, Control> pages = [];
     private readonly Panel host = new();
     private readonly TextBlock heading = new() { FontSize = 26, FontWeight = FontWeight.SemiBold, Margin = new(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
@@ -59,17 +60,18 @@ public sealed class SetupWindow : Window
     public SetupWindow(HubInstallation install, string defaultFolder, Func<Stream?> payload, bool launchAllowed)
     {
         this.install = install; this.payload = payload; this.launchAllowed = launchAllowed;
-        existingFolder = install.ExistingFolder();
+        removalRecovery = install.FindRegisteredRemovalRecovery();
+        existingFolder = removalRecovery is null ? install.ExistingFolder() : null;
         Title = "DegenHub " + Version + " setup"; Width = 760; Height = 600; MinWidth = 640; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         using (var icon = AssetLoader.Open(new Uri("avares://DegenHub.Setup/Assets/degenhub.ico"))) Icon = new WindowIcon(icon);
         heading.Bind(TextBlock.FontFamilyProperty, heading.GetResourceObservable("HeadingFont"));
-        folder.Text = existingFolder ?? defaultFolder;
+        folder.Text = removalRecovery?.Folder ?? existingFolder ?? defaultFolder;
         Avalonia.Automation.AutomationProperties.SetName(folder, "Install folder");
         Avalonia.Automation.AutomationProperties.SetName(log, "Setup log");
         Avalonia.Automation.AutomationProperties.SetName(bar, "Setup progress");
         Avalonia.Automation.AutomationProperties.SetLiveSetting(status, Avalonia.Automation.AutomationLiveSetting.Polite);
-        folder.IsReadOnly = existingFolder is not null;
+        folder.IsReadOnly = existingFolder is not null || removalRecovery is not null;
         if (existingFolder is not null) startMenu.IsChecked = install.HasOwnedStartMenuShortcut(existingFolder);
         desktop.IsChecked = existingFolder is not null && HubInstallation.IsOwnedShortcut(install.DesktopShortcut, existingFolder);
         folder.TextChanged += (_, _) => { if (folder.Text != problemText) folderProblem.IsVisible = false; };
@@ -134,6 +136,12 @@ public sealed class SetupWindow : Window
     private Control Welcome()
     {
         var panel = new StackPanel();
+        if (removalRecovery is not null)
+        {
+            panel.Children.Add(new TextBox { Text = removalRecovery.Describe(), IsReadOnly = true, AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap, MinHeight = 200, MaxHeight = 360 });
+            return panel;
+        }
         foreach (var line in new[] {
             "Install " + string.Join(", ", FamilyApps[..^1].Select(a => a.Name)) + " and " + FamilyApps[^1].Name + " from one place, and keep them up to date.",
             "Every download must match its official release size and SHA-256 hash before it runs.",
@@ -212,14 +220,15 @@ public sealed class SetupWindow : Window
         foreach (var (key, page) in pages) page.IsVisible = key == target;
         (heading.Text, intro.Text) = target switch
         {
-            Step.Welcome => (existingFolder is null ? "Install DegenHub " + Version : "Update DegenHub to " + Version, "Your Degenerates Inc. apps, together: install, update and launch them from one place."),
+            Step.Welcome => removalRecovery is not null ? ("Review interrupted removal", "Recovery is read-only. Setup will not install over the unresolved files.") :
+                (existingFolder is null ? "Install DegenHub " + Version : "Update DegenHub to " + Version, "Your Degenerates Inc. apps, together: install, update and launch them from one place."),
             Step.Options => ("Where and how", "Choose the install folder and shortcuts."),
             Step.Apps => ("Your apps", "Pick any apps you'd like to set up next. You can also add them later from DegenHub."),
             Step.Installing => ("Installing", "This takes a few seconds."),
             _ => succeeded ? ("All set", "") : ("Setup didn't finish", ""),
         };
         back.IsVisible = target is Step.Options or Step.Apps;
-        next.Content = target switch { Step.Welcome => "Get started", Step.Apps => existingFolder is null ? "Install" : "Update", Step.Done => "Finish", _ => "Next" };
+        next.Content = target switch { Step.Welcome => removalRecovery is not null ? "Close" : "Get started", Step.Apps => existingFolder is null ? "Install" : "Update", Step.Done => "Finish", _ => "Next" };
         next.IsEnabled = target != Step.Installing;
         cancel.IsVisible = target != Step.Done;
         launch.IsVisible = target == Step.Done && succeeded && launchAllowed;
@@ -230,7 +239,7 @@ public sealed class SetupWindow : Window
     {
         switch (CurrentStep)
         {
-            case Step.Welcome: Go(Step.Options); break;
+            case Step.Welcome: if (removalRecovery is not null) Close(); else Go(Step.Options); break;
             case Step.Options:
                 var path = existingFolder ?? (folder.Text ?? "").Trim();
                 if (!HubInstallation.IsSafeTarget(path)) { Problem("Choose a dedicated local folder for DegenHub, for example " + HubInstallation.DefaultFolder + "."); return; }
@@ -297,6 +306,10 @@ public sealed class SetupWindow : Window
             using var instance = HubInstance.TryCreate(HubInstance.InstanceName) ?? throw new IOException("DegenHub is running. Close it before Setup.");
             using var registration = install.LockRegistration();
             using var transaction = SelfUpdateInstaller.LockInstall(target);
+            // A removal may have stopped after this wizard opened. Recheck under the same registration
+            // and install leases before mutating files or registration.
+            if (install.FindRegisteredRemovalRecovery() is { } recovery)
+                throw new IOException(recovery.Describe());
             install.RequireRegistrationAvailable(target);
             filesChanged = true;
             await Task.Run(() => HubInstallation.InstallFiles(zip, target, temp, Version, transaction));

@@ -53,33 +53,65 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
     }
     public async Task<VerifiedUpdatePackage> DownloadAsync(CancellationToken cancellationToken)
     {
-        await gate.WaitAsync(cancellationToken); string? temporary = null; bool owned = false;
+        await gate.WaitAsync(cancellationToken);
         try
         {
             if (manifestBytes is null || signatureBytes is null || tag is null) throw new InvalidOperationException("Authenticate an update before downloading.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromMinutes(15));
-            var manifest = verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await Store(checkedChannel).LoadAsync(deadline.Token).ConfigureAwait(false));
+            async Task<UpdateManifest> Verify() => verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(),
+                await Store(checkedChannel).LoadAsync(deadline.Token).ConfigureAwait(false));
+            var manifest = await Verify().ConfigureAwait(false);
+            return await StageAsync(manifest, Verify, deadline.Token).ConfigureAwait(false);
+        }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>Downloads the exact current release only for comparison against existing program bytes.</summary>
+    public async Task<VerifiedPortableInventory> DownloadInstalledInventoryAsync(CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromMinutes(15));
+            var installedTag = "v" + currentVersion;
+            var raw = await transport.GetBytesAsync(AssetUri(installedTag, "update-manifest.json"), UpdateManifestVerifier.MaximumManifestBytes, deadline.Token).ConfigureAwait(false);
+            var signature = await transport.GetBytesAsync(AssetUri(installedTag, "update-manifest.sig.json"), 2048, deadline.Token).ConfigureAwait(false);
+            Task<UpdateManifest> Verify() => Task.FromResult(verifier.VerifyInstalledInventory(raw, signature, currentVersion, time.GetUtcNow()));
+            var manifest = await Verify().ConfigureAwait(false);
+            // This path does not alter or clear either high-water checkpoint or the staged newer-release identity.
+            var staged = await StageAsync(manifest, Verify, deadline.Token).ConfigureAwait(false);
+            return new(staged.Path, staged.Version, staged.SizeBytes, staged.Sha256);
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task<VerifiedUpdatePackage> StageAsync(UpdateManifest manifest, Func<Task<UpdateManifest>> reverify, CancellationToken token)
+    {
+        string? temporary = null; bool owned = false;
+        try
+        {
             UpdateCheckpointStore.SafePath(cache); Directory.CreateDirectory(cache); UpdateCheckpointStore.SafePath(cache);
             if (new DriveInfo(Path.GetPathRoot(cache)!).AvailableFreeSpace < manifest.SizeBytes + 64L * 1024 * 1024) throw new IOException("Insufficient free space.");
             temporary = Path.Combine(cache, "update-" + Guid.NewGuid().ToString("N") + ".partial");
-            using var response = await transport.OpenAsync(AssetUri(manifest.Tag, manifest.Asset), deadline.Token).ConfigureAwait(false);
+            using var response = await transport.OpenAsync(AssetUri(manifest.Tag, manifest.Asset), token).ConfigureAwait(false);
             if (response.Content.Headers.ContentLength is long length && length != manifest.SizeBytes) throw new InvalidDataException("Package length mismatch.");
-            await using var input = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); long total = 0;
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
             {
                 owned = true; byte[] buffer = new byte[65536]; int count;
-                while ((count = await input.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) != 0)
+                while ((count = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
                 {
                     total += count; if (total > manifest.SizeBytes) throw new InvalidDataException("Package exceeded signed size.");
-                    hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), deadline.Token).ConfigureAwait(false);
+                    hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
                 }
                 if (total != manifest.SizeBytes || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != manifest.Sha256) throw new InvalidDataException("Package hash or length mismatch.");
-                await output.FlushAsync(deadline.Token).ConfigureAwait(false); output.Flush(true);
+                await output.FlushAsync(token).ConfigureAwait(false); output.Flush(true);
             }
-            verifier.Verify(manifestBytes, signatureBytes, tag, currentVersion, checkedChannel, time.GetUtcNow(), await Store(checkedChannel).LoadAsync(deadline.Token).ConfigureAwait(false));
-            deadline.Token.ThrowIfCancellationRequested(); UpdateCheckpointStore.SafePath(cache);
+            await reverify().ConfigureAwait(false);
+            token.ThrowIfCancellationRequested(); UpdateCheckpointStore.SafePath(cache);
             var target = Path.Combine(cache, "verified-" + Guid.NewGuid().ToString("N") + ".zip");
             File.Move(temporary, target); temporary = null;
             return new(target, manifest.Version, manifest.SizeBytes, manifest.Sha256);
@@ -87,7 +119,6 @@ public sealed class SelfUpdateService(GitHubUpdateTransport transport, UpdateMan
         finally
         {
             if (owned && temporary is not null) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-            gate.Release();
         }
     }
     public static Uri AssetUri(string tag, string filename)

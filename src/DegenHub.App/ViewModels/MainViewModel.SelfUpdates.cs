@@ -102,21 +102,37 @@ public partial class MainViewModel
         if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before updating DegenHub."; return; }
         if (HasPendingPreferenceWork) { SelfUpdateStatus = "Save or discard preference changes before restarting DegenHub."; return; }
         var version = SelfUpdateLatest;
+        var confirmedChannel = SelfUpdateChannel;
+        bool portable;
+        try { portable = SelfUpdateInstaller.ReadOwnershipManifest(host.AppDirectory) is null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { SelfUpdateStatus = "Update not installed: " + ex.Message; return; }
         if (!await host.ConfirmSelfUpdateAsync("Install DegenHub " + version + " now?",
             "DegenHub will download the update, check its publisher signature and file hash, replace its program files and restart. " +
-            "Your settings, history and managed apps are not changed. The current version is kept so you can restore it.", "Install and restart")) return;
+            "Your settings, history and managed apps are not changed. The current version is kept so you can restore it." +
+            (portable ? "\n\nThis portable copy has no ownership record. DegenHub will first download the publisher-signed current release and compare every program file. Changed or missing program files block the update. Unrelated files are not adopted." : ""), "Install and restart")) return;
         if (OperationBusy) { SelfUpdateStatus = "Finish the current app operation before updating DegenHub."; return; }
         SelfUpdateInstallAvailable = false; OperationBusy = true; OperationName = "DegenHub update"; DownloadIndeterminate = true;
-        string? extracted = null; VerifiedUpdatePackage? package = null; bool restarting = false;
+        string? extracted = null; VerifiedUpdatePackage? package = null; VerifiedPortableInventory? inventory = null; bool restarting = false;
         try
         {
-            SelfUpdateInstaller.EnsureInstallable(host.AppDirectory);
+            SelfUpdateInstaller.EnsureInstallableLocation(host.AppDirectory);
+            if (portable)
+            {
+                SelfUpdateStatus = "Downloading the signed inventory for this portable version...";
+                inventory = await selfUpdateService.DownloadInstalledInventoryAsync(token);
+            }
+            else SelfUpdateInstaller.EnsureInstallable(host.AppDirectory);
             SelfUpdateStatus = "Downloading DegenHub " + version + " and checking its signature and hash...";
             package = await selfUpdateService.DownloadAsync(token);
+            if (package.Version != version || SelfUpdateChannel != confirmedChannel)
+                throw new InvalidOperationException("Update identity or channel changed after confirmation. Check again and review the new update.");
             SelfUpdateStatus = "Unpacking the verified update...";
             extracted = Path.Combine(Path.GetDirectoryName(package.Path)!, "extracted-" + Guid.NewGuid().ToString("N"));
             await Task.Run(() => SelfUpdateInstaller.Extract(package, extracted), token);
             token.ThrowIfCancellationRequested();
+            if (SelfUpdateChannel != confirmedChannel)
+                throw new InvalidOperationException("Update channel changed after confirmation. Check again and review the new update.");
             if (HasPendingPreferenceWork)
             {
                 SelfUpdateStatus = "Update not installed. Save or discard preference changes, then check for updates again.";
@@ -126,7 +142,12 @@ public partial class MainViewModel
             SelfUpdateStatus = "Installing DegenHub " + package.Version + "...";
             using (var transaction = SelfUpdateInstaller.LockInstall(host.AppDirectory))
             {
-                await Task.Run(() => SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version, transaction), CancellationToken.None);
+                await Task.Run(() =>
+                {
+                    if (inventory is not null)
+                        SelfUpdateInstaller.InitializePortableOwnership(inventory, host.AppDirectory, host.CurrentVersion, transaction);
+                    SelfUpdateInstaller.Apply(extracted, host.AppDirectory, host.CurrentVersion, package.Version, transaction);
+                }, CancellationToken.None);
             }
             SelfUpdateStatus = "Restarting into DegenHub " + package.Version + "...";
             OperationBusy = false; restarting = true;
@@ -139,6 +160,7 @@ public partial class MainViewModel
         {
             if (extracted is not null) TryDelete(() => Directory.Delete(extracted, true));
             if (package is not null) TryDelete(() => File.Delete(package.Path));
+            if (inventory is not null) TryDelete(() => File.Delete(inventory.Path));
             DownloadIndeterminate = false;
             if (!restarting) { OperationBusy = false; RefreshRollbackState(); }
         }
